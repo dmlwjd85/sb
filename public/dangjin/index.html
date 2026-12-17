@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>당진화력발전소 · 삼봉초등학교</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;height:100dvh;overflow:hidden;user-select:none;--ink:#14354a;--muted:#426274;--panel:rgba(255,255,255,.88);--line:#19394824;--key:#006e74;background:radial-gradient(ellipse at 55% 68%,#faf7eb,#e3eff0 65%,#d5e7ec);color:var(--ink);font-family:"Noto Sans CJK KR","Malgun Gothic",system-ui,sans-serif;letter-spacing:-.035em}
+body.evening{background:radial-gradient(ellipse at 45% 62%,#ffb07b,#a57485 50%,#293356);--ink:#fff8e7;--muted:#f9eadd;--panel:#182941ee;--line:#ffffff38;--key:#ffce83}
+canvas{position:absolute;inset:0;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+header{position:absolute;top:4.6vh;left:4vw;pointer-events:none}
+.brand, .tools,nav,button,.hint{display:flex;align-items:center;gap:.62em}
+.brand{font-size:clamp(13px,1.07vw,22px);font-weight:700;color:var(--key);letter-spacing:.09em}
+.brand svg{width:2.25em;height:1.7em}
+h1{font-size:clamp(28px,3.45vw,80px);font-weight:850;margin:.17em 0 .21em;line-height:1.24;letter-spacing:-.07em}
+.sub{font-size:clamp(13px,1.17vw,28px);color:var(--muted);font-weight:500}
+button,nav,aside{background:var(--panel);box-shadow:0 6px 22px #20374412,0 1px 3px #20374408;border:1px solid #ffffff42;backdrop-filter:blur(14px)}
+button{font:inherit;font-weight:650;color:inherit;cursor:pointer;justify-content:center;white-space:nowrap;letter-spacing:-.035em;min-width:2.95em;height:2.95em;border-radius:3em;padding:0 .88em;touch-action:manipulation}
+button svg{height:1.4em;width:1.4em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tools,nav{position:absolute;font-size:clamp(16px,1.25vw,26px)}
+.tools{top:4.6vh;right:4vw}
+.tools button:first-child{padding:0 1.3em}
+nav{bottom:4vh;left:50%;transform:translateX(-50%);border-radius:4em;padding:.38em;gap:.1em}
+nav button{background:transparent;border:0;box-shadow:none;backdrop-filter:none}
+nav i{height:1.55em;border-right:1px solid var(--line);margin:0 .23em}
+button:active,button:hover{background:#35768b22}
+button[aria-pressed=true],#guide{background:#103e50;color:white}
+#guide{padding:0 1.35em}#guide[aria-pressed=true]{background:#117875}
+.hint{position:absolute;bottom:5.6vh;left:3.6vw;font-size:clamp(12px,1vw,24px);color:var(--muted);pointer-events:none;line-height:1.6}
+aside{position:absolute;right:3vw;top:22%;width:min(26vw,440px);font-size:clamp(15px,1.18vw,28px);border-radius:1.25em;padding:1.4em;line-height:1.7;word-break:keep-all}
+aside small{color:var(--key);font-weight:700;letter-spacing:.05em}
+aside h2{margin:.4em 0 .3em;font-size:1.5em}
+aside p{margin:0 0 1.1em}
+aside div{display:flex;gap:.55em}
+aside button{background:none;box-shadow:none;border:1px solid var(--line);font-size:.94em}
+#forward{background:#12676b;color:white;flex:1}
+#close{position:absolute;right:.75em;top:.75em;border:0}
+#point{position:absolute;width:1em;height:1em;transform:translate(-50%,-50%);background:#ed7537;border:3px solid white;border-radius:100%;box-shadow:0 0 0 .6em #f780385e;pointer-events:none}
+#wait{position:absolute;top:45%;width:100%;text-align:center}
+[hidden]{display:none!important}
+@media(max-width:1000px){.hint{display:none}aside{width:30vw;top:17%}}
+@media(max-height:540px){.sub,.brand,.hint{display:none}nav{bottom:2vh;font-size:14px}aside{font-size:13px;top:18%;padding:1em;line-height:1.5}}
+@media(max-width:700px){button span{display:none}nav{gap:0;padding:.2em}nav i{margin:0}#guide,.tools button:first-child{padding:0 .65em}.tools{gap:.28em}}
+@media(orientation:portrait){aside{top:auto;bottom:15vh;width:94vw;padding:1em}.hint{display:none}.tools{top:3vh}.tools span{display:none}aside h2,aside p{margin:.25em 0}aside div{margin-top:.6em}header{top:3vh}}
+.zoomed header,.zoomed .hint{opacity:0}header,.hint{transition:opacity .3s}#wait img{width:100%;height:100%;object-fit:contain}body.fallback #wait{inset:0;height:100%}body.fallback :is(nav,.tools,.hint,header){display:none}
+</style>
+<div id="wait">디오라마를 불러오고 있습니다</div>
+<header><div class="brand"><svg viewBox="0 0 40 30"><path fill="#ed8b38" d="M8 15a12 12 0 0 1 24 0Z"/><path d="M2 18q6-3 12 0t12 0t12 0M2 24q6-3 12 0t12 0t12 0" fill="none" stroke="currentColor" stroke-width="3.3" stroke-linecap="round"/></svg>삼봉초등학교</div><h1>당진화력발전소</h1><div class="sub">충남 당진시 석문면　·　교육용 축소 모형</div></header>
+<div class="tools">
+<button id="sun" aria-label="노을 보기"><svg viewBox="0 0 24 24"><path d="M2 17h20M5 21h14M6 14a6 6 0 0 1 12 0M12 2v3m8 1-2 2M4 6l2 2"/></svg><span>노을 보기</span></button>
+<button id="full" title="전체 화면"><svg viewBox="0 0 24 24"><path d="M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15"/></svg></button></div>
+<div class="hint">한 손가락으로 회전<br>두 손가락으로 확대·축소</div>
+<nav aria-label="모형 조작">
+<button id="guide"><svg viewBox="0 0 24 24"><path d="m2 5 6-2 8 3 6-2v15l-6 2-8-3-6 2zM8 3v15m8-12v15"/></svg>발전소 둘러보기</button>
+<button id="spin" aria-label="자동 회전"><svg viewBox="0 0 24 24"><path d="M7 7c-8 2-7 10 5 10 13 0 13-9 1-10m3-3-3 3 3 3M9 14l3 3-3 3"/></svg><span>자동 회전</span></button><i></i>
+<button id="minus" title="축소"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+<button id="plus" title="확대"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button><i></i>
+<button id="reset" title="처음으로"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v11h5v-7h4v7h5V10"/></svg><span>처음으로</span></button></nav>
+<div id="point" hidden></div>
+<aside hidden><small></small><button id="close" aria-label="안내 닫기"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button><h2></h2><p></p><div><button id="back">이전</button><button id="forward">다음　→</button></div></aside>
+<script>window.addEventListener("error",()=>{if(!document.getElementById("wait").hidden){document.body.classList.add("fallback");document.getElementById("wait").innerHTML='<img src="poster.jpg" alt="당진화력발전소 축소 모형">'}})</script><script type="module" src="model.js"></script></html>
