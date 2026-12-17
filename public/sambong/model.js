@@ -1,3 +1,4 @@
+import {installPlayback, skyLights} from '../ambience/playback.js'
 import * as T from '../dangjin/three.js'
 const $=s=>document.querySelector(s), PI=Math.PI, tau=2*PI,V=(...a)=>new T.Vector3(...a)
 const scene=new T.Scene(), camera=new T.OrthographicCamera(-16,16,9,-9,.1,150)
@@ -405,6 +406,7 @@ const palette=[
  [0xf38431,0xf6b237,0xffc855,0xdb5225,0xefa837,0xd98934,0xb5a14d,0xd98338,0xf3b743,0xf4c734],
  [0xc8d9df,0xf4fbff,0xffffff,0xe5eff7,0xc3d7e0,0xffffff,0xe6f0f7,0x71998b,0x7ba098,0x72968f]
 ]
+// Static scenery shares one geometry. Update just the seasonal vertex colors.
 const sources=[...leaves,grass,...flowers,sand,roof]
 const colors=buildings.geometry.attributes.color
 const spring=colors.array.slice()
@@ -415,17 +417,23 @@ for(let j=0;j<spring.length;j+=3){
  const key=[0,1,2].map(i=>Math.round(10000*spring[j+i])).join('.')
  if(keys.has(key))substitutions.push([j,keys.get(key)])
 }
-let season=0
-$('#season').onclick=()=>{
- season=(season+1)%4
- const colorset=season?[...palette[season-1],season===3?0xe8f3fa:sand,season===3?0xe5eff3:roof]:sources
- const values=colorset.map(c=>new T.Color(c).toArray())
- for(const [offset,id] of substitutions)colors.array.set(values[id],offset)
+
+const seasonColors=[sources,...palette.map((row,i)=>[
+ ...row,i===2?0xe8f3fa:sand,i===2?0xe5eff3:roof
+])].map(row=>row.map(value=>new T.Color(value)))
+const blended=sources.map(()=>new T.Color())
+let lastSeason=0
+function landscape(index,next,amount){
+ const phase=(index+amount)%4
+ if(lastSeason===phase)return
+ lastSeason=phase
+ const from=seasonColors[index],to=seasonColors[next]
+ blended.forEach((col,i)=>col.lerpColors(from[i],to[i],amount))
+ for(const [offset,id] of substitutions)blended[id].toArray(colors.array,offset)
  colors.needsUpdate=true
- document.body.dataset.season=season
+ const season = amount < .5 ? index : next
  drifting.visible=season!==1
  mote.color.set([0xffc1cc,0xffffff,0xf1922b,0xffffff][season])
- $('#season b').textContent=['봄','여름','가을','겨울'][season]
 }
 for(const [x,y,z,w,h] of windows)box(x,y,z,w,h,.007,0xffe48b)
 for(const [x,y,z] of lit)box(x,y,z,.244,.158,.244,white)
@@ -478,7 +486,7 @@ const stops=[
 ]
 const start={angle:.355,tilt:.535,zoom:1,x:0,y:.35,z:0,pan:0}
 const state={...start},goal={...start}
-let spinning=false,night=false,step=-1,last=0,rest=performance.now()
+let spinning=false,step=-1,last=0,rest=performance.now()
 const panel=$('aside'),dot=$('#point')
 function resize(){
  renderer.setPixelRatio(Math.min(devicePixelRatio,1.75,2300/innerWidth))
@@ -516,15 +524,9 @@ $('#spin').onclick=()=>{if(step>=0)home();spin(!spinning)}
 $('#full').onclick=async()=>{
  try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{alert('브라우저의 전체 화면 기능을 이용해 주세요.')}
 }
-$('#sun').onclick=()=>{
- night=!night;glow.visible=night;document.body.classList.toggle('evening',night)
- const label=night?'낮 보기':'노을 보기'
- $('#sun span').textContent=label;$('#sun').ariaLabel=label
- sun.color.set(night?0xffa45e:0xfff0ce);hemi.color.set(night?0xf5d9fc:0xfffaff)
- hemi.intensity=night?1.05:1.85
- sun.position.set(-12,night?6:23,10)
- renderer.shadowMap.needsUpdate=true
-}
+const updatePlayback=installPlayback({
+ lighting:skyLights(T,{renderer,sun,hemi,glow}), landscape
+})
 const clamp=(a,min,max)=>Math.max(min,Math.min(max,a))
 function zoom(amount){goal.zoom=clamp(goal.zoom*amount,.67,3.6);updateText()}
 $('#plus').onclick=()=>zoom(1.24)
@@ -552,6 +554,7 @@ window.addEventListener('pointerdown',()=>rest=performance.now())
 function frame(now){
  requestAnimationFrame(frame)
  if(document.hidden || now-last<30)return
+ updatePlayback(now)
  const dt=Math.min(80,now-last);last=now
  if(spinning)goal.angle+=dt*.00012
  if(!spinning&&!touches.size&&now-rest>90000){home();rest=now}

@@ -1,3 +1,4 @@
+import {installPlayback, skyLights} from '../ambience/playback.js'
 import * as T from './three.js'
 const $=s=>document.querySelector(s), PI=Math.PI, tau=2*PI,V=(...a)=>new T.Vector3(...a)
 const scene=new T.Scene(), camera=new T.OrthographicCamera(-16,16,9,-9,.1,150)
@@ -385,7 +386,7 @@ const stops=[
 ]
 const start={angle:.49,tilt:.47,zoom:1,x:0,y:1.06,z:0,pan:0}
 const state={...start},goal={...start}
-let spinning=false,night=false,step=-1,last=0,rest=performance.now()
+let spinning=false,step=-1,last=0,rest=performance.now()
 const panel=$('aside'),dot=$('#point')
 function resize(){
  renderer.setPixelRatio(Math.min(devicePixelRatio,1.75,2300/innerWidth))
@@ -423,16 +424,9 @@ $('#spin').onclick=()=>{if(step>=0)home();spin(!spinning)}
 $('#full').onclick=async()=>{
  try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{alert('브라우저의 전체 화면 기능을 이용해 주세요.')}
 }
-$('#sun').onclick=()=>{
- night=!night;glow.visible=night;document.body.classList.toggle('evening',night)
- const label=night?'낮 보기':'노을 보기'
- $('#sun span').textContent=label;$('#sun').ariaLabel=label
- sun.color.set(night?0xffa45e:0xfff0ce);hemi.color.set(night?0xf5d9fc:0xfffaff)
- hemi.intensity=night?1.05:1.85; water.material.color.set(night?0xffafa8:0xffffff)
- sun.position.set(-12,night?6:23,10)
- lamps.material.color.set(night?0xffeda6:0xff7530)
- renderer.shadowMap.needsUpdate=true
-}
+const updatePlayback=installPlayback({
+ lighting:skyLights(T,{renderer,sun,hemi,glow,water,lamps})
+})
 const clamp=(a,min,max)=>Math.max(min,Math.min(max,a))
 function zoom(amount){goal.zoom=clamp(goal.zoom*amount,.67,3.6);updateText()}
 $('#plus').onclick=()=>zoom(1.24)
@@ -460,6 +454,7 @@ window.addEventListener('pointerdown',()=>rest=performance.now())
 function frame(now){
  requestAnimationFrame(frame)
  if(document.hidden || now-last<30)return
+ updatePlayback(now)
  const dt=Math.min(80,now-last);last=now
  if(spinning)goal.angle+=dt*.00012
  if(!spinning&&!touches.size&&now-rest>90000){home();rest=now}
