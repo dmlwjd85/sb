@@ -111,8 +111,8 @@ box(.07,.46,-4.33,18.66,.065,3.56,concrete)
 box(1.42,.085,1.43,15.88,.032,6.9,sand)
 // Sand with tiny accents and field lines
 for(let i=0;i<250;i++)box(rand()*15.6-6.42,.103,rand()*6.79-1.98,.03+rand()*.08,.002,.022,pick([0xeecf9d,0xcfa970,0xd5ac75]))
-const cx=1.44,cz=1.48
-frameRect(cx,cz,12.56,5.45)
+const cx=2.68,cz=1.48
+frameRect(cx,cz,10.08,5.45)
 line(cx,.115,cz-2.72,cx,cz+2.72)
 function ring(x,z,r,c){
  for(let i=0;i<44;i++){
@@ -123,7 +123,7 @@ function ring(x,z,r,c){
 ring(cx,cz,.94,white)
 cyl(cx,.119,cz,.087,.012,white)
 for(const a of [-1,1]){
- const x=cx+6.28*a
+ const x=cx+5.04*a
  frameRect(x-a*.59,cz,1.18,2.98)
  for(const j of [-1,1]){
   const z=cz+j*.89
@@ -309,7 +309,7 @@ for(let i=0;i<9;i++){
 for(let i=0;i<12;i++){
  const x=-10.02+i*1.727
  if(Math.abs(x-1.5)<1.71)continue
- tree(x,.09,5.101,.715+.31*rand(),i%3!==1)
+ tree(x,.09,5.101,(.715+.31*rand())*(i>=2&&i<=4 ? .41:1),i%3!==1)
 }
 for(let i=0;i<37;i++){
  const x=-10.44+i*.579
@@ -372,13 +372,15 @@ for(let i=0;i<8;i++){
  if(i%2===0)box(x,.106,6.548,.077,.013,.855,white)
 }
 // Schoolyard miniatures
-function child(x,z,color,heading,pose=0){
+function child(x,z,color,heading,pose=0,kicking=false){
  const skin=pick([0xf3b988,0xe3a274,0xffca91]),hair=pick([0x392c2e,0x231e22,0x604033])
  const p=(u,v,w=0)=>[x+u*Math.cos(heading)+w*Math.sin(heading),.115+v,z-u*Math.sin(heading)+w*Math.cos(heading)]
  for(const i of [-1,1]){
   let foot=p(i*.075,.042,i*.096*pose),hand=p(i*.166,.239+pose*i*.102,-i*.09*pose)
+  if(!kicking||i<0){
   bar(foot,p(i*.058,.242),.075,navy)
   oval(...foot,.053,.039,.068,white)
+  }
   bar(p(i*.082,.399),hand,.068,color)
   oval(...hand,.042,.047,.046,skin)
  }
@@ -388,19 +390,98 @@ function child(x,z,color,heading,pose=0){
  oval(...p(0,.58,-.095),.143,.127,.083,hair)
  for(const i of [-1,1])oval(...p(i*.058,.574,.134),.012,.019,.014,dark)
 }
-child(-1.78,1.03,0xe35036,1.381,1)
-child(4.67,1.926,0x2689de,-1.93,-1)
-child(1.922,3.31,0xe35036,-2.712,1)
-child(2.758,.33,0x2689de,-.641,.6)
-child(-3.955,1.49,0xf39732,1.52,.1)
-child(7.195,1.494,0x2c997a,-1.61,.3)
-child(-4.226,-1.405,0xffbb21,1.1,.1)
-child(-3.731,-1.368,0x905fb8,-1.1,.31)
 // Court-side speaking platform
 for(let i=0;i<6;i++)box(-5.83,.11+i*.08,-.517,.932,.102,.875,concrete)
 for(const a of [-1,1])for(const b of [-1,1])cyl(-5.83+a*.413,.986,-.517+b*.413,.03,1.12,white)
 box(-5.83,1.531,-.517,1.123,.116,1.167,trim)
+// Playground beside the gym. Separate moving equipment from its riders so the
+// yard can stand empty without leaving shadows or figures on the apparatus.
+box(-4.82,.121,1.78,3.28,.039,4.45,0x6ebeb0)
+box(-4.82,.147,3.12,3.1,.021,1.2,0xf0a45f)
+for(const side of [-1,1]){
+ const x=-4.03+side*.618
+ for(const s of [-1,1])bar([x,.158,.86+s*.51],[x,1.805,.86],.08,0xdf5531)
+}
+box(-4.03,1.804,.86,1.54,.098,.106,ochre)
+for(const a of [-1,1]){
+ bar([-4.84+a*.29,.157,3.12],[-4.84,.571,3.12],.12,blue)
+}
+// Slide tower and ladder
+for(const i of [-1,1])for(const j of [-1,1])box(-5.706+.383*i,.989,.54+.381*j,.071,1.688,.071,white)
+box(-5.706,1.094,.54,.882,.104,.887,blue)
+cyl(-5.706,2,.54,.84,.536,0xf04935,.039,4,[0,PI/4,0])
+oval(-5.706,2.291,.54,.077,.077,.077,gold)
+for(let i=0;i<5;i++)box(-5.706,.305+i*.18,.102,.72,.051,.076,red)
+for(const i of [-1,1]){
+ box(-5.706+i*.37,1.654,.54,.067,.122,.835,ochre)
+ bar([-5.706+i*.299,1.19,.943],[-5.706+i*.299,.32,2.17],.089,ochre)
+}
+bar([-5.706,1.079,.904],[-5.706,.224,2.125],.588,0xffcd3f,.055)
+box(-5.706,.21,2.244,.65,.094,.314,gold)
 const buildings=flush()
+
+function rider(color,turn){
+ const person=new T.Group()
+ oval(0,.347,0,.147,.158,.145,0xf4b58a)
+ oval(0,.428,-.026,.168,.121,.158,0x3b2d2b)
+ cyl(0,.143,0,.118,.229,color,.098,9)
+ for(const i of [-1,1]){
+  oval(i*.056,.349,.139,.013,.016,.013,dark)
+  bar([.094*i,.21,0],[.125*i,.135,.123],.064,color)
+  oval(.125*i,.135,.129,.042,.046,.042,0xf4b58a)
+  bar([.06*i,.039,0],[.06*i,.038,.161],.075,navy)
+  bar([.06*i,.041,.161],[.06*i,-.091,.202],.071,navy)
+  oval(.06*i,-.091,.217,.048,.04,.066,white)
+ }
+ flush(person).castShadow=false
+ person.rotation.y=turn
+ return person
+}
+const swing=new T.Group(),seesaw=new T.Group(),riders=[]
+scene.add(swing,seesaw)
+swing.position.set(-4.03,1.783,.86)
+seesaw.position.set(-4.84,.581,3.12)
+for(const a of [-1,1])cyl(a*.177,-.589,0,.019,1.18,steel)
+box(0,-1.18,0,.42,.083,.291,0x146b7e)
+flush(swing).castShadow=false
+const swinging=rider(0xffc615,0)
+swinging.position.y=-1.14
+swing.add(swinging);riders.push(swinging)
+for(const a of [-1,1]){
+ box(a*.99,.054,0,.38,.067,.309,0xe94032)
+ cyl(a*.781,.149,0,.024,.228,trim)
+ box(a*.781,.258,0,.063,.048,.292,trim)
+}
+box(0,0,0,2.45,.105,.164,0xffd245)
+flush(seesaw).castShadow=false
+for(const a of [-1,1]){
+ const kid=rider(a===1?0xef4f43:0x388aed,-a*PI/2)
+ kid.position.set(a*.98,.085,0)
+ seesaw.add(kid);riders.push(kid)
+}
+
+const team=new T.Group(),kickers=[]
+scene.add(team)
+for(const [x,z,c,heading] of [[-.305,1.03,red,1.381],[5.25,1.926,blue,-1.77]]){
+ child(0,0,c,0,0,true)
+ const kid=new T.Group()
+ kid.position.set(x,0,z);kid.rotation.y=heading
+ flush(kid)
+ bar([.075,0,0],[.075,-.21,0],.072,navy)
+ oval(.075,-.204,.025,.054,.047,.086,white)
+ const leg=flush(kid)
+ leg.position.y=.358
+ leg.castShadow=false
+ kickers.push(leg);team.add(kid)
+}
+child(2.53,3.31,0xe35036,-2.712,1)
+child(3.55,.33,0x2689de,-.641,.6)
+child(-1.847,1.49,0xf39732,1.52,.1)
+child(7.195,1.494,0x2c997a,-1.61,.3)
+child(-2.186,-1.405,0xffbb21,1.1,.1)
+child(-1.631,-1.368,0x905fb8,-1.1,.31)
+flush(team)
+
 const palette=[
  [0x83ad43,0x4f993e,0x7abd52,0x3d974c,0x7fb345,0x9cc64b,0x95c64f,0x49894b,0x5ba941,0xb9cc5d],
  [0xf38431,0xf6b237,0xffc855,0xdb5225,0xefa837,0xd98934,0xb5a14d,0xd98338,0xf3b743,0xf4c734],
@@ -524,8 +605,23 @@ $('#spin').onclick=()=>{if(step>=0)home();spin(!spinning)}
 $('#full').onclick=async()=>{
  try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{alert('브라우저의 전체 화면 기능을 이용해 주세요.')}
 }
+const yardViews = [
+ ['함께 뛰는 운동장','친구와 패스를 주고받아요. 공을 따라가며 빨간 옷과 파란 옷을 입은 친구들을 찾아보세요.',[2.13,.56,1.563],.46,.578,1.91],
+ ['노을이 물든 놀이터','운동장 옆 놀이터에 세 친구가 남았어요. 그네와 시소를 타는 친구들을 찾아보세요.',[-4.68,.841,1.932],.23,.39,3.47],
+ ['고요한 운동장','아이들이 모두 집으로 돌아갔어요. 별빛 아래 비어 있는 운동장은 내일을 기다립니다.',[1.1,.4,1.46],.18,.62,1.59]
+]
+function activity(period){
+ team.visible=football.visible=ballShadow.visible=period===0
+ for(const kid of riders)kid.visible=period===1
+ for(const {bird} of doves)bird.visible=period!==2
+ if(period!==1)seesaw.rotation.z=swing.rotation.x=0
+ stops[1]=yardViews[period]
+ if(step===1)guide(1)
+ renderer.shadowMap.needsUpdate=true
+}
 const updatePlayback=installPlayback({
- lighting:skyLights(T,{renderer,sun,hemi,glow}), landscape
+ activity,
+ lighting:skyLights(T,{scene,renderer,sun,hemi,glow}), landscape
 })
 const clamp=(a,min,max)=>Math.max(min,Math.min(max,a))
 function zoom(amount){goal.zoom=clamp(goal.zoom*amount,.67,3.6);updateText()}
@@ -554,7 +650,7 @@ window.addEventListener('pointerdown',()=>rest=performance.now())
 function frame(now){
  requestAnimationFrame(frame)
  if(document.hidden || now-last<30)return
- updatePlayback(now)
+ const period=updatePlayback(now)
  const dt=Math.min(80,now-last);last=now
  if(spinning)goal.angle+=dt*.00012
  if(!spinning&&!touches.size&&now-rest>90000){home();rest=now}
@@ -579,8 +675,18 @@ function frame(now){
   flake.rotation.set(2*t+offset,offset,t*.55)
   flake.visible=y>.18
  }
- const u=.5-.5*Math.cos(t*1.638)
- football.position.set(-1.47+5.837*u,.264+Math.abs(Math.sin(u*PI*3))*.24*(1-u),1.05+u*.758)
+ if(period===1){
+  swing.rotation.x=.445*Math.sin(2.67*t)
+  seesaw.rotation.z=.207*Math.sin(2.13*t)
+ }
+ const phase=(t*1.638)%tau
+ const u=phase<PI?phase/PI:2-phase/PI
+ for(let j=0;j<2;j++){
+  const angle=phase-PI*j
+  const kick=Math.atan2(Math.sin(angle),Math.cos(angle))
+  kickers[j].rotation.x=1.05*Math.exp(-21*kick*kick)-.52*Math.exp(-16*(kick+.45)**2)
+ }
+ football.position.set(-.039+5.038*u,.264+Math.abs(Math.sin(u*PI*3))*.24*(1-u),1.08+u*.758)
  football.rotation.z=-u*19
  ballShadow.position.x=football.position.x;ballShadow.position.z=football.position.z
  const pos=flag.geometry.attributes.position

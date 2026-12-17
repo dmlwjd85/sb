@@ -212,7 +212,8 @@ for(let i=0;i<2;i++){
  boiler(x,-.72,.84)
  hall(x,1.1,2.33,1.24,1.37,blue)
 }
-for(const [x,h] of [[-8.25,5.94],[-5.6,5.94],[-2.36,6.55],[1.62,6.55],[5.63,6.55]]){
+const stacks=[[-8.25,5.94],[-5.6,5.94],[-2.36,6.55],[1.62,6.55],[5.63,6.55]]
+for(const [x,h] of stacks){
  stack(x,-2.85,h)
  box(x,1.2,-2.61,1.7,1.4,1.55,steel)
  for(let j=0;j<4;j++)cyl(x-.6+j*.38,2,-2.47,.105,1.3,concrete,.105,10,[PI/2,0,0])
@@ -288,9 +289,6 @@ function crane(x,z){
  bar([a,2.08,z],[a,2.86,z+2.03],.054,ochre)
  for(let k=0;k<8;k++)bar([a,1.89+k*.1+.18*(k%2),z+k*.25],[a,1.99+k*.1+.18*((k+1)%2),z+(k+1)*.25],.036,ochre)
  }
- box(x,2.78,z+2,.48,.21,.14,ochre)
- cyl(x,2.26,z+2,.018,.91,navy)
- cyl(x,1.78,z+2,.155,.2,0x454a4c,.07,8)
 }
 crane(-6.63,4.32);crane(-3.92,4.32)
 function hull(x,z,l,w,h,color){
@@ -367,6 +365,105 @@ flush(tug).castShadow=false
 scene.add(tug)
 for(const [x,z] of [[-.74,.4],[-.9,-.4],[-1.31,.31],[-1.62,-.25]])box(x,.046,z,.52,.017,.043,0xe4fbef,[0,z<0?-.17:.17,0])
 flush(tug).castShadow=false
+// Small harbor tug runs along the outside of the quay.
+const pilot=tug.clone()
+pilot.scale.setScalar(.69)
+scene.add(pilot)
+const hoists=[]
+for(const x of [-6.63,-3.92]){
+ box(0,0,0,.48,.21,.14,ochre)
+ const trolley=flush()
+ cyl(0,-.5,0,.021,1,navy)
+ const cable=flush()
+ cyl(0,0,0,.162,.22,0x374759,.071,8)
+ const grab=flush()
+ for(const part of [trolley,cable,grab]){part.position.x=x;part.castShadow=false}
+ hoists.push({trolley,cable,grab})
+}
+// Feathered, drifting plumes. The transparent billboards never cast a shadow.
+const haze=texture((ctx,w,h)=>{
+ const g=ctx.createRadialGradient(w/2,h/2,0,w/2,h/2,w/2)
+ g.addColorStop(0,'#fff');g.addColorStop(.44,'#ffffffe8');g.addColorStop(1,'#ffffff00')
+ ctx.fillStyle=g;ctx.fillRect(0,0,w,h)
+},64,64)
+const plumes=[]
+for(const [index,[x,h]] of stacks.entries()){
+ for(let j=0;j<10;j++){
+  const cloud=plane(x,h+Y,-2.85,1,1,haze)
+  cloud.userData.keepColor=true;cloud.material.color.set(j%3?0xbbc4cc:0xf8f9f7)
+  plumes.push({cloud,x,h,seed:index*.17+j*.1})
+ }
+}
+const halos=[]
+for(const [x,y,z] of lit){
+ if(y>4&&x<0)continue
+ const radius=y>4 ? .44 : .94
+ const halo=plane(x,y,z,radius,radius,haze)
+ halo.material.color.set(y>4?0xff713e:0xffb341)
+ halo.material.blending=T.AdditiveBlending
+ halo.material.opacity=.36
+ halo.userData.keepColor=true;halos.push(halo)
+}
+for(const x of [-6.63,-3.92]){
+ for(const z of [4.45,6.32]){
+  box(x,2.64,z,.288,.08,.158,white)
+  const halo=plane(x,2.59,z,1.62,1.62,haze)
+  halo.material.color.set(0xffc361)
+  halo.material.blending=T.AdditiveBlending
+  halo.material.opacity=.49
+  halo.userData.keepColor=true;halos.push(halo)
+ }
+}
+for(let i=0;i<4;i++){
+ const x=-1.95+i*2.47
+ for(let j=0;j<4;j++)for(let k=0;k<3;k++){
+  if((i+j+2*k)%3) box(x-.582+.39*j,2.32+k*.41,.423,.291,.26,.024,white)
+ }
+}
+const worklights=flush(scene,new T.MeshBasicMaterial({color:0xffcd68}))
+worklights.castShadow=false
+let workTime=0
+function activity(period){
+ const active=period!==2
+ worklights.visible=period===1
+ for(const halo of halos)halo.visible=period===1
+ for(const bird of birds)bird.visible=active
+ for(const ship of [tug,pilot])ship.children[1].visible=active
+ for(const {cloud} of plumes)cloud.visible=active
+}
+function harbor(period,dt){
+ const working=period!==2
+ if(working)workTime+=dt*.001*(period===0?1.23:.89)
+ const t=workTime
+ // No activity at night. Keep the vessels in place but remove their wakes.
+ const a=t*.456
+ tug.position.set(3.13+2.88*Math.sin(a),working ? .014*Math.sin(2*t):0,5.68+.955*Math.cos(a))
+ tug.rotation.y=Math.atan2(.955*Math.sin(a),2.88*Math.cos(a))
+ tug.rotation.x=working ? .026*Math.sin(t*1.6):0
+ const b=t*.416+.64
+ pilot.position.set(10.37+.2*Math.cos(b),working ? .012*Math.cos(2*t):0,-1.29+4.63*Math.sin(b))
+ pilot.rotation.y=Math.atan2(-4.63*Math.cos(b),-.2*Math.sin(b))
+ for(const [i,{trolley,cable,grab}] of hoists.entries()){
+  const cycle=t*1.04+PI*i
+  const away=.5-.5*Math.cos(cycle)
+  const height=2.78-.656*away, z=6.32-1.638*away
+  const length=.57+.97*Math.pow(Math.max(0,Math.cos(cycle)),3)
+  trolley.position.set(trolley.position.x,height,z)
+  cable.position.set(cable.position.x,height,z)
+  cable.scale.y=length
+  grab.position.set(grab.position.x,height-length,z)
+ }
+ if(!working)return
+ for(const {cloud,x,h,seed} of plumes){
+  const progress=(seed+.255*t)%1
+  cloud.position.set(x+1.78*progress**1.55+.085*Math.sin(t*2+seed*9),h+Y+.175+progress*1.8,-2.85-progress*.228)
+  cloud.quaternion.copy(camera.quaternion)
+  cloud.scale.setScalar(.42+1.065*progress)
+  cloud.material.opacity=.57*(1-progress**1.7)*Math.min(1,progress*17)*(period===1 ? .59:1)
+ }
+ for(const halo of halos)halo.quaternion.copy(camera.quaternion)
+}
+
 const birds=[]
 for(let i=0;i<5;i++){
  const g=new T.Group()
@@ -425,7 +522,7 @@ $('#full').onclick=async()=>{
  try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{alert('브라우저의 전체 화면 기능을 이용해 주세요.')}
 }
 const updatePlayback=installPlayback({
- lighting:skyLights(T,{renderer,sun,hemi,glow,water,lamps})
+ activity, lighting:skyLights(T,{scene,renderer,sun,hemi,glow,water,lamps})
 })
 const clamp=(a,min,max)=>Math.max(min,Math.min(max,a))
 function zoom(amount){goal.zoom=clamp(goal.zoom*amount,.67,3.6);updateText()}
@@ -454,7 +551,7 @@ window.addEventListener('pointerdown',()=>rest=performance.now())
 function frame(now){
  requestAnimationFrame(frame)
  if(document.hidden || now-last<30)return
- updatePlayback(now)
+ const period=updatePlayback(now)
  const dt=Math.min(80,now-last);last=now
  if(spinning)goal.angle+=dt*.00012
  if(!spinning&&!touches.size&&now-rest>90000){home();rest=now}
@@ -472,10 +569,8 @@ function frame(now){
   const p=V(...stops[step][2]).project(camera)
   dot.style.left=(p.x+1)*50+'%';dot.style.top=(1-p.y)*50+'%'
  }
- const t=now*.001
- tug.position.set(3.13+2.55*Math.sin(.24*t),.014*Math.sin(2*t),5.96+.64*Math.cos(.24*t))
- tug.rotation.y=Math.atan2(.64*Math.sin(.24*t),2.55*Math.cos(.24*t))
- tug.rotation.x=.026*Math.sin(t*1.6)
+ const t=workTime
+ harbor(period,dt)
  birds.forEach((g,i)=>{
   const a=t*.135+i*.13
   g.position.set(6.5+3.25*Math.sin(a+i*.21),6.62+.34*Math.sin(t*.7+i),-3.75+1.45*Math.cos(a)+i*.46)

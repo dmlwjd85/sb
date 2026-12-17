@@ -57,18 +57,26 @@ dialog::backdrop{background:#10253077}dialog a{color:#11645a}dialog button{margi
 @media(max-height:540px){.tools{top:2vh}.sub,.brand{display:none}#credits{bottom:1vh}}
 @media(max-height:540px) and (max-width:600px){h1{font-size:21px}.tools{top:12vh}}
 body.fallback #credits{display:none}
+#sky{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 55% 74%,#374c75 0%,#172c51 47%,#081128 96%);opacity:0}
+#sky:before{content:'';position:absolute;inset:0;background-image:radial-gradient(circle at 13px 24px,#fff 1px,transparent 1.4px),radial-gradient(circle at 30px 12px,#c3d8ef99 .9px,transparent 1.2px),radial-gradient(circle at 95px 51px,#fff9 .8px,transparent 1.1px);background-size:163px 117px,97px 151px,223px 191px;mask-image:linear-gradient(black,transparent 78%)}
+#sky:after{content:'';position:absolute;right:12%;top:19%;background:#fff5d2;width:5.4vh;height:5.4vh;border-radius:50%;box-shadow:0 0 3vh #ffedac55}
+body[data-phase=night] .brand{color:#bcd8ff}
+body[data-phase=night] #sound[aria-pressed=true]{background:#304b70}
+body[data-phase=evening] #sun svg{transform:rotate(-14deg)}
+#sun b{display:none}
+@media(max-width:850px){#sun b{display:inline;font:inherit}#sun span{display:none}#sun svg{display:none}}
 </style>
 <div id="wait">디오라마를 불러오고 있습니다</div>
 <header><div class="brand"><svg viewBox="0 0 40 30"><path fill="#ed8b38" d="M8 15a12 12 0 0 1 24 0Z"/><path d="M2 18q6-3 12 0t12 0t12 0M2 24q6-3 12 0t12 0t12 0" fill="none" stroke="currentColor" stroke-width="3.3" stroke-linecap="round"/></svg>충남 당진시 석문면</div><h1>삼봉초등학교</h1><div class="sub">삼봉의 어린이는 큰 꿈을 이야기합니다</div></header>
 <div class="tools">
 <button id="auto" aria-pressed="false" title="자동 재생 및 일시 정지"><svg viewBox="0 0 24 24"><path class="play" d="M6 4L20 12 6 20Z" fill="currentColor"/><path class="pause" d="M8 5V19M16 5V19" stroke-width="4"/></svg><span>자동 재생</span></button>
 <button id="sound" aria-pressed="false" aria-label="소리 켜기"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="off" d="m16 10 5 5m0-5-5 5"/><path class="on" d="M16 9q3 3 0 6M19 6q6 6 0 12"/></svg><span>소리 켜기</span></button>
-<button id="season" title="계절 바꾸기"><svg viewBox="0 0 24 24"><path d="M5 19C-3 6 15 8 20 3c2 13-5 19-12 16M3 22 15 11"/></svg><b>봄</b>  →</button><button id="sun" aria-label="노을 보기"><svg viewBox="0 0 24 24"><path d="M2 17h20M5 21h14M6 14a6 6 0 0 1 12 0M12 2v3m8 1-2 2M4 6l2 2"/></svg><span>노을 보기</span></button>
+<button id="season" title="계절 바꾸기"><svg viewBox="0 0 24 24"><path d="M5 19C-3 6 15 8 20 3c2 13-5 19-12 16M3 22 15 11"/></svg><b>봄</b>  →</button><button id="sun" aria-label="노을 보기"><svg viewBox="0 0 24 24"><path d="M2 17h20M5 21h14M6 14a6 6 0 0 1 12 0M12 2v3m8 1-2 2M4 6l2 2"/></svg><span>노을 보기</span><b>노을</b></button>
 <button id="full" title="전체 화면"><svg viewBox="0 0 24 24"><path d="M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15"/></svg></button></div>
-<audio id="music" preload="none" loop src="../ambience/school.mp3"></audio>
+<audio id="music" preload="none" loop src="../ambience/schoolyard.mp3"></audio>
 <button id="credits">음원 정보</button>
-<dialog aria-label="음원 정보"><strong>음원 정보</strong><p>디오라마를 위해 만든 연주곡에 웃음소리를 더했습니다.</p>
-<p><a href="https://soundbible.com/939-Kids-Laughing.html" target="_blank" rel="noopener">Kids Laughing</a> · Mike Koenig · <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a></p>
+<dialog aria-label="음원 정보"><strong>음원 정보</strong><p>디오라마를 위해 만든 연주곡에 초등학생들의 웃음소리를 더했습니다.</p>
+<p><a href="https://freesound.org/people/CHallSmith/sounds/870614/" target="_blank" rel="noopener">Children Laugh in Classroom</a> · CHallSmith · <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener">CC0 1.0</a></p>
 <p>효과음의 길이와 음량을 조정해 배경음악과 혼합했습니다.</p><form method="dialog"><button>닫기</button></form></dialog>
 <div class="hint">한 손가락으로 회전<br>두 손가락으로 확대·축소</div>
 <nav aria-label="모형 조작">
