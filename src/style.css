@@ -22,3 +22,32 @@ nav{display:flex;gap:.75vw;margin-left:auto}
 #count{font:normal 1.7vw Title;color:var(--gold)}#track{width:12vw;background:#ffffff40;height:2px}#bar{height:100%;background:var(--gold);transition:width .6s}
 #waves{position:absolute;bottom:0;left:0;mask-image:linear-gradient(to right,transparent 25%,black 48%);width:83%;height:27vh;pointer-events:none}
 @media(max-aspect-ratio:3/2){img{height:35.55vw}header,footer{height:16vh}p{font-size:2vw}}
+
+[hidden]{display:none!important}
+button.label{aspect-ratio:auto;border-radius:6px;padding:0 1.6vw;min-height:48px;font:normal max(16px,1.38vw) Body,sans-serif;background:var(--gold);color:#091e32}
+#visit{margin-right:1vw}
+#gallery,#viewer{position:fixed;inset:0;z-index:5;background:radial-gradient(ellipse at 75% 0%,#1a4055,transparent 63%),#07182b;overflow:auto;overscroll-behavior:contain}
+#gallery{padding:4vh 5vw;font-size:max(18px,1.55vw)}
+.heading,.toolbar{display:flex;align-items:center;justify-content:space-between}
+.heading{border-bottom:1px solid #edce9266;padding-bottom:3vh}
+small,#grid button{color:var(--gold);letter-spacing:.05em}
+h2{font:normal 3.4vw Title,serif;margin:.55vw 0 0;letter-spacing:-.045em}
+#empty{text-align:center;margin:14vh auto;color:#dce5f1}
+#empty svg{color:var(--gold);height:12vh}
+#empty h2{margin:3vh auto;color:white}
+#hint{margin:3vh auto;color:#ddeafa}
+#grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2vw;padding-bottom:3vh}
+#grid button{width:100%;aspect-ratio:auto;display:block;height:auto;border-radius:4px;padding:1.2vw;font:inherit;background:#ffffff08}
+#grid img{object-fit:contain;height:27vh;background:#f9f5ed;margin-bottom:1vw;box-shadow:none}
+#viewer{background:#030d19;display:grid;grid-template-rows:minmax(0,1fr) auto}
+#stage{overflow:auto;touch-action:pan-y}
+#art{height:100%;object-fit:contain;cursor:zoom-in}
+#stage.large{touch-action:pan-x pan-y}
+.large #art{width:200%;height:200%;cursor:zoom-out}
+.toolbar{padding:1.6vh 4vw;background:#0c2134;justify-content:center;gap:2vw}
+.toolbar button{font-size:2rem}
+.toolbar .label{font-size:max(16px,1.35vw)}
+#back{margin-right:auto}
+#zoom{margin-left:auto}
+@media(max-width:950px){#grid{grid-template-columns:repeat(2,1fr)}#visit{font-size:15px}nav{gap:5px}}
+#galleryFull{margin-left:auto;margin-right:1vw}

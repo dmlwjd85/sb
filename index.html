@@ -3,9 +3,9 @@
 <svg id="waves" viewBox="0 0 1000 200" preserveAspectRatio="none"><defs><linearGradient id="gold"><stop stop-color="#e6bf77" stop-opacity=".37"/><stop offset=".62" stop-color="#c59e5e" stop-opacity=".13"/><stop offset="1" stop-opacity="0"/></linearGradient></defs></svg>
 <header><svg viewBox="0 0 54 48" fill="none" stroke="currentColor" stroke-width="2"><circle cx="27" cy="8" r="5" fill="currentColor" stroke="none"/><path d="M27 40Q20 30 6 30V11Q22 14 27 23Q32 14 48 11V30Q34 30 27 40ZM27 23V40M1 18V35Q14 35 24 43M53 18V35Q40 35 30 43"/></svg>삼봉초등학교<span>청렴 그림그리기 대회 수상작 전시 및 시상식</span></header>
 <main><section><strong></strong><h1></h1><p></p></section><figure><img><figcaption></figcaption></figure></main>
-<footer><div id="count"></div><div id="track"><div id="bar"></div></div>05<nav><button id="prev" aria-label="이전"></button><button id="pause"></button><button id="next" aria-label="다음"></button><button id="full" aria-label="전체 화면"></button></nav></footer>
+<footer><div id="count"></div><div id="track"><div id="bar"></div></div>05<nav><button class="label" id="visit">수상작 전시관　↗</button><button id="prev" aria-label="이전"></button><button id="pause"></button><button id="next" aria-label="다음"></button><button id="full" aria-label="전체 화면"></button></nav></footer>
 <script>
-const pictures=["/sb/event/0.jpg", "/sb/event/1.jpg", "/sb/event/2.jpg", "/sb/event/3.jpg", "/sb/event/4.jpg"];
+const pictures=["/sb/event/0.jpg?v=masked1", "/sb/event/1.jpg?v=masked1", "/sb/event/2.jpg?v=masked1", "/sb/event/3.jpg?v=masked1", "/sb/event/4.jpg?v=masked1"];
 const slides=[
 [0,'한국동서발전 당진발전본부','삼봉초등학교 방문을<br>진심으로 환영합니다','함께 배운 청렴의 의미를<br>아이들이 저마다의 색으로 그렸습니다.<br>오늘 그 마음을 함께 들여다봐 주세요.','안전·청렴 강의'],
 [1,'방과후학교 지원','수업이 끝나도<br>기다려지는 시간','친구와 마주 서서 새 동작을 익힙니다.<br>방과후학교를 지원해 주신 덕분에<br>아이들의 오후가 더 즐거워졌습니다.','방과후 공개수업'],
@@ -17,9 +17,24 @@ for(let i=0;i<22;i++)waves.insertAdjacentHTML('beforeend','<path stroke="url(#go
 const icon=(el,d)=>el.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="'+d+'"/></svg>';
 icon(prev,'M15 4L7 12L15 20');icon(next,'M9 4L17 12L9 20');icon(full,'M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15');
 let n=0,t,run=true;
-function play(){clearTimeout(t);if(run)t=setTimeout(()=>show(n+1),11000);icon(pause,run?'M8 5V19M16 5V19':'M6 4L19 12L6 20Z');pause.ariaLabel=run?'일시 정지':'자동 재생'}
+function play(){clearTimeout(t);if(run&&!location.hash)t=setTimeout(()=>show(n+1),11000);icon(pause,run?'M8 5V19M16 5V19':'M6 4L19 12L6 20Z');pause.ariaLabel=run?'일시 정지':'자동 재생'}
 function show(k){n=(k+5)%5;const [j,a,h,p,c]=slides[n];q('img').src=pictures[j];q('img').alt=c;q('strong').textContent=a;q('h1').innerHTML=h;q('p').innerHTML=p;q('figcaption').textContent='삼봉앨범　·　'+c+'　 '+['10. 02.','11. 19.','11. 18.','11. 17.','11. 16.'][j];count.textContent='0'+(n+1);bar.style.width=(n+1)*20+'%';if(!matchMedia('(prefers-reduced-motion: reduce)').matches)for(const el of document.querySelectorAll('section,figure'))el.animate([{opacity:.12,transform:'translateY(7px)'},{opacity:1,transform:'none'}],{duration:650});play()}
 prev.onclick=()=>show(n-1);next.onclick=()=>show(n+1);pause.onclick=()=>{run=!run;play()};
 full.onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{alert('브라우저 메뉴에서 전체 화면을 선택해 주세요.')}};document.onfullscreenchange=()=>{full.ariaLabel=document.fullscreenElement?'전체 화면 종료':'전체 화면'};
 let start; q('main').ontouchstart=e=>start=e.touches[0].clientX;q('main').ontouchend=e=>{let dx=e.changedTouches[0].clientX-start;if(Math.abs(dx)>60)show(n-Math.sign(dx))};show(0)
-</script></html>
+</script>
+<div id="gallery" hidden>
+ <div class="heading"><div><small>삼봉초등학교　 /　 청렴 그림그리기 대회</small><h2>수상작 전시관</h2></div>
+ <button id="galleryFull" aria-label="전체 화면"></button><button class="label home">←　환영 화면</button></div>
+ <div id="empty">
+ <svg width="110" height="88" viewBox="0 0 110 88" stroke="currentColor" stroke-width="2" fill="none"><path d="M5 6H105V82H5Z M13 14H97V74H13Z M13 62L42 33L82 74 M67 58L81 44L97 60"/><circle cx="75" cy="29" r="7"/></svg>
+ <h2>전시를 준비하고 있습니다</h2>
+ <div>삼봉 어린이들이 그린 청렴의 모습을 곧 만나보세요.</div>
+ </div>
+ <div id="collection" hidden><div id="hint">작품을 터치하면 크게 볼 수 있습니다.</div><div id="grid"></div></div>
+ <div id="viewer" hidden role="dialog" aria-modal="true" aria-label="작품 크게 보기">
+ <div id="stage"><img id="art" alt=""></div>
+ <div class="toolbar"><button class="label" id="back">▦　작품 목록</button>
+ <button id="before" aria-label="이전 작품">‹</button><span id="position"></span><button id="after" aria-label="다음 작품">›</button>
+ <button class="label" id="zoom">확대 ＋</button></div></div>
+</div></html>
