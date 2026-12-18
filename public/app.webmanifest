@@ -1,0 +1,21 @@
+{
+  "id": "./",
+  "name": "삼봉초등학교 전시관",
+  "short_name": "삼봉초 전시관",
+  "description": "청렴 그림 공모전 수상작과 삼봉초등학교, 당진발전소의 디오라마를 감상하세요.",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#fcfaf0",
+  "theme_color": "#faf9ee",
+  "icons": [
+    { "src": "app-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "app-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "app-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "related_applications": [
+    { "platform": "webapp", "url": "https://dmlwjd85.github.io/sb/app.webmanifest" }
+  ],
+  "prefer_related_applications": false
+}

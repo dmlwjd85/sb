@@ -6,7 +6,11 @@
   <meta name="robots" content="noindex,noimageindex">
   <meta name="theme-color" content="#faf9ee">
   <title>우리동네 청렴꿈나무! · 삼봉초등학교</title>
-  <link rel="icon" href="data:,">
+  <link rel="manifest" href="/app.webmanifest">
+  <link rel="icon" type="image/png" href="/app-192.png">
+  <link rel="apple-touch-icon" href="/app-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="삼봉초 전시관">
   <script type="module" src="/src/main.ts"></script>
 </head>
 <body>
@@ -49,7 +53,12 @@
       <svg viewBox="0 0 45 36" aria-hidden="true"><circle cx="26" cy="9" r="7" fill="#f4b63b"/><path d="M1 27 12 9Q14 6 16 9L27 27Z" fill="#188469"/><path d="M17 27 29 12Q31 9 33 12L44 27Z" fill="#7cb554"/><path d="M2 30q10-4 19 0t22 0q-7 8-21 4T2 30" fill="#348fc1"/></svg>
       삼봉초등학교 <i>×</i> <span>한국동서발전 당진발전본부</span>
     </div>
-    <button class="pill full"><svg><use href="#expand"/></svg><span>전체 화면</span></button>
+    <div class="controls">
+      <button id="install" class="pill green" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>설치하기
+      </button>
+      <button class="pill full" aria-label="전체 화면"><svg><use href="#expand"/></svg><span>전체 화면</span></button>
+    </div>
   </header>
   <div class="hero">
     <div class="overline">2026 그림 공모전 수상작 전시회</div>
@@ -109,5 +118,13 @@
   <iframe title="디오라마" allow="fullscreen; autoplay"></iframe>
   <button class="pill return"><svg><use href="#home-icon"/></svg>첫 화면</button>
 </section>
+<dialog id="install-help" aria-labelledby="install-title">
+  <h2 id="install-title">삼봉초 전시관 설치하기</h2>
+  <p id="install-steps"></p>
+  <form method="dialog" class="controls">
+    <button class="pill">닫기</button>
+    <button class="pill green" type="button" id="install-now" hidden>설치하기</button>
+  </form>
+</dialog>
 <div id="notice" hidden role="status">브라우저 메뉴에서 전체 화면을 선택해 주세요.</div>
 </body></html>

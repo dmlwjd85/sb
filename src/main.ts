@@ -1,5 +1,8 @@
 import './style.css'
+import { setupInstall } from './install'
 import { works } from './works'
+
+setupInstall()
 
 const el = (id:string) => document.getElementById(id)!
 const home = el('home'), gallery = el('gallery'), tour = el('tour')
