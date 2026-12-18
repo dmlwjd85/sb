@@ -15,6 +15,7 @@ export function setupInstall() {
   const retry = document.querySelector<HTMLButtonElement>('#install-now')!
   const device: InstallNavigator = navigator
   const standalone = matchMedia('(display-mode: standalone)')
+  const fullscreen = matchMedia('(display-mode: fullscreen)')
   const key = 'sb.exhibit.installed'
   let deferred: InstallPrompt | undefined
   let installed = false
@@ -36,7 +37,7 @@ export function setupInstall() {
     refresh()
   }
   function refresh() {
-    button.hidden = installed || standalone.matches || !!device.standalone
+    button.hidden = installed || standalone.matches || fullscreen.matches || !!device.standalone
     if (button.hidden && help.open) help.close()
     retry.hidden = !deferred
     if (deferred) steps.textContent = '설치하기를 눌러 삼봉초 전시관을 추가해 주세요.'
@@ -85,6 +86,7 @@ export function setupInstall() {
     remember(true)
   })
   standalone.addEventListener('change', refresh)
+  fullscreen.addEventListener('change', refresh)
   window.addEventListener('storage', event => {
     if (event.key === key) {
       installed = event.newValue === 'yes'
@@ -92,7 +94,18 @@ export function setupInstall() {
     }
   })
   try { installed = localStorage.getItem(key) === 'yes' } catch {}
-  if (standalone.matches || device.standalone) remember(true)
+  if (standalone.matches || device.standalone) {
+    remember(true)
+    // Older installs and browsers that fall back to standalone need a user gesture.
+    if (document.fullscreenEnabled) {
+      document.addEventListener('click', event => {
+        if (event.target instanceof Element && event.target.closest('.full')) return
+        if (!fullscreen.matches && !document.fullscreenElement) {
+          document.documentElement.requestFullscreen().catch(() => {})
+        }
+      }, { capture: true, once: true })
+    }
+  }
   refresh()
   device.getInstalledRelatedApps?.().then(apps => {
     const manifest = document.querySelector<HTMLLinkElement>('link[rel=manifest]')

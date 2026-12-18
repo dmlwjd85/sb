@@ -64,6 +64,7 @@ frame.onload=()=>{
   doc.querySelector('#reset')!.setAttribute('title','시점 복원')
   const full=doc.getElementById('full')!
   full.onclick=toggleFull
+  syncFullscreen()
   doc.addEventListener('keydown',e=>{if(e.key==='Escape')goHome()})
 }
 for(const button of document.querySelectorAll<HTMLButtonElement>('[data-go]')){
@@ -93,16 +94,25 @@ async function toggleFull(){
   }
 }
 for(const button of document.querySelectorAll<HTMLButtonElement>('.full'))button.onclick=toggleFull
-document.addEventListener('fullscreenchange',()=>{
-  for(const button of document.querySelectorAll('.full')){
-    const on=!!document.fullscreenElement
+const fullscreenMode = matchMedia('(display-mode: fullscreen)')
+function syncFullscreen(){
+  // A fullscreen PWA has no Fullscreen API element to exit.
+  const on=!!document.fullscreenElement
+  const nativeFullscreen=fullscreenMode.matches && !on
+  const tourButton=frame.contentDocument?.getElementById('full')
+  if(tourButton)tourButton.hidden=nativeFullscreen
+  for(const button of document.querySelectorAll<HTMLButtonElement>('.full')){
+    button.hidden=nativeFullscreen
     const text=on?'전체 화면 종료':'전체 화면'
     button.setAttribute('aria-label',text)
     button.querySelector('use')!.setAttribute('href',on?'#shrink':'#expand')
     const label=button.querySelector('span')
     if(label)label.textContent=text
   }
-})
+}
+fullscreenMode.addEventListener('change',syncFullscreen)
+document.addEventListener('fullscreenchange',syncFullscreen)
+syncFullscreen()
 
 function badge(award:string){
   const span=document.createElement('span')

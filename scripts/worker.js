@@ -18,7 +18,7 @@ self.addEventListener('activate', event => {
 
 async function load(request, path) {
   // Pick up newly published pages on the next connected visit.
-  if (request.mode === 'navigate') {
+  if (request.mode === 'navigate' || path.endsWith('.webmanifest')) {
     try {
       const response = await fetch(request)
       if (response.ok) return response
