@@ -7,7 +7,7 @@
 <link rel="manifest" href="./app.webmanifest">
 <link rel="apple-touch-icon" href="./icon-192.png">
 <link rel="icon" href="./icon.svg">
-<script src="./web.js" type="module"></script>
+<script src="./start.js" type="module"></script>
 <link rel="stylesheet" href="style.css"></head>
 <body>
 <main>
@@ -19,7 +19,7 @@
 </header>
 <div class="tools">
 <button id="voice" aria-label="해설 듣기" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 10v4m4-8v12m4-15v18m4-15v12m4-8v4" class="off"/><path d="M6 6h12v12H6z" fill="currentColor" class="on"/></svg><span>해설 듣기</span></button>
-<button id="auto" aria-label="일시 정지" aria-pressed="true" title="시간 자동 재생"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4" class="on"/><path d="M6 4l14 8-14 8Z" class="off" fill="currentColor"/></svg><span>일시 정지</span></button>
+<button id="auto" aria-label="시간 정지" aria-pressed="true" title="시간 자동 재생"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4" class="on"/><path d="M6 4l14 8-14 8Z" class="off" fill="currentColor"/></svg><span>시간 정지</span></button>
 <button id="sun"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19m0-14-1.5 1.5m-11 11L5 19"/></svg><span>노을 보기</span><b hidden></b></button>
 <button id="sound" aria-label="소리 끄기"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="off" d="m16 10 5 5m0-5-5 5"/><path class="on" d="M16 9q3 3 0 6M19 6q6 6 0 12"/></svg><span>소리 끄기</span></button>
 <button id="full" hidden aria-label="전체 화면" title="전체 화면"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
@@ -49,14 +49,18 @@
 <button data-page="1"><svg viewBox="0 0 32 32"><path d="M3 28V15l8-5v6l8-5v5h10v12zM22 16l1-13h4l1 13M8 21v2m5-2v2m5-2v2m5-2v2"/></svg>발전본부 소개</button>
 <button data-page="2"><svg viewBox="0 0 32 32"><path d="M19 2 5 18h10l-2 12 14-17H17Z"/></svg>전기 생산 과정</button>
 <button data-page="3"><svg viewBox="0 0 32 32"><path d="M6 24C0 3 22 11 28 3c2 19-8 26-19 22M4 29l16-15M12 21v-6m2 4h6"/></svg>환경 관리와<br>에너지 전환</button>
-<button data-page="4"><svg viewBox="0 0 32 32"><path d="M4 25v-2a7 7 0 0 1 10-6l2 1 2-1a7 7 0 0 1 10 6v2M11 21l5 5 5-5"/><circle cx="10" cy="9" r="4"/><circle cx="22" cy="9" r="4"/></svg>지역사회와의<br>상생</button>
+<button id="tour" aria-pressed="true" aria-label="자동 관람 일시정지" title="자동 관람 일시정지">
+<svg viewBox="0 0 24 24" aria-hidden="true"><path class="on" d="M8 5v14M16 5v14" stroke-width="4"/><path class="off" d="M6 4l14 8-14 8Z" fill="currentColor"/></svg><span>자동 관람 중</span>
+</button>
 <button id="credits"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v.5"/></svg>전시 안내</button>
 </nav>
 <audio id="speech" preload="none"></audio><audio id="music" preload="auto" loop src="music.mp3"></audio><audio id="unload" preload="auto" src="unload.mp3"></audio><audio id="effects" preload="auto" loop src="harbor.mp3"></audio>
 <dialog><h2>전시 안내</h2>
 <p>이 전시는 당진발전본부를 소개하는 시안입니다. 모형의 위치와 크기, 시간대에 따른 조명과 움직임은 이해를 돕기 위한 연출입니다. 실제 운전 상태와는 다를 수 있습니다.</p>
-<p>장면에 맞춰 해설이 나옵니다. ‘해설 듣기’로 다시 들을 수 있습니다. 마우스로 끌거나 손가락으로 돌려 보세요. 휠이나 두 손가락으로 확대할 수 있습니다. 90초 동안 조작하지 않으면 전경으로 돌아갑니다.</p>
-<p>숫자 1~5로 메뉴를 선택합니다. Esc는 처음으로, F11은 전체 화면 전환입니다. 브라우저에서 소리가 들리지 않으면 ‘해설 듣기’를 누르세요.</p>
+<p>장면에 맞춰 해설이 나옵니다. ‘해설 듣기’로 다시 들을 수 있습니다. 마우스로 끌거나 손가락으로 돌려 보세요. 휠이나 두 손가락으로 확대할 수 있습니다.</p>
+<p>자동 관람은 디오라마가 한 바퀴 돈 뒤 발전본부 소개, 전기 생산 과정, 환경 관리와 에너지 전환을 차례로 보여 주고 반복합니다. 메뉴를 고르거나 모형을 움직이면 직접 관람으로 바뀌고 90초 후 자동 관람이 다시 시작됩니다.</p>
+<p>오른쪽 ‘자동 관람 중’을 누르면 그 자리에서 멈춥니다. ‘관람 계속’을 눌러 이어 보세요. 상단의 ‘시간 정지’는 낮과 밤의 변화만 멈춥니다.</p>
+<p>숫자 1~4로 메뉴를 선택합니다. Esc는 처음으로, F11은 전체 화면 전환입니다. 브라우저에서 소리가 들리지 않으면 ‘해설 듣기’를 누르세요.</p>
 <small>한국어 해설 · ElevenLabs, Jihye (AI 음성)<br>3D · Three.js　 |　 글꼴 · Noto Sans CJK KR<br>뱃고동 · Mike Koenig, Fog Horn, CC BY 3.0 (편집)<br><a href="sources.txt" target="_blank" rel="noopener">음원 이용 조건과 자료 출처</a></small>
 <form method="dialog"><button>돌아가기</button></form></dialog>
 <dialog id="installHelp"><h2>전시관 설치하기</h2>

@@ -92,7 +92,7 @@ export function installPlayback({lighting, landscape, activity}) {
     running = active
     last = null
     auto.setAttribute('aria-pressed', String(active))
-    auto.querySelector('span').textContent = active ? '일시 정지' : season ? '사계절 자동 재생' : '자동 재생'
+    auto.querySelector('span').textContent = active ? '시간 정지' : '시간 재생'
     auto.ariaLabel = auto.querySelector('span').textContent
   }
   function select(index, period) {

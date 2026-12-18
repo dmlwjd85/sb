@@ -663,7 +663,7 @@ for(let i=0;i<5;i++){
 }
 const start={angle:.47,tilt:.61,zoom:.959,x:0,y:1.31,z:-2.5,pan:0}
 const state={...start},goal={...start}
-let spinning=false,focusPoint=null,last=0
+let spinning=false,focusPoint=null,last=0,orbitStart=start.angle
 const dot=$('#point')
 function resize(){
  renderer.setPixelRatio(Math.min(devicePixelRatio,1.75,2300/viewport.clientWidth))
@@ -680,6 +680,7 @@ function home(){
  dot.hidden=true
  Object.assign(goal,start)
  goal.angle+=Math.round((state.angle-start.angle)/tau)*tau
+ orbitStart=goal.angle
 }
 function focus([x,y,z,a,tilt,zoom]){
  spin(false)
@@ -688,7 +689,9 @@ function focus([x,y,z,a,tilt,zoom]){
  Object.assign(goal,{x,y,z,angle:a+Math.round((state.angle-a)/tau)*tau,tilt,zoom,pan:1})
 }
 const ui=attachScene({
- home,focus,spin:()=>spin(!spinning),play:()=>{if($('#auto').getAttribute('aria-pressed')!=='true')$('#auto').click()},
+ home,focus,
+ orbit(fraction){goal.angle=orbitStart+tau*fraction},
+ spin:()=>spin(!spinning),play:()=>{if($('#auto').getAttribute('aria-pressed')!=='true')$('#auto').click()},
  overview(){home();spin(false);Object.assign(goal,{tilt:1.07,angle:Math.round(state.angle/tau)*tau,zoom:1.06})}
 })
 spin(true)
@@ -701,12 +704,14 @@ $('#plus').onclick=()=>zoom(1.24)
 $('#minus').onclick=()=>zoom(1/1.24)
 const touches=new Map()
 canvas.onpointerdown=e=>{
- ui.cancelSpots();spin(false);canvas.setPointerCapture(e.pointerId);touches.set(e.pointerId,e)
+ canvas.setPointerCapture(e.pointerId);touches.set(e.pointerId,e)
 }
 canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>touches.delete(e.pointerId)
 canvas.onpointermove=e=>{
  const p=touches.get(e.pointerId);if(!p)return
 
+ if(touches.size===1 && Math.hypot(e.clientX-p.clientX,e.clientY-p.clientY)<3)return
+ ui.cancelSpots();spin(false)
  if(touches.size===1){
   goal.angle-=(e.clientX-p.clientX)*.006
   goal.tilt=clamp(goal.tilt+(e.clientY-p.clientY)*.005,.13,1.42)
@@ -724,7 +729,7 @@ function frame(now){
  if(document.hidden || now-last<30)return
  const period=updatePlayback(now)
  const dt=Math.min(120,now-last);last=now
- if(spinning)goal.angle+=dt*.000059
+ if(spinning && !ui.guided())goal.angle+=dt*.000059
 
  const k=1-Math.exp(-dt/(touches.size?44:145))
  for(const key in state)state[key]+=(goal[key]-state[key])*k
