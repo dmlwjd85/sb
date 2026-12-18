@@ -19,8 +19,8 @@ for (let i=0; i<34; i++){
 
 function resetIdle(){
   clearTimeout(idle)
-  if(!home.hidden || timer) return
-  idle=window.setTimeout(goHome, gallery.hidden ? 180000 : 90000)
+  if(gallery.hidden || timer) return
+  idle=window.setTimeout(goHome,90000)
 }
 function goHome(){
   history.replaceState(null,'',location.pathname+location.search)
@@ -29,6 +29,10 @@ function goHome(){
 function route(){
   const target=location.hash.slice(1)
   closeArt()
+  for(const item of document.querySelectorAll<HTMLButtonElement>('#shortcuts button')){
+    if(item.dataset.go===target)item.setAttribute('aria-current','page')
+    else item.removeAttribute('aria-current')
+  }
   const scene = target==='sambong'||target==='dangjin'
   gallery.hidden=target!=='gallery'
   tour.hidden=!scene
@@ -60,7 +64,14 @@ frame.onload=()=>{
   doc.addEventListener('keydown',e=>{if(e.key==='Escape')goHome()})
 }
 for(const button of document.querySelectorAll<HTMLButtonElement>('[data-go]')){
-  button.onclick=()=>{location.hash=button.dataset.go!}
+  button.onclick=()=>{
+    const target=button.dataset.go!
+    if(location.hash==='#'+target) {
+      if(viewer.open)closeArt()
+      else if(target==='gallery')renderPage(0)
+      else frame.contentDocument?.getElementById('reset')?.click()
+    }else location.hash=target
+  }
 }
 for(const button of document.querySelectorAll<HTMLButtonElement>('.return'))button.onclick=goHome
 window.addEventListener('hashchange',route)
@@ -147,7 +158,10 @@ function display(i:number,play=false){
   el('caption').replaceChildren(badge(work.award),credit(current))
   viewer.querySelector('h3')!.textContent=work.title
   el('number').textContent=(current+1)+' / '+works.length
-  if(!viewer.open)viewer.showModal()
+  if(!viewer.open){
+    gallery.inert=true
+    viewer.show()
+  }
   transform(1)
   autoplay(play)
 }
@@ -155,6 +169,7 @@ function closeArt(){
   autoplay(false)
   if(viewer.open){
     viewer.close()
+    gallery.inert=false
     renderPage(Math.floor(current/6))
     el('grid').querySelectorAll('button')[current%6].focus({preventScroll:true})
   }
@@ -213,6 +228,7 @@ stage.onpointercancel=e=>{touches.delete(e.pointerId);first=null}
 window.addEventListener('resize',()=>{if(viewer.open)transform(scale,x,y)})
 window.addEventListener('keydown',e=>{
   if(viewer.open){
+    if(e.key==='Escape')closeArt()
     if(e.key==='ArrowLeft')display(current-1)
     if(e.key==='ArrowRight')display(current+1)
   }else if(!home.hidden)return

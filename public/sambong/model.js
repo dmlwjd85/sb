@@ -74,7 +74,8 @@ const shadow=texture((ctx,w,h)=>{
 },128,128)
 const baseShadow=plane(.4,-.88,.45,32,22,shadow,true)
 baseShadow.material.opacity=.55
-// Miniature campus, loosely based on the school panorama and the 2017 aerial view.
+// Miniature campus, oriented as seen from the main gate. Two play areas and
+// the curved eastern paths follow the public aerial view. Equipment is illustrative.
 // The grade change between the main building and playing field is compressed.
 const gold=0xffb326,cream=0xfff2cb,roof=0x4fb19a,trim=0x187977,brick=0xb6664e
 const dark=0x294448,pale=0xb9e0db,sand=0xe3bc80,leaf=0x53853e
@@ -111,9 +112,9 @@ box(.07,.46,-4.33,18.66,.065,3.56,concrete)
 box(1.42,.085,1.43,15.88,.032,6.9,sand)
 // Sand with tiny accents and field lines
 for(let i=0;i<250;i++)box(rand()*15.6-6.42,.103,rand()*6.79-1.98,.03+rand()*.08,.002,.022,pick([0xeecf9d,0xcfa970,0xd5ac75]))
-const cx=2.68,cz=1.48
-frameRect(cx,cz,10.08,5.45)
-line(cx,.115,cz-2.72,cx,cz+2.72)
+const cx=.84,cz=.71
+frameRect(cx,cz,10.96,4.23)
+line(cx,.115,cz-2.115,cx,cz+2.115)
 function ring(x,z,r,c){
  for(let i=0;i<44;i++){
  const a=i*tau/44,b=(i+1)*tau/44
@@ -123,7 +124,7 @@ function ring(x,z,r,c){
 ring(cx,cz,.94,white)
 cyl(cx,.119,cz,.087,.012,white)
 for(const a of [-1,1]){
- const x=cx+5.04*a
+ const x=cx+5.48*a
  frameRect(x-a*.59,cz,1.18,2.98)
  for(const j of [-1,1]){
   const z=cz+j*.89
@@ -255,9 +256,9 @@ for(let j=0;j<24;j++){
 for(let side of [-1,1])box(gym+side*1.88,2.55,.5,.17,.169,6.23,0x70bb94)
 box(gym,2.565,3.56,3.88,.16,.139,0x73bb94)
 // Covered path
-for(let k=0;k<8;k++){
- const x=-7.43+k*.38
- box(x,1.644,-2.23,.39,.068,.851,k%2?0x2a88c0:0xffc233,[.18,0,0])
+for(let k=0;k<11;k++){
+ const x=-8.46+k*.38
+ box(x,1.644,-2.23,.39,.068,.851,k%2?cream:0xffc233,[.18,0,0])
  if(k%3===0)cyl(x,.956,-1.923,.034,1.272,navy)
 }
 // Pines, forsythia and the avenue between the field and the main gate
@@ -302,13 +303,13 @@ for(let side of [-1,1]){
 for(let i=0;i<9;i++){
  const z=-6.22+i*1.315
  const s=.97+rand()*.49
- if(i<3)pine(-9.59,.451,z,s)
+ if(i===0)pine(-7.52,.451,z,.55)
  if(i%2)pine(9.91,z<-2?.45:.1,z,s)
  else tree(9.93,z<-2?.45:.1,z,s*.91,i%4===0)
 }
 for(let i=0;i<12;i++){
  const x=-10.02+i*1.727
- if(Math.abs(x-1.5)<1.71)continue
+ if(Math.abs(x-1.5)<1.71 || x>2.9 && x<9)continue
  tree(x,.09,5.101,(.715+.31*rand())*(i>=2&&i<=4 ? .41:1),i%3!==1)
 }
 for(let i=0;i<37;i++){
@@ -335,7 +336,7 @@ for(const x of [.06,2.94]){
 box(4.12,.61,5.615,2.17,.862,.256,white)
 box(4.12,1.039,5.615,2.19,.119,.29,trim)
 plane(4.12,.626,5.756,2,.421,textSign('삼봉초등학교','#124b4b',null,124))
-for(let i=0;i<3;i++){
+for(let i=0;i<2;i++){
  const z=-.83+1.88*i
  for(let j=0;j<3;j++)box(8.86+j*.1,.334,z,.081,.048,1.03,0xb66a35)
  for(const side of [-1,1])box(8.971,.21,z+side*.397,.33,.239,.068,navy)
@@ -394,30 +395,78 @@ function child(x,z,color,heading,pose=0,kicking=false){
 for(let i=0;i<6;i++)box(-5.83,.11+i*.08,-.517,.932,.102,.875,concrete)
 for(const a of [-1,1])for(const b of [-1,1])cyl(-5.83+a*.413,.986,-.517+b*.413,.03,1.12,white)
 box(-5.83,1.531,-.517,1.123,.116,1.167,trim)
-// Playground beside the gym. Separate moving equipment from its riders so the
-// yard can stand empty without leaving shadows or figures on the apparatus.
-box(-4.82,.121,1.78,3.28,.039,4.45,0x6ebeb0)
-box(-4.82,.147,3.12,3.1,.021,1.2,0xf0a45f)
+// School paths. The curved raised beds follow the right edge of the running lane.
+box(1.45,.114,4.27,.85,.031,2.66,cream)
+box(5.3,.12,3.05,8.55,.037,.31,cream)
+box(8.45,.12,.4,.53,.036,5.12,cream)
+for(let j=0;j<3;j++){
+ const z=-1.48+j*1.46
+ for(let i=0;i<10;i++){
+  const at=k=>[7.31+.58*Math.sin(PI*k/10),.142,z+1.46*k/10]
+  bar(at(i),at(i+1),.075,cream,.163)
+ }
+ oval(7.54,.124,z+.72,.393,.088,.57,grass)
+ for(let i=-1;i<=1;i++)hedge(7.57,.16,z+.72+i*.29,.53,i!==0)
+}
+// North-west playground behind the gym. Two blue roofs, link bridge and climbing net.
+function tower(x,z,base,color){
+ for(const i of [-1,1])for(const j of [-1,1]){
+  cyl(x+i*.34,base+.755,z+j*.34,.034,1.51,white)
+  box(x+i*.34,base+1.25,z+j*.34,.084,.095,.084,gold)
+ }
+ box(x,base+.846,z,.79,.091,.79,trim)
+ cyl(x,base+1.666,z,.69,.4,color,.04,4,[0,PI/4,0])
+ oval(x,base+1.91,z,.071,.072,.071,gold)
+}
+function chute(x,z,y,direction){
+ const point=(u,v,h)=>[x+direction*u+(1-direction)*v,y+h,z+(1-direction)*u-direction*v]
+ for(const edge of [-1,0,1]){
+  const off=edge*.26,lip=edge===0?0:.074
+  const corners=[[.32,.886],[.52,.876],[1.38,.178],[1.56,.116],[1.79,.116]]
+  for(let i=1;i<corners.length;i++){
+   const [a,h]=corners[i-1],[b,k]=corners[i]
+   bar(point(a,off,h+lip),point(b,off,k+lip),edge?.062:direction?.052:.49,edge?0xf06529:0xffd44f,edge?.062:direction?.49:.052)
+  }
+ }
+}
+box(-9.35,.45,-5.12,2.28,.14,3.82,0x376575)
+box(-9.38,.4,-5.12,2.32,.14,3.87,brick)
+for(const z of [-6.27,-4.99]){
+ tower(-9.46,z,.52,0x458de3)
+ for(const side of [-1,1])box(-9.46+side*.34,1.745,z,.06,.071,.68,gold)
+}
+chute(-9.46,-4.99,.52,0)
+box(-9.46,1.366,-5.63,.64,.074,.65,ochre)
+for(const i of [-1,1])box(-9.46+i*.321,1.73,-5.63,.054,.064,.67,white)
+for(let i=0;i<=4;i++){
+ box(-9.99+.29*i,.98,-3.32,.033,.91,.035,white)
+ box(-9.41,.54+i*.221,-3.32,1.22,.034,.034,i===4?gold:white)
+}
+// South-east playground. A sand strip and a separate safety mat by the tree line.
+box(3.955,.132,4.125,4.14,.043,1.81,0xeed199)
+box(7.77,.121,4.125,3.49,.062,1.81,0x3f7777)
+for(let i=0;i<6;i++)for(let j=0;j<3;j++){
+ box(6.325+i*.58,.162,3.53+.59*j,.575,.014,.584,(i+j)%2?0x548a82:0x467c79)
+}
+tower(6.68,4.015,.17,0x1cae95)
+chute(6.68,4.015,.17,1)
 for(const side of [-1,1]){
- const x=-4.03+side*.618
- for(const s of [-1,1])bar([x,.158,.86+s*.51],[x,1.805,.86],.08,0xdf5531)
+ box(6.68,1.38,4.015+side*.34,.7,.066,.074,ochre)
+ bar([6.05,.18,4.015+side*.24],[6.33,1.12,4.015+side*.24],.053,red)
+ if(side>0)for(let i=0;i<5;i++)box(6.08+i*.052,.28+i*.175,4.015,.09,.055,.48,white)
 }
-box(-4.03,1.804,.86,1.54,.098,.106,ochre)
-for(const a of [-1,1]){
- bar([-4.84+a*.29,.157,3.12],[-4.84,.571,3.12],.12,blue)
+for(let i=0;i<3;i++){
+ const x=8.61+i*.284
+ for(const a of [-1,1])cyl(x,.766,4.04+a*.34,.031,1.21,ochre)
+ box(x,1.37,4.04,.066,.076,.76,0x6ed9bd)
 }
-// Slide tower and ladder
-for(const i of [-1,1])for(const j of [-1,1])box(-5.706+.383*i,.989,.54+.381*j,.071,1.688,.071,white)
-box(-5.706,1.094,.54,.882,.104,.887,blue)
-cyl(-5.706,2,.54,.84,.536,0xf04935,.039,4,[0,PI/4,0])
-oval(-5.706,2.291,.54,.077,.077,.077,gold)
-for(let i=0;i<5;i++)box(-5.706,.305+i*.18,.102,.72,.051,.076,red)
-for(const i of [-1,1]){
- box(-5.706+i*.37,1.654,.54,.067,.122,.835,ochre)
- bar([-5.706+i*.299,1.19,.943],[-5.706+i*.299,.32,2.17],.089,ochre)
+const swingX=2.696, seesawX=4.64, playZ=4.034
+for(const side of [-1,1]){
+ const x=swingX+side*.618
+ for(const a of [-1,1])bar([x,.158,playZ+a*.51],[x,1.805,playZ],.08,0xdf5531)
+ bar([seesawX+side*.29,.157,playZ],[seesawX,.571,playZ],.12,blue)
 }
-bar([-5.706,1.079,.904],[-5.706,.224,2.125],.588,0xffcd3f,.055)
-box(-5.706,.21,2.244,.65,.094,.314,gold)
+box(swingX,1.804,playZ,1.54,.098,.106,ochre)
 const buildings=flush()
 
 function rider(color,turn){
@@ -439,8 +488,8 @@ function rider(color,turn){
 }
 const swing=new T.Group(),seesaw=new T.Group(),riders=[]
 scene.add(swing,seesaw)
-swing.position.set(-4.03,1.783,.86)
-seesaw.position.set(-4.84,.581,3.12)
+swing.position.set(swingX,1.783,playZ)
+seesaw.position.set(seesawX,.581,playZ)
 for(const a of [-1,1])cyl(a*.177,-.589,0,.019,1.18,steel)
 box(0,-1.18,0,.42,.083,.291,0x146b7e)
 flush(swing).castShadow=false
@@ -474,12 +523,12 @@ for(const [x,z,c,heading] of [[-.305,1.03,red,1.381],[5.25,1.926,blue,-1.77]]){
  leg.castShadow=false
  kickers.push(leg);team.add(kid)
 }
-child(2.53,3.31,0xe35036,-2.712,1)
+child(2.53,2.37,0xe35036,-2.712,1)
 child(3.55,.33,0x2689de,-.641,.6)
-child(-1.847,1.49,0xf39732,1.52,.1)
-child(7.195,1.494,0x2c997a,-1.61,.3)
-child(-2.186,-1.405,0xffbb21,1.1,.1)
-child(-1.631,-1.368,0x905fb8,-1.1,.31)
+child(-4.19,.78,0xf39732,1.52,.1)
+child(5.93,.625,0x2c997a,-1.61,.3)
+child(-2.186,-1.098,0xffbb21,1.1,.1)
+child(-1.631,-1.15,0x905fb8,-1.1,.31)
 flush(team)
 
 const palette=[
@@ -562,10 +611,12 @@ const stops=[
  ['삼봉초등학교에 오신 것을 환영합니다','충남 당진시 석문면에 자리한 우리 학교예요. 운동장 너머 노란 띠를 두른 본관과 바람에 펄럭이는 태극기를 찾아보세요.',[.31,2.539,-3.07],.12,.224,2.32],
  ['함께 뛰는 운동장','친구에게 공을 건네고, 다시 골대를 향해 달려요. 운동장에서 빨간 옷과 파란 옷을 입은 친구들을 찾아보세요.',[1.32,.56,1.563],.46,.578,1.91],
  ['붉은 지붕 체육관','둥글게 휜 지붕 아래는 함께 몸을 움직이고 장단을 맞추는 공간이에요. 배드민턴을 치고 북을 두드리는 모습을 상상해 보세요.',[-8.24,1.92,1.091],.903,.42,2.34],
+ ['체육관 뒤 놀이터','본관 왼쪽 끝에서 체육관 뒤편으로 가면 작은 놀이터가 보여요. 두 개의 파란 지붕과 그물 놀이대를 찾아보세요.',[-9.43,1.18,-5.12],-1.59,.89,3.58],
+ ['정문 옆 놀이터','정문에서 오른쪽으로 이어지는 모래 놀이터와 초록색 놀이대를 살펴보세요. 노을이 지면 세 친구가 그네와 시소를 타요.',[5.7,.85,4.04],.09,.71,2.95],
  ['학교의 꽃과 나무','삼봉초의 교화는 개나리, 교목은 소나무예요. 봄을 골라 학교 화단의 노란 개나리와 푸른 소나무를 찾아보세요.',[5.209,.913,-2.26],-.33,.243,3.2],
  ['삼봉의 하늘을 나는 비둘기','우리 학교의 교조는 비둘기예요. 학교 위를 나는 비둘기는 모두 몇 마리일까요? 모형을 돌려 세어 보세요.',[5.469,4.5,.111],.098,.08,2.06]
 ]
-const start={angle:.355,tilt:.535,zoom:1,x:0,y:.35,z:0,pan:0}
+const start={angle:.245,tilt:.705,zoom:1,x:0,y:.35,z:0,pan:0}
 const state={...start},goal={...start}
 let spinning=false,step=-1,last=0,rest=performance.now()
 const panel=$('aside'),dot=$('#point')
@@ -583,7 +634,7 @@ function close(){
 }
 function updateText(){document.body.classList.toggle("zoomed",goal.zoom>1.15)}
 function home(){
- close();spin(false)
+ close();spin(true)
  Object.assign(goal,start);updateText()
  goal.angle+=Math.round((state.angle-start.angle)/tau)*tau
 }
@@ -592,22 +643,23 @@ function guide(i){
  const [title,desc,[x,y,z],a,tilt,zoom]=stops[step]
  Object.assign(goal,{x,y,z,angle:a+Math.round((state.angle-a)/tau)*tau,tilt,zoom,pan:1})
  updateText();panel.hidden=dot.hidden=false
- $('aside small').textContent='학교 둘러보기　0'+(step+1)+' / 05'
+ $('aside small').textContent='학교 둘러보기　0'+(step+1)+' / 0'+stops.length
  $('aside h2').textContent=title;$('aside p').textContent=desc
- $('#forward').textContent=step===4?'관람 마치기':'다음　→'
+ $('#forward').textContent=step===stops.length-1?'관람 마치기':'다음　→'
  $('#guide').setAttribute('aria-pressed','true')
 }
 $('#guide').onclick=()=>step<0?guide(0):home()
 $('#back').onclick=()=>guide(step-1)
-$('#forward').onclick=()=>step===4?home():guide(step+1)
+$('#forward').onclick=()=>step===stops.length-1?home():guide(step+1)
 $('#close').onclick=$('#reset').onclick=home
-$('#spin').onclick=()=>{if(step>=0)home();spin(!spinning)}
+spin(true)
+$('#spin').onclick=()=>{if(step>=0)home();else spin(!spinning)}
 $('#full').onclick=async()=>{
  try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{alert('브라우저의 전체 화면 기능을 이용해 주세요.')}
 }
 const yardViews = [
  ['함께 뛰는 운동장','친구와 패스를 주고받아요. 공을 따라가며 빨간 옷과 파란 옷을 입은 친구들을 찾아보세요.',[2.13,.56,1.563],.46,.578,1.91],
- ['노을이 물든 놀이터','운동장 옆 놀이터에 세 친구가 남았어요. 그네와 시소를 타는 친구들을 찾아보세요.',[-4.68,.841,1.932],.23,.39,3.47],
+ ['노을이 물든 놀이터','운동장 옆 놀이터에 세 친구가 남았어요. 그네와 시소를 타는 친구들을 찾아보세요.',[4.401,.87,playZ],.079,.63,3.21],
  ['고요한 운동장','아이들이 모두 집으로 돌아갔어요. 별빛 아래 비어 있는 운동장은 내일을 기다립니다.',[1.1,.4,1.46],.18,.62,1.59]
 ]
 function activity(period){
@@ -624,7 +676,7 @@ const updatePlayback=installPlayback({
  lighting:skyLights(T,{scene,renderer,sun,hemi,glow}), landscape
 })
 const clamp=(a,min,max)=>Math.max(min,Math.min(max,a))
-function zoom(amount){goal.zoom=clamp(goal.zoom*amount,.67,3.6);updateText()}
+function zoom(amount){spin(false);goal.zoom=clamp(goal.zoom*amount,.67,3.6);updateText()}
 $('#plus').onclick=()=>zoom(1.24)
 $('#minus').onclick=()=>zoom(1/1.24)
 const touches=new Map()
@@ -652,7 +704,7 @@ function frame(now){
  if(document.hidden || now-last<30)return
  const period=updatePlayback(now)
  const dt=Math.min(80,now-last);last=now
- if(spinning)goal.angle+=dt*.00012
+ if(spinning)goal.angle+=dt*.000074
  if(!spinning&&!touches.size&&now-rest>90000){home();rest=now}
  const k=1-Math.exp(-dt/(touches.size?44:145))
  for(const key in state)state[key]+=(goal[key]-state[key])*k

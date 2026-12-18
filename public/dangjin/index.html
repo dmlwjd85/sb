@@ -2,6 +2,9 @@
 <html lang="ko">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <title>당진화력발전소 · 삼봉초등학교</title>
+<script>
+if (window === window.top && /^https?:$/.test(location.protocol)) location.replace(new URL('../#dangjin',location.href))
+</script>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;height:100dvh;overflow:hidden;user-select:none;--ink:#14354a;--muted:#426274;--panel:rgba(255,255,255,.88);--line:#19394824;--key:#006e74;background:radial-gradient(ellipse at 55% 68%,#faf7eb,#e3eff0 65%,#d5e7ec);color:var(--ink);font-family:"Noto Sans CJK KR","Malgun Gothic",system-ui,sans-serif;letter-spacing:-.035em}
@@ -72,9 +75,11 @@ body[data-phase=evening] #sun svg{transform:rotate(-14deg)}
 <button id="sound" aria-pressed="false" aria-label="소리 켜기"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="off" d="m16 10 5 5m0-5-5 5"/><path class="on" d="M16 9q3 3 0 6M19 6q6 6 0 12"/></svg><span>소리 켜기</span></button>
 <button id="sun" aria-label="노을 보기"><svg viewBox="0 0 24 24"><path d="M2 17h20M5 21h14M6 14a6 6 0 0 1 12 0M12 2v3m8 1-2 2M4 6l2 2"/></svg><span>노을 보기</span><b>노을</b></button>
 <button id="full" title="전체 화면"><svg viewBox="0 0 24 24"><path d="M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15"/></svg></button></div>
-<audio id="music" preload="none" loop src="../ambience/harbor.mp3"></audio>
+<audio id="music" preload="auto" loop src="../ambience/music.mp3"></audio>
+<audio id="unload" preload="auto" src="../ambience/unload.mp3"></audio>
+<audio id="effects" preload="auto" loop src="../ambience/harbor.mp3"></audio>
 <button id="credits">음원 정보</button>
-<dialog aria-label="음원 정보"><strong>음원 정보</strong><p>디오라마를 위해 만든 연주곡에 뱃고동 소리를 더했습니다.</p>
+<dialog aria-label="음원 정보"><strong>음원 정보</strong><p>디오라마를 위해 만든 연주곡에 뱃고동 소리를 더했습니다. 낮에는 하역기와 석탄이 쏟아지는 소리를 합성해 재현했습니다.</p>
 <p><a href="https://soundbible.com/1594-Fog-Horn.html" target="_blank" rel="noopener">Fog Horn</a> · Mike Koenig · <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a></p>
 <p>효과음의 길이와 음량을 조정해 배경음악과 혼합했습니다.</p><form method="dialog"><button>닫기</button></form></dialog>
 <div class="hint">한 손가락으로 회전<br>두 손가락으로 확대·축소</div>

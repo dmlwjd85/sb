@@ -55,7 +55,7 @@ function slab(w,h,d,y,r,color){
  s.moveTo(-a+r,-b);s.lineTo(a-r,-b);s.quadraticCurveTo(a,-b,a,-b+r)
  s.lineTo(a,b-r);s.quadraticCurveTo(a,b,a-r,b);s.lineTo(-a+r,b);s.quadraticCurveTo(-a,b,-a,b-r)
  s.lineTo(-a,-b+r);s.quadraticCurveTo(-a,-b,-a+r,-b)
- piece(new T.ExtrudeGeometry(s,{depth:h,bevelThickness:.035,bevelSize:.034,bevelSegments:2,curveSegments:8}),color,0,y,0,1,1,1,[-PI/2,0,0])
+ piece(new T.ExtrudeGeometry(s,{depth:h,bevelThickness:.035,bevelSize:.034,bevelSegments:2,curveSegments:8}),color,0,y,-2.8,1,1,1,[-PI/2,0,0])
 }
 function texture(draw,w=512,h=128){
  const el=document.createElement('canvas');el.width=w;el.height=h
@@ -72,12 +72,12 @@ const shadow=texture((ctx,w,h)=>{
  g.addColorStop(0,'#0b344cd0');g.addColorStop(.64,'#15394c88');g.addColorStop(1,'#17385000')
  ctx.fillStyle=g;ctx.fillRect(0,0,w,h)
 },128,128)
-const baseShadow=plane(.4,-.88,.45,32,22,shadow,true)
+const baseShadow=plane(.4,-.88,-2.4,32,25,shadow,true)
 baseShadow.material.opacity=.55
-slab(22,.39,15,-.79,.75,0x133750)
-slab(22.02,.055,15.02,-.38,.74,0xe2b364)
-slab(22,.31,15,-.31,.73,0x167a9c)
-slab(22,.106,15,-.098,.73,0x23a7bc)
+slab(22,.39,16.6,-.79,.75,0x133750)
+slab(22.02,.055,16.62,-.38,.74,0xe2b364)
+slab(22,.31,16.6,-.31,.73,0x167a9c)
+slab(22,.106,16.6,-.098,.73,0x23a7bc)
 // Turquoise shallows along the seawall, deeper blues toward the edge
 const sea=texture((ctx,w,h)=>{
  const water=ctx.createLinearGradient(0,0,0,h)
@@ -90,21 +90,21 @@ const sea=texture((ctx,w,h)=>{
  }
 },1536,256)
 const water=plane(0,.041,0,1,1,sea,true)
-water.position.set(-.08,.041,5.57)
-water.scale.set(20.97,3.79,1)
+water.position.set(-.08,.041,-8.48)
+water.scale.set(21.1,5.16,1)
 water.material.opacity=.64
 seed=129;const Y=.5
-box(-.52,.23,-1.69,20.6,.47,10.95,0x8299a0)
-box(-.52,.46,-1.69,20.65,.08,10.96,0xdbe0d8)
-box(-.52,.5,-1.69,20.34,.015,10.6,concrete)
+box(-.52,.23,-1.19,20.6,.47,9.95,0x8299a0)
+box(-.52,.46,-1.19,20.65,.08,9.96,0xdbe0d8)
+box(-.52,.5,-1.19,20.34,.015,9.6,concrete)
 for(let i=0;i<51;i++){
  const x=-10.5+i*.4
  box(x,.25,3.807,.026,.39,.025,steel)
  if(i%3===0){box(x,.29,3.86,.14,.38,.09,0x334557);box(x,.55,3.65,.18,.1,.12,ochre)}
 }
 for(let i=0;i<290;i++){
- let x=rand()*21-10.5,z=rand()*14.3-7.15
- if(x<9.9&&z<3.97)continue
+ let x=rand()*21-10.5,z=rand()*15.6-10.65
+ if(x<9.9&&z>-6.2)continue
  box(x,.049,z,.11+.53*rand(),.009,.02+.055*rand(),pick([0x68d4d2,0x9ee0d8,0x44b9c7,0x238da6]),[0,rand()*.25,0])
 }
 function road(x,z,length,vertical=false,width=.65){
@@ -125,9 +125,20 @@ function tree(x,z,s=1){
  cyl(x,Y+.74*s,z,.19*s,.52*s,c,.01,8)
  }else piece(ball,c,x,Y+.57*s,z,.3*s,.38*s,.3*s,[0,rand()*3,0])
 }
-box(-.56,.525,-6.47,20.2,.04,.69,grass)
-for(let i=0;i<53;i++)tree(-10.4+i*.38,-6.53+rand()*.22,.65+rand()*.74)
-for(let i=0;i<26;i++)tree(-10.38,-6.38+i*.37,.6+rand()*.65)
+// Inland side: the canal wraps around the long turbine hall, with a tree-lined bank.
+box(-.42,.21,4.94,20.28,.41,.82,0x919f82)
+box(-.42,.436,4.94,20.31,.06,.85,grass)
+box(-.4,.122,4.165,20.34,.025,.724,0x2b8993)
+box(-.4,.436,4.55,20.34,.035,.09,concrete)
+for(let i=0;i<53;i++){
+ const x=-10.05+i*.378
+ if(Math.abs(x+1.2)>.82)tree(x,4.96+rand()*.18,.42+rand()*.57)
+}
+box(-1.2,.514,4.21,1.11,.09,2.08,asphalt)
+for(const i of [-1,1])box(-1.2+i*.53,.606,4.21,.049,.136,2.08,white)
+for(let i=0;i<6;i++)box(-1.2,.567,3.42+i*.321,.035,.011,.172,ochre)
+box(-.52,.53,-6.12,20.6,.14,.105,concrete)
+for(let i=0;i<26;i++)tree(-10.38,-5.91+i*.37,.6+rand()*.65)
 for(let i=0;i<33;i++){
  const x=-9.25+i*.55
  if(x>-1&&x<2||x<-6.2)continue
@@ -218,13 +229,57 @@ for(const [x,h] of stacks){
  box(x,1.2,-2.61,1.7,1.4,1.55,steel)
  for(let j=0;j<4;j++)cyl(x-.6+j*.38,2,-2.47,.105,1.3,concrete,.105,10,[PI/2,0,0])
 }
-// Covered stores, silos and auxiliary buildings
-for(let i=0;i<4;i++){
- const x=-7.4+i*3.9
- box(x,.89,-4.68,3.55,.75,1.35,wall)
- cyl(x,1.18,-4.68,.68,3.58,0x6f9fb2,.68,16,[0,0,PI/2])
- for(let j=0;j<7;j++)cyl(x-1.65+j*.55,1.18,-4.68,.692,.044,0xc0d4d9,.692,16,[0,0,PI/2])
+// Seaward side: long parallel storage roofs to the west and a separate open yard.
+for(let i=0;i<3;i++){
+ const z=-5.19+i*.512
+ box(-6.57,.87,z,5.67,.694,.502,wall)
+ cyl(-6.57,1.21,z,.258,5.71,0xe2ebee,.258,18,[0,0,PI/2])
+ for(let j=0;j<10;j++)cyl(-9.27+j*.598,1.21,z,.265,.047,0x8ca4b3,.265,16,[0,0,PI/2])
 }
+box(2.94,.56,-4.69,7.85,.1,1.59,0x43525b)
+for(let j=0;j<2;j++)for(let i=0;i<17;i++){
+ piece(ball,pick([0x384148,0x293841,0x495660]),-.62+i*.447,.61,-5.06+j*.764,.525,.358+rand()*.247,.396)
+}
+for(const z of [-5.49,-3.91])box(2.92,.72,z,7.86,.34,.057,steel)
+// Twin trestles carry the road and the conveyor out to the offshore berths.
+function conveyor(a,b,y,z){
+ const w=b-a,x=(a+b)*.5
+ for(const h of [0,.22])box(x,y+h,z,w,.043,.289,h?0xccdce2:steel)
+ for(let i=a;i<b;i+=.395){
+  if(i+.395<=b)for(const side of [-1,1])bar([i,y,z+side*.138],[i+.395,y+.22,z+side*.138],.028,steel)
+ }
+}
+conveyor(-9.38,6.69,1.56,-4.66)
+for(let i=-9.19;i<6.74;i+=1.27)cyl(i,1.044,-4.66,.055,1.04,steel)
+for(const x of [-2.82,-1.73]){
+ box(x,.548,-7.15,.53,.102,2.66,concrete)
+ for(let i=0;i<5;i++){
+  for(const a of [-1,1])cyl(x+.173*a,.285,-6.32-i*.408,.056,.53,steel)
+  box(x,.611,-6.34-i*.428,.033,.014,.197,white)
+ }
+ for(const a of [-1,1])box(x+.238*a,.686,-7.15,.03,.065,2.66,ochre)
+}
+box(-2.82,1.5,-6.42,.38,.251,3.65,0xadc8d3)
+for(let i=0;i<8;i++)for(const side of [-1,1]){
+ const z=-4.7-i*.47
+ box(-2.82+side*.154,.994,z,.042,.889,.041,steel)
+ bar([-2.82+side*.154,.639,z],[-2.82+side*.154,1.361,z-.46],.038,steel)
+}
+for(const z of [-4.65,-8.14]){
+ box(-2.82,1.16,z,.7,1.34,.72,wall)
+ box(-2.82,1.85,z,.79,.065,.79,blue)
+ box(-2.82,1.53,z+.365,.485,.14,.035,glass)
+}
+// Eastern arm of the T-shaped pier, kept separate from the active cargo berth.
+box(1.07,.51,-8.32,6.18,.157,.711,concrete)
+for(let i=0;i<15;i++){
+ const x=-1.83+i*.42
+ for(const a of [-1,1])cyl(x,.253,-8.32+.23*a,.063,.51,steel)
+ box(x,.44,-8.697,.134,.33,.067,navy)
+ if(i%2===0)cyl(x,.637,-8.56,.062,.121,ochre)
+}
+conveyor(-1.88,4.04,1.01,-8.11)
+for(let i=0;i<9;i++)box(-1.82+.716*i,.79,-8.11,.07,.43,.17,steel)
 function tank(x,z,r,h){
  cyl(x,Y+h/2,z,r,h,white,r,24)
  for(const a of [.1,.79,.97])cyl(x,Y+h*a,z,r+.015,.065,a===.79?teal:steel,r+.015,24)
@@ -260,6 +315,13 @@ function pylon(x,z,h){
  }
 }
 pylon(8.69,-.67,3.45);pylon(-9.04,-4.63,3.13)
+flush()
+// The cranes, holds and cables are authored together in pier coordinates.
+const pier=new T.Group()
+pier.position.set(1.74,0,-4)
+pier.scale.z=-1
+scene.add(pier)
+const portX=x=>pier.position.x+x, portZ=z=>pier.position.z-z
 // Pier, unloading cranes and mooring bollards
 for(let i=0;i<18;i++){
  const x=-9.3+i*.46
@@ -318,30 +380,18 @@ box(-8.88,1.55,6.23,.3,.15,.54,navy)
 cyl(-2.34,1.1,6.23,.03,.87,white)
 box(-2.34,1.43,6.23,.044,.05,.45,white)
 for(let i=0;i<10;i++)box(-8.73+.66*i,.64,6.99,.055,.076,.023,white)
-// A small lighthouse on the breakwater
-box(8.63,.22,4.85,1.32,.42,2.18,concrete)
-for(let j=0;j<36;j++){
- let x=8.65+.79*Math.cos(j*.3),z=5+1.04*Math.sin(j*.3)
- piece(ball,pick([0x738994,0xb2b4a7,0x4c6779]),x,.22*rand(),z,.24,.35,.3,[rand(),rand(),0])
+for(let i=0;i<12;i++){
+ const x=-8.65+i*.51
+ box(x,.823,6.982,.034,.22,.034,white)
 }
-cyl(8.65,.55,5,.51,.23,steel)
-cyl(8.65,1.18,5,.355,1.15,white,.235)
-cyl(8.65,1.34,5,.295,.27,red,.27)
-cyl(8.65,1.8,5,.39,.13,red)
-cyl(8.65,2.02,5,.23,.36,0xffd96a)
-cyl(8.65,2.28,5,.34,.22,red,.025)
-lit.push([8.65,2.06,5])
+box(-5.84,.94,6.982,5.64,.032,.036,white)
+flush(pier)
 for(let j=0;j<14;j++){
  const x=-8.9+1.32*j
  cyl(x,.85,2.39,.018,.64,steel,.018,6)
  box(x,1.18,2.45,.05,.04,.18,steel)
  lit.push([x,1.17,2.54])
 }
-for(let i=0;i<12;i++){
- const x=-8.65+i*.51
- box(x,.823,6.982,.034,.22,.034,white)
-}
-box(-5.84,.94,6.982,5.64,.032,.036,white)
 for(let i=0;i<8;i++){
  let x=-9.25+i*2.34
  for(const z of [2.36,-5.3])box(x,.549,z,.24,.045,.095,white)
@@ -372,13 +422,25 @@ scene.add(pilot)
 const hoists=[]
 for(const x of [-6.63,-3.92]){
  box(0,0,0,.48,.21,.14,ochre)
- const trolley=flush()
+ const trolley=flush(pier)
  cyl(0,-.5,0,.021,1,navy)
- const cable=flush()
+ const cable=flush(pier)
  cyl(0,0,0,.162,.22,0x374759,.071,8)
- const grab=flush()
+ const grab=flush(pier)
  for(const part of [trolley,cable,grab]){part.position.x=x;part.castShadow=false}
- hoists.push({trolley,cable,grab})
+ // Three short showers of coal fall into the receiving hopper.
+ const streams=[]
+ for(let j=0;j<3;j++){
+  for(let k=0;k<12;k++)piece(ball,k%2?0x303844:0x1f272f,rand()*.17-.085,-rand()*.16,rand()*.13-.065,.031,.039,.038)
+  const stream=flush(pier)
+  stream.castShadow=false
+  streams.push(stream)
+ }
+ cyl(x,.834,4.64,.198,.465,navy,.319,8)
+ cyl(x,1.071,4.64,.327,.045,ochre,.327,8)
+ cyl(x,1.099,4.64,.289,.018,0x292f35,.289,8)
+ flush(pier)
+ hoists.push({trolley,cable,grab,streams})
 }
 // Feathered, drifting plumes. The transparent billboards never cast a shadow.
 const haze=texture((ctx,w,h)=>{
@@ -406,8 +468,8 @@ for(const [x,y,z] of lit){
 }
 for(const x of [-6.63,-3.92]){
  for(const z of [4.45,6.32]){
-  box(x,2.64,z,.288,.08,.158,white)
-  const halo=plane(x,2.59,z,1.62,1.62,haze)
+  box(portX(x),2.64,portZ(z),.288,.08,.158,white)
+  const halo=plane(portX(x),2.59,portZ(z),1.62,1.62,haze)
   halo.material.color.set(0xffc361)
   halo.material.blending=T.AdditiveBlending
   halo.material.opacity=.49
@@ -422,7 +484,9 @@ for(let i=0;i<4;i++){
 }
 const worklights=flush(scene,new T.MeshBasicMaterial({color:0xffcd68}))
 worklights.castShadow=false
-let workTime=0
+let workTime=0, lastLift=-1, lastHarborFrame=null
+document.addEventListener('visibilitychange',()=>{lastHarborFrame=null})
+const unloading=$('#unload')
 function activity(period){
  const active=period!==2
  worklights.visible=period===1
@@ -431,19 +495,30 @@ function activity(period){
  for(const ship of [tug,pilot])ship.children[1].visible=active
  for(const {cloud} of plumes)cloud.visible=active
 }
-function harbor(period,dt){
+function harbor(period,now){
+ // Use elapsed time for the machinery. Camera easing has a separate capped step.
+ const dt=lastHarborFrame===null?0:now-lastHarborFrame
+ lastHarborFrame=now
  const working=period!==2
  if(working)workTime+=dt*.001*(period===0?1.23:.89)
  const t=workTime
+ // The grab leaves the ship at phase zero and empties halfway through a sweep.
+ const lift=Math.floor(t*1.04/tau)
+ const offset=(t*1.04%tau)/(1.04*1.23)
+ if(period===0 && lift!==lastLift && !$('#music').paused && offset<1.85){
+  lastLift=lift
+  unloading.currentTime=offset
+  unloading.play().catch(()=>{})
+ }
  // No activity at night. Keep the vessels in place but remove their wakes.
  const a=t*.456
- tug.position.set(3.13+2.88*Math.sin(a),working ? .014*Math.sin(2*t):0,5.68+.955*Math.cos(a))
- tug.rotation.y=Math.atan2(.955*Math.sin(a),2.88*Math.cos(a))
+ tug.position.set(5.16+3.55*Math.sin(a),working ? .014*Math.sin(2*t):0,-9.78+.695*Math.cos(a))
+ tug.rotation.y=Math.atan2(.695*Math.sin(a),3.55*Math.cos(a))
  tug.rotation.x=working ? .026*Math.sin(t*1.6):0
  const b=t*.416+.64
  pilot.position.set(10.37+.2*Math.cos(b),working ? .012*Math.cos(2*t):0,-1.29+4.63*Math.sin(b))
  pilot.rotation.y=Math.atan2(-4.63*Math.cos(b),-.2*Math.sin(b))
- for(const [i,{trolley,cable,grab}] of hoists.entries()){
+ for(const [i,{trolley,cable,grab,streams}] of hoists.entries()){
   const cycle=t*1.04+PI*i
   const away=.5-.5*Math.cos(cycle)
   const height=2.78-.656*away, z=6.32-1.638*away
@@ -452,6 +527,11 @@ function harbor(period,dt){
   cable.position.set(cable.position.x,height,z)
   cable.scale.y=length
   grab.position.set(grab.position.x,height-length,z)
+  streams.forEach((stream,j)=>{
+   const u=((cycle%tau)-2.78-j*.208)/.49
+   stream.visible=working && u>=0 && u<1
+   if(stream.visible)stream.position.set(grab.position.x,1.454-.35*u*u,z)
+  })
  }
  if(!working)return
  for(const {cloud,x,h,seed} of plumes){
@@ -475,13 +555,13 @@ for(let i=0;i<5;i++){
 }
 // Touch camera and guided energy tour
 const stops=[
- ['바다로 오는 연료','큰 배가 석탄을 싣고 부두에 도착해요. 하역기는 배에 실린 석탄을 육지로 옮깁니다.',[-5.6,1.5,5.1],.42,.48,1.85],
+ ['바다로 오는 연료','큰 배가 석탄을 싣고 부두에 도착해요. 하역기는 배에 실린 석탄을 육지로 옮깁니다.',[portX(-5.6),1.5,portZ(5.1)],2.84,.58,2.14],
  ['물을 데우는 보일러','잘게 빻은 석탄을 태워 물을 데워요. 높은 온도와 압력의 수증기는 터빈을 돌릴 힘을 갖게 됩니다.',[2.96,3.7,.36],.68,.36,2.1],
  ['전기를 만드는 발전기','수증기가 터빈의 날개를 돌리면 연결된 발전기도 함께 돌아요. 이렇게 회전하는 힘으로 전기를 만듭니다.',[1.72,1.58,1.95],.08,.27,2.12],
  ['굴뚝과 환경 설비','석탄을 태우면 먼지와 여러 기체가 생겨요. 환경 설비로 먼지와 오염 물질을 줄인 뒤 남은 기체를 굴뚝으로 내보냅니다.',[1.62,6.66,-2.85],2.58,.45,1.84],
  ['우리 동네까지 이어지는 전기','발전소에서 만든 전기는 송전선과 변전소를 거쳐 학교와 집으로 와요. 교실에서 전기를 아끼려면 무엇을 할 수 있을까요?',[8.69,2.55,-.67],1.13,.39,2.38]
 ]
-const start={angle:.49,tilt:.47,zoom:1,x:0,y:1.06,z:0,pan:0}
+const start={angle:.52,tilt:.64,zoom:1,x:0,y:1.31,z:-2.5,pan:0}
 const state={...start},goal={...start}
 let spinning=false,step=-1,last=0,rest=performance.now()
 const panel=$('aside'),dot=$('#point')
@@ -499,7 +579,7 @@ function close(){
 }
 function updateText(){document.body.classList.toggle("zoomed",goal.zoom>1.15)}
 function home(){
- close();spin(false)
+ close();spin(true)
  Object.assign(goal,start);updateText()
  goal.angle+=Math.round((state.angle-start.angle)/tau)*tau
 }
@@ -517,7 +597,8 @@ $('#guide').onclick=()=>step<0?guide(0):home()
 $('#back').onclick=()=>guide(step-1)
 $('#forward').onclick=()=>step===4?home():guide(step+1)
 $('#close').onclick=$('#reset').onclick=home
-$('#spin').onclick=()=>{if(step>=0)home();spin(!spinning)}
+spin(true)
+$('#spin').onclick=()=>{if(step>=0)home();else spin(!spinning)}
 $('#full').onclick=async()=>{
  try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{alert('브라우저의 전체 화면 기능을 이용해 주세요.')}
 }
@@ -525,7 +606,7 @@ const updatePlayback=installPlayback({
  activity, lighting:skyLights(T,{scene,renderer,sun,hemi,glow,water,lamps})
 })
 const clamp=(a,min,max)=>Math.max(min,Math.min(max,a))
-function zoom(amount){goal.zoom=clamp(goal.zoom*amount,.67,3.6);updateText()}
+function zoom(amount){spin(false);goal.zoom=clamp(goal.zoom*amount,.67,3.6);updateText()}
 $('#plus').onclick=()=>zoom(1.24)
 $('#minus').onclick=()=>zoom(1/1.24)
 const touches=new Map()
@@ -553,13 +634,13 @@ function frame(now){
  if(document.hidden || now-last<30)return
  const period=updatePlayback(now)
  const dt=Math.min(80,now-last);last=now
- if(spinning)goal.angle+=dt*.00012
+ if(spinning)goal.angle+=dt*.000074
  if(!spinning&&!touches.size&&now-rest>90000){home();rest=now}
  const k=1-Math.exp(-dt/(touches.size?44:145))
  for(const key in state)state[key]+=(goal[key]-state[key])*k
  const {angle:a,tilt:b,zoom:scale,x,y,z,pan}=state
  const aspect=innerWidth/innerHeight
- const half=Math.max(11.1,15.5/aspect,3.3+12*Math.sin(b))/scale
+ const half=Math.max(11.1,15.5/aspect,3.65+12.7*Math.sin(b))/scale
  const dx=aspect<1?0:half*aspect*pan*.29,dy=aspect<1?-.27*half*pan:half*.015
  camera.left=-half*aspect+dx;camera.right=half*aspect+dx
  camera.top=half+dy;camera.bottom=-half+dy;camera.updateProjectionMatrix()
@@ -570,7 +651,7 @@ function frame(now){
   dot.style.left=(p.x+1)*50+'%';dot.style.top=(1-p.y)*50+'%'
  }
  const t=workTime
- harbor(period,dt)
+ harbor(period,now)
  birds.forEach((g,i)=>{
   const a=t*.135+i*.13
   g.position.set(6.5+3.25*Math.sin(a+i*.21),6.62+.34*Math.sin(t*.7+i),-3.75+1.45*Math.cos(a)+i*.46)

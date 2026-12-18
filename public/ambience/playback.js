@@ -10,6 +10,8 @@ export function installPlayback({lighting, landscape, activity}) {
   const season = document.querySelector('#season')
   const sun = document.querySelector('#sun')
   const audio = document.querySelector('#music')
+  const effects = document.querySelector('#effects')
+  const unloading = document.querySelector('#unload')
   const sound = document.querySelector('#sound')
   const count = season ? 4 : 1
   const sky = document.createElement('div')
@@ -17,26 +19,43 @@ export function installPlayback({lighting, landscape, activity}) {
   document.body.prepend(sky)
   let time = 0, last = null, running = false
   let current = 0, phase = -1, previousDusk = -1, previousDark = -1
-  let enabled = false, silent = false
+  // The parent document lives across both tours, including offline srcdoc frames.
+  let preferences = document.documentElement.dataset
+  try { preferences = parent.document.documentElement.dataset } catch {}
+  let enabled = preferences.sound !== 'off', waiting = false
 
   // Keep the visitor's sound choice even when the campus or harbor falls asleep.
   function syncAudio() {
-    const label = !enabled ? '소리 켜기' : silent ? '밤 무음' : '소리 끄기'
-    sound.setAttribute('aria-pressed', String(enabled))
-    sound.ariaLabel = silent && enabled ? '밤 무음 · 다음 낮 소리 끄기' : label
+    const label = !enabled ? '소리 켜기' : waiting ? '터치로 소리 켜기' : '소리 끄기'
+    sound.setAttribute('aria-pressed', String(enabled && !waiting))
+    sound.ariaLabel = label
     sound.querySelector('span').textContent = label
-    if (!enabled || silent || document.hidden) {
+  }
+  function playAudio(){
+    syncAudio()
+    if (!enabled || document.hidden || phase !== 0) unloading?.pause()
+    if (!enabled || document.hidden || phase === 2) effects.pause()
+    else if (effects.paused) effects.play().catch(()=>{})
+    if (!enabled || document.hidden) {
       audio.pause()
       return
     }
-    audio.play().catch(error => {
-      if (error.name !== 'AbortError') {
-        enabled = false
+    if (!audio.paused) return
+    audio.play().then(()=>{
+      waiting = false
+      syncAudio()
+    }).catch(error => {
+      if (enabled && error.name !== 'AbortError') {
+        waiting = true
         syncAudio()
-        sound.querySelector('span').textContent = '소리 다시 켜기'
       }
     })
   }
+  function retrySound(event) {
+    if (waiting && !sound.contains(event.target)) playAudio()
+  }
+  document.addEventListener('click', retrySound, true)
+  document.addEventListener('keydown', retrySound, true)
   function paint() {
     const index = Math.floor(time / day)
     const next = (index + 1) % count
@@ -58,6 +77,7 @@ export function installPlayback({lighting, landscape, activity}) {
       sun.ariaLabel = sun.querySelector('span').textContent = labels[phase]
       sun.querySelector('b').textContent = labels[phase].split(' ')[0]
       activity(phase)
+      playAudio()
     }
     if (season) landscape(index, next, mix)
     if (previousDusk === dusk && previousDark === dark) return
@@ -66,11 +86,7 @@ export function installPlayback({lighting, landscape, activity}) {
     document.body.style.setProperty('--dusk', dusk + dark)
     sky.style.opacity = dark
     lighting(dusk, dark)
-    audio.volume = smooth(1 - 2*dark)
-    if (silent !== (phase===2)) {
-      silent = phase===2
-      syncAudio()
-    }
+    effects.volume = 1-dark
   }
   function play(active) {
     running = active
@@ -89,10 +105,15 @@ export function installPlayback({lighting, landscape, activity}) {
   auto.onclick = () => play(!running)
   play(new URLSearchParams(location.search).get('auto') === '1')
   paint()
-  sound.onclick = () => {enabled = !enabled; syncAudio()}
+  sound.onclick = () => {
+    enabled = waiting || !enabled
+    waiting = false
+    preferences.sound = enabled ? 'on' : 'off'
+    playAudio()
+  }
   document.addEventListener('visibilitychange', () => {
     last = null
-    syncAudio()
+    playAudio()
   })
   document.querySelector('#credits').onclick = () => document.querySelector('dialog').showModal()
   return now => {
