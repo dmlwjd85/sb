@@ -1,0 +1,12 @@
+{
+ "id":"./", "start_url":"./", "scope":"./", "lang":"ko",
+ "name":"당진발전본부 에너지 전시관", "short_name":"당진 에너지",
+ "description":"당진의 해안과 발전소를 3D 디오라마와 음성 해설로 둘러보세요.",
+ "display":"fullscreen", "background_color":"#e8f3f4", "theme_color":"#102d46",
+ "icons":[
+  {"src":"icon-192.png","type":"image/png","sizes":"192x192"},
+  {"src":"icon-512.png","type":"image/png","sizes":"512x512"},
+  {"src":"icon-512.png","type":"image/png","sizes":"512x512","purpose":"maskable"}
+ ],
+ "related_applications":[{"platform":"webapp","url":"https://dmlwjd85.github.io/sb/energy/app.webmanifest"}]
+}
