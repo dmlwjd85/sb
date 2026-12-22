@@ -370,3 +370,22 @@ test('학년 필드는 기존 문서 버전을 확인하고 다른 필드는 유
  const {revision}=await store.read('test')
  await assert.rejects(store.write('test',{opaque:true},revision),e=>e.conflict===true)
 })
+
+import {sharedSchool,classCloud} from '../public/class/cloud.js'
+
+test('학교 공통 주소는 학년도·학년·반에 종속되지 않으며 일반 주소와 구별된다',()=>{
+ const code='demo_01-'.repeat(4)
+ assert.equal(sharedSchool('#school='+code),code)
+ assert.equal(sharedSchool('https://example.invalid/class/#school='+code),code)
+ for(const bad of ['',undefined,'#school='+code+'x','#class=2026-5-1.'+code,'?school='+code]){
+  assert.equal(sharedSchool(bad),undefined)
+ }
+})
+
+test('새 반 최초 등록은 유효한 학교 주소와 학급 선택을 확인한 뒤 진행한다',async()=>{
+ const cloud=classCloud({projectId:'demo'},()=>{assert.fail('unexpected Firebase call')})
+ const room={year:'2026',grade:'5',prev:'1'}
+ await assert.rejects(cloud.register(room,'test-password',''),/공통 주소/)
+ await assert.rejects(cloud.register({...room,prev:'13'},'test-password','A'.repeat(32)),/반을 확인/)
+ await assert.rejects(cloud.register({...room,grade:'7'},'test-password','A'.repeat(32)),/학년/)
+})

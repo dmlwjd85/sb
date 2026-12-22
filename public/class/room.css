@@ -389,9 +389,6 @@ dialog.review-stats{width:min(1060px,97vw);max-height:94dvh}
 .submission-list .received{color:#1c5948;background:#e7f1e9}
 .submission-list .waiting{color:#894e13;background:#fbedd6}
 .submission-list small{width:100%;font-size:12px}
-.invitation{max-height:46dvh;margin-top:16px}
-.invitation input{width:0;flex:1;min-height:36px}
-.invitation button{min-height:36px}
 
 dialog.ranking{width:min(960px,97vw);max-height:98dvh;background:#faf9f4;--rank-h:clamp(19px,calc((97dvh - 214px)/var(--rank-n) - 2px),39px)}
 .ranking .dhead,.ranking .dfoot{padding:9px 20px;min-height:0}
@@ -502,4 +499,17 @@ dialog.ranking{width:min(960px,97vw);max-height:98dvh;background:#faf9f4;--rank-
  body[data-role=teacher] .tablebox .tools{padding:4px 8px}
  body[data-role=teacher] .tablebox .scroll{max-height:calc(100dvh - 195px)}
  body[data-role=teacher] .tablebox #roster td{height:clamp(17px,calc((100dvh - 244px)/var(--people)),35px);font-size:13px}
+}
+
+.class-choice .grade-pickers{grid-template-columns:1.3fr 1fr 1fr;gap:12px}
+.class-choice .grade-pickers select{font-size:17px;font-weight:620;min-height:50px}
+.class-choice .dfoot button{flex:1;min-height:46px}
+.school-address #staffUrl{width:100%;font-size:14px;letter-spacing:0}
+.school-address .hint{margin:14px 0 0}
+.pin-fields .save-summary{margin:0;padding:12px 15px;background:#eff4e9;color:#345244;border-radius:7px}
+.pin-fields #schoolURL{letter-spacing:normal}
+@media(max-width:440px){
+ .class-choice .grade-pickers{gap:6px}
+ .class-choice .grade-pickers select{font-size:14px;padding-inline:5px}
+ .class-choice .dfoot button{font-size:14px;padding:0 6px}
 }
