@@ -172,9 +172,21 @@ export function inspect(state,plan){
  if(size>1)issues.push('가장 큰 반과 작은 반의 인원 차이가 '+size+'명입니다.')
  return {issues,conflicts,bad,groups,summary,size,gender:Math.max(gap(summary.map(s=>s.m)),gap(summary.map(s=>s.f))),score:gap(summary.map(s=>s.avg).filter(x=>x!==null))}
 }
+// Compare confirmed ranks across different class sizes without changing the
+// teacher's original scores. Unranked students retain their numeric scores.
+export function performance(people){
+ const rooms=new Map()
+ const group=p=>String(p.grade||'').replace(/학년$/,'')+'-'+String(p.prev||'').replace(/반$/,'')
+ for(const p of people)if(p.rank)rooms.set(group(p),Math.max(rooms.get(group(p))||0,p.rank))
+ return people.map(p=>{
+  if(!p.rank)return p
+  const n=rooms.get(group(p))
+  return {...p,score:n>1?100*(n-p.rank)/(n-1):50}
+ })
+}
 // Collapse together groups, then color the separation graph with capacity limits.
 export function allocate(state,prior=null,movePenalty=120){
- const {people,k,balance}=state
+ const {k,balance}=state,people=performance(state.people)
  const rules=allRules(state)
  const active=people.filter(p=>headCount(p,balance))
  if(balance.cap&&active.length>k*balance.cap)throw Error('배정 기준 인원 '+active.length+'명이 전체 정원 '+k*balance.cap+'명을 넘습니다. 학급 수 또는 반별 정원을 조정하세요.')
@@ -233,6 +245,33 @@ export function allocate(state,prior=null,movePenalty=120){
   for(const key of ['n','m','f','z','sc'])b[key]+=g[key]*s
   for(const [o,n] of g.orig)b.orig.set(o,(b.orig.get(o)||0)+s*n)
  }
+ // For edits, start with the exact prior groups. Resolve a one-student
+ // surplus locally before trying a new global allocation.
+ function repair(){
+  if(!prior)return null
+  const existing=Object.fromEntries(people.map(p=>[p.id,p.fixed||prior[p.id]]))
+  const {groups,summary,issues,conflicts}=inspect(state,existing)
+  if(conflicts.length)return null
+  if(!issues.length)return existing
+  const max=Math.max(...summary.map(v=>v.n)),min=Math.min(...summary.map(v=>v.n))
+  let best=null,cost=Infinity
+  for(const [i,group] of groups.entries()){
+   if(summary[i].n!==max)continue
+   for(const p of group){
+    if(p.fixed||!headCount(p,balance))continue
+    for(let c=0;c<k;c++){
+     if(summary[c].n!==min)continue
+     const next={...existing,[p.id]:c+1}
+     const result=inspect(state,next)
+     if(result.issues.length)continue
+     const penalty=(balance.sex?result.gender*100:0)+(balance.score?result.score:0)
+     if(penalty<cost){best=next;cost=penalty}
+    }
+   }
+  }
+  return best
+ }
+ const repaired=repair()
  let best=null,bestCost=Infinity
  const limit=Date.now()+1800
  for(let trial=0;trial<16&&Date.now()<limit;trial++){
@@ -242,6 +281,10 @@ export function allocate(state,prior=null,movePenalty=120){
   const low=Math.floor(mean),high=Math.ceil(mean)
   const choices=[],deficit=[k*low]
   let i=0,steps=0,remaining=active.length
+  if(trial===0&&repaired){
+   for(const g of nodes){g.place=repaired[g.ids[0]]-1;put(classes[g.place],g,1)}
+   i=nodes.length
+  }
   while(i>=0&&i<nodes.length&&++steps<Math.max(8000,nodes.length*8)){
    if(steps%50===0&&Date.now()>limit)break
    const g=nodes[i]
@@ -251,7 +294,7 @@ export function allocate(state,prior=null,movePenalty=120){
      if(g.fixed&&g.fixed!==j+1||blocked.has(j)||b.n+g.n>high)return []
      const need=deficit[i]-Math.min(g.n,Math.max(0,low-b.n))
      if(need>remaining-g.n)return []
-     return [{j,need,v:cost(b,g)+disruption(g,j)+Math.random()*(trial%3+0.1)}]
+     return [{j,need,v:cost(b,g)+(prior&&trial<4?1000:1)*disruption(g,j)+Math.random()*(trial%3+0.1)}]
     }).sort((a,b)=>b.v-a.v)
    }
    const next=choices[i].pop()
@@ -279,7 +322,10 @@ export function allocate(state,prior=null,movePenalty=120){
   if(value<bestCost){
    const p={}
    for(const g of nodes)for(const id of g.ids)p[id]=g.place+1
-   if(!inspect(state,p).issues.length){best=p;bestCost=value}
+   if(!inspect(state,p).issues.length){
+    best=p;bestCost=value
+    if(trial===0&&repaired&&movePenalty>=12)break
+   }
   }
  }
  if(!best)throw Error('인원 차이 1명 이내로 모든 조건을 만족하는 안을 찾지 못했습니다. 지정 반과 함께·분리 조건을 확인해 주세요.')

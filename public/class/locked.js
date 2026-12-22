@@ -63,7 +63,7 @@ export async function unseal(file,{privateKey,access}){
   const key=await crypto.subtle.importKey('raw',raw,aes,false,['decrypt'])
   return JSON.parse(decoder.decode(await decrypt(key,file.payload,label)))
  }catch{
-  throw Error(privateKey?'배정용 열쇠로 열 수 없습니다. 파일을 확인하세요.':'학급 비밀번호가 맞지 않거나 파일이 손상되었습니다.')
+  throw Error(privateKey?'배정용 비밀번호로 열 수 없습니다. 자료를 확인하세요.':'학급 비밀번호가 맞지 않거나 파일이 손상되었습니다.')
  }
 }
 

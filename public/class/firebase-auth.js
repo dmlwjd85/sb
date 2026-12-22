@@ -8,7 +8,7 @@ async function passwordFor(email,pin){
  return 'Sb1!'+Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,'0')).join('')
 }
 
-async function authRequest(apiKey,method,body,send=fetch){
+export async function authRequest(apiKey,method,body,send=fetch){
  const url='https://identitytoolkit.googleapis.com/v1/accounts:'+method+'?key='+encodeURIComponent(apiKey)
  let response,data
  try{
@@ -16,10 +16,11 @@ async function authRequest(apiKey,method,body,send=fetch){
    signal:AbortSignal.timeout(15000),headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
   data=await response.json()
  }catch{
-  throw Error(method==='update'?'변경 결과를 확인할 수 없습니다. 인터넷 연결을 확인한 뒤 새 비밀번호로 다시 입장해 주세요.':'인터넷 연결을 확인해 주세요. 배정용 비밀번호는 온라인에서 확인합니다.')
+  throw Error(method==='update'?'변경 결과를 확인할 수 없습니다. 인터넷 연결을 확인한 뒤 새 비밀번호로 다시 입장해 주세요.':'인터넷 연결을 확인해 주세요. 비밀번호는 온라인에서 확인합니다.')
  }
  if(!response.ok){
   const reason=data?.error?.message||''
+  if(method==='signUp'&&reason.startsWith('EMAIL_EXISTS'))return null
   if(method==='signInWithPassword'&&/^(INVALID_LOGIN_CREDENTIALS|INVALID_PASSWORD|EMAIL_NOT_FOUND)\b/.test(reason))return null
   if(response.status===429||reason.startsWith('TOO_MANY_ATTEMPTS'))throw Error('시도가 너무 많습니다. 잠시 후 다시 입력하세요.')
   if(/^TOKEN_EXPIRED|^INVALID_ID_TOKEN|^CREDENTIAL_TOO_OLD/.test(reason))throw Error('비밀번호가 변경되었거나 인증이 만료되었습니다. 다시 입장하세요.')

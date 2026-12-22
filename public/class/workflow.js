@@ -130,3 +130,17 @@ export function mergeSubmissions(base,files){
  }
  return {...merged,revised:[...revised],removed}
 }
+
+// Recompute each alternative in a new draft. A conflict must leave all original
+// plans intact, including drag locks on each individual alternative.
+export function reassign(draft){
+ const next=draft.plans.map((prior,i)=>{
+  const locked={...draft,people:draft.people.map(p=>({...p,fixed:p.fixed||draft.locks[i][p.id]||0}))}
+  return allocate(locked,prior,18)
+ })
+ const seats=structuredClone(draft.seats||{})
+ next.forEach((plan,i)=>{
+  for(const id of Object.keys(seats[i]||{}))if(plan[id]!==draft.plans[i][id])delete seats[i][id]
+ })
+ return {...draft,plans:next,seats}
+}

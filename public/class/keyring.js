@@ -7,8 +7,8 @@ import {signIn,changePassword} from './firebase-auth.js'
 export async function openKeyring({config,pin,next,publicKey,store,send,token:provided}){
  const token=provided||await signIn(config,pin,send)
  if(!token)return null
- const {record,revision}=await store.read(token)
- if(record?.publicKey!==publicKey||!record.active)throw Error('배정용 열쇠 설정이 다릅니다. 새로고침한 후 다시 입장하세요.')
+ const {record,revision}=await store.read(token)||{}
+ if(record?.publicKey!==publicKey||!record.active)throw Error('배정 계정 설정을 확인할 수 없습니다. 새로고침한 후 다시 입장하세요.')
  let secret,active
  for(const item of [record.active,record.pending]){
   if(!item)continue
@@ -18,7 +18,7 @@ export async function openKeyring({config,pin,next,publicKey,store,send,token:pr
    break
   }catch{/* Only one of the two password wrappings is current. */}
  }
- if(!secret)throw Error('현재 번호에 맞는 최신 배정 열쇠를 선택하세요. 비밀번호를 바꾼 기기의 배정 조건에서 다시 백업할 수 있습니다.')
+ if(!secret)throw Error('기존 자료를 열 수 없습니다. 변경한 배정용 비밀번호를 확인하세요.')
  const privateKey=await importPrivate(secret)
  // Validate a replacement key against the key used by the teachers before
  // caching it or changing the sign-in password.

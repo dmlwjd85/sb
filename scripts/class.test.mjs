@@ -299,3 +299,74 @@ test('배정 비밀번호 변경 중 끊겨도 인증이 된 현재 비밀번호
  assert.deepEqual(await unseal(work,{privateKey:await open('6790')}),{sample:true})
  assert.ok(!record.pending)
 })
+
+import {schoolYear} from '../public/class/cloud.js'
+import {insertRank,byScore} from '../public/class/ranking.js'
+import {performance as rankScores} from '../public/class/engine.js'
+import {reassign} from '../public/class/workflow.js'
+import {breakdown,printReport} from '../public/class/reports.js'
+import {firestore} from '../public/class/store.js'
+
+test('학년도 경계는 한국 시간 3월 1일',()=>{
+ assert.equal(schoolYear(new Date('2027-02-28T14:59:59Z')),2026)
+ assert.equal(schoolYear(new Date('2027-02-28T15:00:00Z')),2027)
+})
+
+test('순위판에서 위아래 이동, 중간 삽입, 반환과 동점 확인',()=>{
+ const list=[{id:1,score:77},{id:2,score:99},{id:3,score:null},{id:4,score:99}]
+ const {order,ties}=byScore(list)
+ assert.deepEqual(order,[2,4,1])
+ assert.deepEqual([...ties],[99])
+ const middle=insertRank(order,3,1)
+ assert.deepEqual(middle,[2,3,4,1])
+ assert.deepEqual(insertRank(middle,1,0),[1,2,3,4])
+ assert.deepEqual(insertRank(middle,2,3),[3,4,1,2])
+ assert.deepEqual(insertRank(middle,3,null),order)
+ assert.deepEqual(order,[2,4,1])
+})
+
+test('원점수를 보존하면서 반별 순위에 따라 균형 계산',()=>{
+ const people=[{prev:'1',score:90,rank:1},{prev:'1',score:90,rank:2},{prev:'1',score:null,rank:3},{prev:'2',score:73}]
+ assert.deepEqual(rankScores(people).map(p=>p.score),[100,50,0,73])
+ assert.deepEqual(people.map(p=>p.score),[90,90,null,73])
+})
+
+test('수정 후 재배정은 직접 고정한 학생을 유지하고 초과된 한 자리부터 보정',()=>{
+ const people=Array.from({length:8},(_,i)=>({id:i+1,name:'학생'+i,tags:[],prev:'1',sex:'남',fixed:0,score:null}))
+ const draft={people,rules:[],plans:[{1:1,2:1,3:1,4:2,5:2,6:2,7:2,8:2}],locks:[{4:2}],k:2,active:0,balance:{cap:4}}
+ const next=reassign(draft)
+ assert.equal(next.plans[0][4],2)
+ assert.equal(people.filter(p=>draft.plans[0][p.id]!==next.plans[0][p.id]).length,1)
+ assert.deepEqual(inspect(next,next.plans[0]).issues,[])
+})
+
+test('가상 220명 집계와 9개 반 인쇄, 공개용 표에서 점수와 특성 제외',()=>{
+ const s=fixture()
+ s.people.forEach(p=>p.grade='5')
+ Object.assign(s,{plans:[allocate(s)],active:0,locks:[{}]})
+ const {overview}=breakdown(s)
+ assert.deepEqual(overview.at(-1).slice(1,4),[220,4,216])
+ assert.ok(overview.slice(1,-1).every(r=>r[3]===24))
+ assert.equal(printReport(s,'rooms').match(/<section/g).length,9)
+ const wall=printReport(s,'all')
+ assert.equal(wall.match(/<tr>/g).length,26)
+ assert.match(wall,/6학년/)
+ assert.doesNotMatch(wall,/점수|특성|축구|전출/)
+})
+
+test('학년 필드는 기존 문서 버전을 확인하고 다른 필드는 유지',async()=>{
+ let calls=0
+ const db=firestore({projectId:'demo'},async(url,options)=>{
+  if(++calls===1){
+   assert.match(url,/users\/head\?mask.fieldPaths=classNoteGrade2026_5$/)
+   return Response.json({fields:{},updateTime:'v1'})
+  }
+  const write=JSON.parse(options.body).writes[0]
+  assert.equal(write.currentDocument.updateTime,'v1')
+  assert.deepEqual(write.updateMask.fieldPaths,['classNoteGrade2026_5'])
+  return Response.json({error:{status:'FAILED_PRECONDITION'}},{status:400})
+ })
+ const store=db.owner('head','classNoteGrade2026_5')
+ const {revision}=await store.read('test')
+ await assert.rejects(store.write('test',{opaque:true},revision),e=>e.conflict===true)
+})
