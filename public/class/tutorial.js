@@ -1,5 +1,29 @@
 // Contextual help only. Navigation never submits, assigns, or edits a record.
+const practice=document.documentElement.hasAttribute('data-practice')
+export function practiceLinks(role){
+ const link=(key,title)=>'<a class="lab-link" href="./practice.html?role='+key+'&amp;new=1" target="_blank" rel="noopener noreferrer">'+title+' <span aria-hidden="true">↗</span></a>'
+ if(role==='teacher')return link('teacher','담임 연습')
+ if(role==='head')return link('head','부장 연습')
+ return link('teacher','담임 연습')+link('head','부장 연습')
+}
 const act=key=>'[data-act="'+key+'"]'
+const exercises={
+ home:[
+  [act('practiceTeacher'),'담임으로 시작해요','가상 1반 학생을 편집하고 제출 연습을 누르면 부장 화면으로 이어집니다.'],
+  [act('practiceHead'),'부장으로 바로 시작해요','가상 220명이 있는 명단에서 조건을 설정하고 배정해 보세요. 실제 학생 명단은 바뀌지 않습니다.']
+ ],
+ head:[
+  ['.lab-tools','가상 명단이 준비됐어요','기본 명단은 5학년 10개 반입니다. 전출 예정 4명은 따로 세고 216명을 9개 반에 배정합니다.'],
+  [act('fast'),'부장도 직접 입력할 수 있어요','학생을 추가하거나 명단의 한 줄을 눌러 점수, 메모, 배정 조건을 수정하세요.'],
+  [act('tab:1'),'배정 조건을 확인하세요','학급 수와 정원, 부장님 반을 정하세요. 점수나 순위를 반영하려면 성적 균형을 켜세요.'],
+  [act('run'),'반배정을 직접 돌려 보세요','학생을 옮기고 두 학생을 교체해 보세요. 결과는 이 탭에서만 유지됩니다.']
+ ],
+ roster:[
+  [act('fast'),'가상 학생으로 직접 입력하세요','빠른 입력에서 1번 학생의 특성을 바꾸고, 떨어뜨릴 학생 칸에 4, 5를 입력하세요.'],
+  [act('ranks'),'점수와 순위는 선택 사항이에요','원하면 빠른 입력에서 점수 예시 넣기를 누르고 첫 점수를 채워 보세요. 순위 입력에서 동점 순서도 정할 수 있어요.'],
+  [act('roomSave'),'부장 연습으로 이어집니다','제출 연습을 누르면 지금 입력한 명단과 조건이 다른 가상 학급과 합쳐집니다. 실제 학급에는 전송되지 않습니다.']
+ ]
+}
 const steps={
  home:[
   [act('startRoom'),'담임은 우리 반만 작성해요','학교 공통 주소에서 학년도와 현재 반을 고르세요. 처음에는 비밀번호 없이 입력하고, 처음 저장할 때 우리 반 비밀번호를 정합니다.'],
@@ -39,18 +63,18 @@ const steps={
  grid:[
   ['.batch-add','이름부터 한 번에 넣으세요','“김봄, 이여름, 박가을”처럼 입력하고 Enter를 누르세요. 엑셀에서 열 제목을 포함해 복사한 표도 바로 붙여넣을 수 있어요.'],
   ['#gridBody tr:first-child [data-key=name]','한 줄씩 입력할 때','Enter는 아래로, Shift + Enter는 위로, Tab은 옆으로 이동합니다. 번호는 자동으로 채워지며 빈 줄은 건너뜁니다.'],
-  ['#gridBody tr:first-child .pair','성별과 점수를 채워요','성별 칸에서 남·여를 누르거나 1은 남, 2는 여를 입력하세요. 엑셀 점수 한 열은 첫 점수 칸을 선택한 후 붙여넣으세요.'],
+  ['#gridBody tr:first-child .pair','성별을 선택하세요','성별 칸에서 남·여를 누르거나 1은 남, 2는 여를 입력하세요. 점수는 선택 사항입니다. 필요할 때만 위의 점수 버튼으로 열을 펼치세요.'],
   ['.batch th.trait','해당하는 특성만 체크하세요','학생 한 명에게 여러 특성을 고를 수 있어요. 생활 상과 생활 중은 하나만 선택됩니다. 전출 예정은 오른쪽 전출 칸에 체크하세요.'],
-  ['[data-grid-mode=peers]','함께·분리 탭을 열어 보세요','각 학생의 줄에서 상대 학생을 고릅니다. 지정 반이 있으면 오른쪽 칸에 새 반 번호를 입력하세요.'],
+  ['th.together','같은 줄에 함께·분리를 적으세요','각 학생의 줄에서 상대 학생을 고릅니다. 지정 반이 있으면 오른쪽 칸에 새 반 번호를 입력하세요.'],
   ['#gridBody tr:first-child [data-key=apart]','1번과 2번, 3번을 떨어뜨리려면','1번 줄의 떨어뜨릴 학생 칸에 “2, 3”을 적으세요. 2번과 3번은 서로 같은 반이 될 수 있어요. 세 명 모두를 나누려면 우리 반 조건에서 서로 다른 반을 선택하세요.','peers'],
   ['#peerPicker','이름을 눌러 선택해도 돼요','같이 둘 학생 또는 떨어뜨릴 학생 칸을 먼저 누르세요. 명단에서 이름을 누르면 양쪽에 반영되고 다시 누르면 해제됩니다. 동명이인은 번호를 확인하세요.','peers'],
-  [act('applyGrid'),'반영하고 저장하세요','명단 적용을 누르면 우리 반 명단으로 돌아갑니다. 성적 순위까지 확인한 뒤 저장·제출을 눌러야 부장 선생님께 전달됩니다.']
+  [act('applyGrid'),'반영하고 저장하세요','명단 적용을 누르면 우리 반 명단으로 돌아갑니다. 저장·제출을 누르면 부장 선생님께 전달됩니다.']
  ],
  roster:[
-  [act('fast'),'기본 정보와 관계를 한 번에 수정해요','빠른 입력에서 여러 학생의 정보를 고치거나 함께·분리 탭에서 상대 학생을 선택하세요. 성별 미입력 표시를 누르면 빈칸으로 이동합니다.'],
+  [act('fast'),'기본 정보와 관계를 한 번에 수정해요','빠른 입력에서 여러 학생의 정보를 고치거나 같은 줄의 함께·분리 칸에서 상대 학생을 선택하세요. 성별 미입력 표시를 누르면 빈칸으로 이동합니다.'],
   ['#roster tr:first-child','한 명만 고치려면 줄을 누르세요','점수, 메모, 특성이나 지정 반을 바꿀 수 있어요. 저장 후 다음을 누르면 바로 다음 학생이 열립니다.'],
   [act('batchTraits'),'여러 명의 특성을 같이 바꿔요','예를 들어 축구부 학생 번호를 쉼표로 적고 축구를 선택하면 한 번에 반영할 수 있습니다.'],
-  [act('ranks'),'성적 순위를 확인하세요','점수순으로 정렬하거나 학생 카드를 원하는 순서로 옮기세요. 확정한 순위는 점수를 수정해도 유지되니 순위를 다시 확인하세요.'],
+  [act('ranks'),'성적 순위는 선택 사항입니다','점수순으로 정렬하거나 학생 카드를 원하는 순서로 옮기세요. 확정한 순위는 점수를 수정해도 유지되니 순위를 다시 확인하세요.'],
   [act('tab:1'),'우리 반 조건을 확인하세요','같은 반에 둘 학생과 서로 다른 반에 둘 학생을 확인합니다. 다른 반 학생과의 조건은 수합한 부장 선생님이 추가할 수 있어요.'],
   [act('roomSave'),'작성한 내용을 제출하세요','저장·제출을 누르면 부장 화면에서 확인할 수 있어요. 이후 변경할 때도 수정한 뒤 다시 저장·제출하세요.']
  ],
@@ -71,7 +95,7 @@ const steps={
   [act('sharedAddress'),'같은 주소를 담임에게 안내하세요','학교 공통 주소 하나를 복사해 교직원끼리만 공유합니다. 각 담임은 현재 반을 선택하고 첫 저장 때 비밀번호를 정해요.'],
   ['#syncGrade','현재 학년의 제출 상황을 확인해요','학년도와 기존 학년을 고르세요. 담임이 저장하면 반별 인원과 제출 시각이 표시됩니다. 작업 중 새 제출본은 내용을 확인하고 반영하세요.'],
   [act('resetClass'),'잊어버린 반만 비밀번호를 초기화해요','학급을 선택하고 배정용 비밀번호를 확인한 후 임시 비밀번호를 해당 담임에게만 전달하세요. 학생 정보와 조건은 유지됩니다.'],
-  [act('tab:1'),'새 학년의 반 수와 조건을 정하세요','배정 조건 화면에서 학급 수, 학급별 인원, 성별과 성적 균형, 함께·분리 조건 등을 확인합니다.'],
+  [act('tab:1'),'새 학년의 반 수와 조건을 정하세요','배정 조건 화면에서 학급 수, 학급별 인원, 성별 균형과 함께·분리 조건을 확인하세요. 성적 균형은 필요할 때만 켜세요.'],
   [act('run'),'자동 배정 후 직접 조정해요','배정표에서 카드를 옮기거나 맞바꿀 수 있어요. 배정 통계와 결과표 출력도 배정표에서 확인하세요.'],
   [act('save'),'작업을 저장하세요','담임의 제출본과 부장님의 배정 작업은 별도로 관리합니다. 배정표를 보관하려면 작업 저장으로 파일을 내려받으세요.']
  ],
@@ -107,7 +131,8 @@ export function showGuide(name,trigger){
  const scroller=root.querySelector('.grid-scroll')
  const original=[scrollX,scrollY,root.scrollTop,scroller?.scrollTop,scroller?.scrollLeft]
  const find=selector=>root.querySelector(selector)
- const list=steps[name].filter(([selector])=>find(selector))
+ const source=practice?exercises[name]||steps[name]:steps[name]
+ const list=source.filter(([selector])=>find(selector)).map(([sel,title,copy,mode])=>[sel,title,practice?copy.replaceAll('저장·제출','제출 연습').replace('부장 선생님께 전달됩니다.','연습용 부장 화면으로 이어집니다.').replace('통계만 별도 엑셀로 내려받을 수도 있습니다.','실제 자료에는 반영되지 않습니다.'):copy,mode])
  if(!list.length||document.querySelector('#walkthrough'))return
  const layer=document.createElement('div')
  layer.id='walkthrough'
@@ -115,6 +140,10 @@ export function showGuide(name,trigger){
  layer.setAttribute('aria-modal','true')
  layer.setAttribute('aria-labelledby','guideTitle')
  layer.innerHTML='<div class="guide-ring"></div><section class="guide-card"><div class="apart"><b class="guide-position"></b><button type="button" class="guide-close" aria-label="안내 닫기">×</button></div><div aria-live="polite"><h3 id="guideTitle"></h3><p></p></div><div class="guide-bottom"><button type="button" class="guide-previous">이전</button><button type="button" class="guide-next primary"></button></div></section>'
+ if(!practice){
+  const role=document.body.dataset.role
+  layer.querySelector('.guide-bottom').insertAdjacentHTML('afterbegin','<div class="guide-try">'+practiceLinks(role)+'</div>')
+ }
  if(layer.showPopover)layer.popover='manual'
  root.append(layer)
  layer.showPopover?.()
@@ -193,7 +222,7 @@ export function showGuide(name,trigger){
   if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();move(e.key==='ArrowRight'?1:-1)}
   if(e.key==='Tab'){
    e.preventDefault()
-   const choices=[...layer.querySelectorAll('button:enabled')]
+   const choices=[...layer.querySelectorAll('button:enabled,a[href]')]
    choices[(choices.indexOf(document.activeElement)+(e.shiftKey?-1:1)+choices.length)%choices.length].focus()
   }
  })

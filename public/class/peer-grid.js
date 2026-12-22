@@ -35,7 +35,7 @@ export function peerGrid(body,initial,esc,edited,room){
     input.title=ids.map(id=>map.get(id)).filter(Boolean).map(p=>p.num+'번 '+p.name).join(', ')
    }
   }
-  dialog.querySelector('#linkCount').textContent=rules.length?' '+rules.length+'건':''
+  dialog.querySelector('#linkCount').textContent=rules.length?'함께·분리 '+rules.length+'건':'이름 또는 번호를 쉼표로 구분'
  }
  function settle(input){
   if(!input?.hasAttribute('data-pending'))return true
@@ -63,20 +63,19 @@ export function peerGrid(body,initial,esc,edited,room){
   const pupil=list.find(p=>p.id===id)
   const {ids,problems}=resolveList(list,active.value,id)
   const help=!pupil?'기본 정보에서 이름을 입력하세요.':active.getAttribute('aria-invalid')?active.title:
-   problems.length?problems[0].term+' · '+problems[0].error:'이름을 누르면 선택하거나 해제합니다.'
+   problems.length?problems[0].term+' · '+problems[0].error:'이름을 누르거나 번호를 쉼표로 구분해 입력하세요.'
   panel.dataset.kind=key
-  panel.innerHTML='<strong>'+(pupil?esc(pupil.num+'번 '+pupil.name)+' · ':'')+labels[key]+'</strong>'+
+  panel.innerHTML='<button type="button" class="close-picker" aria-label="학생 선택 닫기">×</button><strong>'+(pupil?esc(pupil.num+'번 '+pupil.name)+' · ':'')+labels[key]+'</strong>'+
    '<p role="status" class="'+(problems.length||active.getAttribute('aria-invalid')?'warn':'')+'">'+esc(help)+'</p>'+
    '<div class="peer-buttons">'+list.filter(p=>p.id!==id).map(p=>'<button type="button" data-choose="'+p.id+'" aria-pressed="'+ids.includes(p.id)+'" '+(!pupil?'disabled':'')+'><small>'+esc(p.num)+'</small><span>'+esc(p.name)+'</span></button>').join('')+'</div>'
  }
  function select(input){
   if(active)active.closest('td').classList.remove('editing')
+  dialog.classList.toggle('peer-grid',!!input)
   active=input
   if(active){active.closest('td').classList.add('editing');showPicker()}
  }
  function mode(on,focus=null){
-  dialog.classList.toggle('peer-grid',on)
-  for(const button of dialog.querySelectorAll('[data-grid-mode]'))button.setAttribute('aria-pressed',(button.dataset.gridMode==='peers')===on)
   if(on){
    const problem=flush()
    const row=rows().find(r=>field(r,'name').value.trim())||body.rows[0]
@@ -86,9 +85,9 @@ export function peerGrid(body,initial,esc,edited,room){
    target.scrollIntoView({block:'nearest',inline:'nearest'})
   }else select(null)
  }
- for(const button of dialog.querySelectorAll('[data-grid-mode]'))button.addEventListener('click',()=>mode(button.dataset.gridMode==='peers'))
  body.addEventListener('focusin',e=>{
   if(keys.includes(e.target.dataset.key))select(e.target)
+  else if(active)select(null)
  })
  body.addEventListener('input',e=>{
   const t=e.target
@@ -106,6 +105,7 @@ export function peerGrid(body,initial,esc,edited,room){
  })
  panel.addEventListener('pointerdown',e=>{if(e.target.closest('button')&&e.pointerType==='mouse')e.preventDefault()})
  panel.addEventListener('click',e=>{
+  if(e.target.closest('.close-picker')){select(null);return}
   const b=e.target.closest('[data-choose]')
   if(!b||!active)return
   const list=pupils(),id=Number(b.dataset.choose),p=list.find(v=>v.id===id)

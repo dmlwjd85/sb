@@ -5,7 +5,7 @@ import {parts,entryToken,parseList,links,mergeRules,shortName,resolveList} from 
 
 export const guidedInput=true
 
-export function manualUI({$, $$, btn, esc, dialog, finish, opt, getState, person, toast, message, isTeacher, commit, saveRules}){
+export function manualUI({practice=false,$, $$, btn, esc, dialog, finish, opt, getState, person, toast, message, isTeacher, commit, saveRules}){
  const flagFields=selected=>'<div class="taglist">'+Object.entries(tags).map(([k,t])=>'<label class="row"><input type="checkbox" name="flag" value="'+k+'" '+(selected?.includes(k)?'checked':'')+'>'+t+'</label>').join('')+'</div>'
  const listField=(id,label,example,value='',skip=0)=>'<div class="named-list"><label>'+label+'<input autocomplete="off" id="'+id+'" data-list="'+skip+'" placeholder="'+esc(example)+'" value="'+esc(value)+'" aria-describedby="'+id+'-match"></label><div class="matches" id="'+id+'-match" aria-live="polite"></div></div>'
  function hint(input){
@@ -91,7 +91,7 @@ export function manualUI({$, $$, btn, esc, dialog, finish, opt, getState, person
   const traits=columns.map(([k,label],i)=>'<td class="trait"><button type="button" tabindex="'+(i?-1:0)+'" data-trait="'+k+'" title="'+label+'" aria-label="'+number+'번째 '+label+'" aria-pressed="'+!!p.tags?.includes(k)+'"></button></td>').join('')
   const sexes=['남','여'].map(v=>'<button type="button" tabindex="'+(v===(p.sex||'남')?0:-1)+'" data-sex="'+v+'" aria-label="'+number+'번째 '+v+'" aria-pressed="'+(p.sex===v)+'">'+v+'</button>').join('')
   const others=getState().room?'<td class="peer-col">'+field('apart','떨어뜨릴 학생','')+'</td><td class="peer-col">'+field('together','같이 둘 학생','')+'</td><td class="peer-col">'+field('fixed','지정 반',p.fixed||'','numeric')+'</td>':''
-  return '<tr data-uid="'+(p.id||++rowSerial)+'" data-id="'+(p.id||0)+'"><td>'+field('num','번호',p.num??number,'numeric')+'</td><td>'+field('name','이름',p.name)+'</td><td><div class="pair">'+sexes+'</div></td><td>'+field('score','점수',p.score,'decimal')+'</td><td>'+field('past','5학년 때 반',p.past,'numeric')+'</td>'+traits+'<td>'+field('note','메모',p.note)+'</td>'+others+'</tr>'
+  return '<tr data-uid="'+(p.id||++rowSerial)+'" data-id="'+(p.id||0)+'"><td>'+field('num','번호',p.num??number,'numeric')+'</td><td>'+field('name','이름',p.name)+'</td><td><div class="pair">'+sexes+'</div></td>'+others+'<td class="score-col">'+field('score','점수',p.score,'decimal')+'</td><td>'+field('past','5학년 때 반',p.past,'numeric')+'</td>'+traits+'<td>'+field('note','메모',p.note)+'</td></tr>'
  }
  function addLines(count){
   const start=$$('#gridBody tr').length
@@ -125,15 +125,41 @@ export function manualUI({$, $$, btn, esc, dialog, finish, opt, getState, person
   rowSerial=Math.max(0,...people.map(p=>p.id))
   const existing=room?people.slice().sort((a,b)=>a.num.localeCompare(b.num,'ko',{numeric:true})):[]
   const form=room?'':'<label>학년<input id="batchGrade" type="number" min="1" max="6" value="5"></label><label>기존 반<input id="batchRoom" type="number" min="1" max="12" value="1"></label>'
-  const extra=room?'<th class="peer-col">떨어뜨릴 학생</th><th class="peer-col">같이 둘 학생</th><th class="peer-col">지정 반</th>':''
+  const extra=room?'<th class="peer-col apart-col">떨어뜨릴 학생</th><th class="peer-col together">같이 둘 학생</th><th class="peer-col destination">지정 반</th>':''
   dialog(room?room.grade+'학년 '+room.prev+'반 빠른 입력':'한 반씩 빠른 추가',
    '<div class="batch-top row">'+form+'<div class="batch-add"><input id="batchNames" aria-label="이름 또는 엑셀 표 추가" placeholder="이름을 쉼표로 입력 또는 엑셀 표 붙여넣기" autocomplete="off">'+btn('fillNames','명단에 추가','plus','soft')+'</div><b id="batchCount" aria-live="polite"></b><button type="button" id="missingSex" hidden></button></div>'+
-   '<div class="grid-layout"><div class="grid-scroll"><table class="batch"><thead><tr><th>번호</th><th>이름</th><th>성별</th><th>점수</th><th>5학년 반</th>'+traitHeads+'<th>메모</th>'+extra+'</tr></thead><tbody id="gridBody">'+existing.map((p,i)=>gridRow(i+1,p)).join('')+'</tbody></table></div><aside id="peerPicker"></aside></div>',
+   '<div class="grid-layout"><div class="grid-scroll"><table class="batch"><thead><tr><th>번호</th><th>이름</th><th>성별</th>'+extra+'<th class="score-col">점수</th><th>5학년 반</th>'+traitHeads+'<th>메모</th></tr></thead><tbody id="gridBody">'+existing.map((p,i)=>gridRow(i+1,p)).join('')+'</tbody></table></div><aside id="peerPicker"></aside></div>',
    '<div class="row grid-help">'+btn('lines','5줄 추가','plus','text')+'<span>Enter ↓　Shift + Enter ↑　Tab →　·　성별 칸에서 1 남 / 2 여</span></div>'+finish('applyGrid','명단 적용'),'wide grid-dialog')
   addLines(Math.max(0,24-existing.length))
   if(room){
-   $('.grid-dialog .dhead h2').insertAdjacentHTML('afterend','<div class="grid-modes"><button type="button" data-grid-mode="basic" aria-pressed="true">기본 정보·특성</button><button type="button" data-grid-mode="peers" aria-pressed="false">함께·분리<span id="linkCount"></span></button></div>')
+   $('.grid-dialog').classList.add('with-peers')
+   $('.grid-dialog .dhead h2').insertAdjacentHTML('afterend','<span id="linkCount" aria-live="polite"></span>')
    grid().peers=peerGrid(grid(),rules,esc,edited,room)
+  }
+  const options=$('.grid-dialog .dhead')
+  const samples=practice&&room&&existing.length&&!existing.some(p=>p.score!=null)
+  options.querySelector('.guide-start, [data-act=cancel]').insertAdjacentHTML('beforebegin','<button type="button" id="showScores" aria-pressed="false">'+(samples?'점수 예시 넣기':'점수 입력')+'</button>')
+  const toggle=$('#showScores')
+  let offerSample=samples
+  function showScores(on){
+   $('.grid-dialog').classList.toggle('with-scores',on)
+   toggle.setAttribute('aria-pressed',on)
+   offerSample=false
+   toggle.textContent=on?'점수 열 접기':'점수 입력'
+  }
+  grid().revealScores=()=>showScores(true)
+  if(existing.some(p=>p.score!=null))showScores(true)
+  toggle.onclick=()=>{
+   if(toggle.getAttribute('aria-pressed')==='true')return showScores(false)
+   const scores=$$('#gridBody [data-key=score]')
+   if(offerSample&&!scores.some(el=>el.value)){
+    scores.forEach((el,i)=>{if(i&&cell(el.closest('tr'),'name').value)el.value=60+(((i===1?2:i)*29+7)%41)})
+    edited()
+   }
+   showScores(true)
+   const target=scores.find(el=>!el.value)||scores[0]
+   target.focus()
+   target.select()
   }
   counts()
   $('#missingSex').onclick=goMissing
@@ -186,6 +212,7 @@ export function manualUI({$, $$, btn, esc, dialog, finish, opt, getState, person
     }else if(k!=='num'||v)cell(row,k).value=v
    }
   })
+  if(entries.some(p=>p.score))grid().revealScores()
   if(top)el.value=''
   edited()
   $('#error').hidden=true
@@ -234,8 +261,8 @@ export function manualUI({$, $$, btn, esc, dialog, finish, opt, getState, person
     if(!name&&!id&&!score&&!sex&&!note&&!past&&!selected.length&&!fixed&&!apart&&!together)continue
     const check=(k,msg)=>{
      const input=cell(row,k)
-     if(k==='fixed')peers().mode(true)
-     else peers()?.mode(false)
+     if(k==='score')grid().revealScores()
+     peers()?.mode(false)
      input.setAttribute('aria-invalid','true')
      input.focus();input.select()
      throw Error((i+1)+'번째 줄 · '+msg)

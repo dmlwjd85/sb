@@ -464,3 +464,65 @@ test('엑셀 조건을 가져올 때 다른 반의 같은 번호와 혼동하지
  assert.throws(()=>importClassRows(existing,[],rows,9,9),/지정 반/)
  assert.equal(existing.length,1)
 })
+
+import {practiceSession,simulatedYear,capacity} from '../public/class/practice.js'
+const practiceInit=()=>({...fixture(9,0,0),head:0,rules:[],active:0,plans:[],locks:[]})
+test('연습 상태는 탭과 역할별로 격리되고 성적 균형은 꺼져 있다',()=>{
+ const a=practiceSession(practiceInit),b=practiceSession(practiceInit)
+ const draft=a.teacher()
+ assert.equal(draft.people.length,22)
+ assert.equal(draft.balance.score,false)
+ assert.ok(draft.people.every(p=>p.score===null&&p.prev==='1'))
+ const old=draft.people[0].name
+ draft.people[0].name='연습 전용'
+ draft.people[0].tags.push('soccer')
+ draft.people[0].score=91
+ draft.rules=[{a:1,b:2,same:true},{a:1,b:4,same:false},{a:1,b:5,same:false}]
+ assert.equal(a.head().people[0].name,old)
+ const head=a.receive(draft)
+ assert.equal(head.balance.score,false)
+ assert.equal(head.people.length,220)
+ assert.equal(new Set(head.people.map(p=>p.id)).size,220)
+ const first=head.people.find(p=>p.name==='연습 전용')
+ assert.equal(first.score,91)
+ assert.ok(first.tags.includes('soccer'))
+ assert.equal(head.rules.length,3)
+ const result=allocate(head)
+ assert.deepEqual(inspect(head,result).issues,[])
+ for(const r of head.rules)assert.equal(result[r.a]===result[r.b],r.same)
+ assert.deepEqual(capacity(head),{n:216,need:24,short:false})
+ assert.equal(a.submitted.count,22)
+ assert.equal(b.head().people[0].name,old)
+ assert.equal(b.teacher().people[0].tags.includes('soccer'),false)
+ assert.equal(b.submitted,null)
+})
+test('연습 중 담임이 다시 제출하면 1반만 교체하고 이전 배정표를 지운다',()=>{
+ const lab=practiceSession(practiceInit),draft=lab.teacher()
+ const all=lab.receive(draft)
+ all.people.find(p=>p.prev==='2').note='유지'
+ all.plans.push({});all.locks.push({})
+ lab.keepHead(all)
+ const next=lab.teacher()
+ next.people[0].name='새 이름'
+ const revised=lab.receive(next)
+ assert.equal(revised.people.length,220)
+ assert.equal(revised.people.find(p=>p.prev==='2').note,'유지')
+ assert.equal(revised.plans.length,0)
+ assert.equal(revised.people.filter(p=>p.name==='새 이름').length,1)
+ next.people[0].prev='2'
+ assert.throws(()=>lab.receive(next),/1반/)
+ assert.deepEqual(lab.head(),revised)
+})
+test('연습 명단 크기 및 정원 계산은 전출 별도와 추가 인원을 구분한다',()=>{
+ for(const [n,k] of [[72,3],[220,9],[288,12]]){
+  const state=simulatedYear(practiceInit,n)
+  assert.equal(state.k,k)
+  assert.equal(state.people.length,n)
+  assert.equal(capacity(state).short,false)
+  state.people.push({...state.people[0],id:n+1})
+  assert.deepEqual(capacity(state),{n:24*k+1,need:25,short:true})
+  state.balance.cap=0
+  assert.equal(capacity(state).short,false)
+ }
+ assert.throws(()=>simulatedYear(practiceInit,110),/연습 인원/)
+})

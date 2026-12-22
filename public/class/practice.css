@@ -1,0 +1,47 @@
+.brand b,.lab-mark{font:700 14px Pre,sans-serif;color:#664217;background:#ffefc9;padding:5px 10px;border:1px solid #e7ca91;border-radius:5px;white-space:nowrap}
+.lab-mark{font-size:12px;vertical-align:middle;margin-right:8px;padding:3px 6px}
+.lab-tools{display:flex;gap:14px;justify-content:space-between;align-items:center;padding:11px 16px;background:#fcf6e7;border:1px solid #e7d9b5;border-radius:9px;margin-bottom:10px;color:#664820;word-break:keep-all}
+.lab-tools b{margin-right:15px;font-size:15px}
+.lab-tools span{font-size:14px}
+.lab-tools button{min-height:33px;font-size:14px}
+.lab-sizes{display:grid;gap:10px}
+[data-act=statsExcel],[data-act=export],[data-act=excel],[data-act=load],[data-act=join]{display:none!important}
+.lab-watermark{position:fixed;top:0;right:0;color:#765000;font-size:10pt}
+.lab-submit p:empty{display:none}
+@media(max-width:940px){.lab-tools{align-items:start;flex-wrap:wrap;gap:6px}.lab-tools b{display:block}.lab-tools span{font-size:13px}}
+.brand small{font:500 13px Pre,sans-serif;color:#805726;letter-spacing:0}
+.lab-tools .row{flex-shrink:0;gap:6px}
+body[data-role=head] .tablebox #roster td .square{min-height:25px;width:28px}
+body[data-role=head] .tablebox #roster td.peer-summary{white-space:normal;min-width:97px}
+.peer-summary span{display:inline-block;white-space:nowrap}
+.batch .trait button{min-height:24px}
+.matrix-tools button[data-act=print]{display:inline-flex}
+@media(max-width:1120px){
+ .brand img{display:none}
+ .brand{display:flex;flex-direction:column;align-items:start;gap:1px}
+ .brand b{font-size:13px;padding:2px 6px}
+ .brand small{font-size:11px}
+ nav{gap:10px}
+}
+@media(max-width:830px){
+ .matrix-tools .board-actions{flex-wrap:wrap}
+ #roster td:nth-child(2){position:sticky;left:0;background:#fffefa;z-index:1}
+ .lab-tools{padding:10px 12px}
+ .lab-tools button{padding:0 10px}
+}
+@media(max-width:520px){
+ .bar #music{display:none}
+ .bar .actions{gap:3px}
+ .bar #files button{font-size:12px;padding-inline:4px}
+}
+@media(max-width:355px){
+ #files{flex-wrap:wrap;justify-content:end}
+}
+
+.brand b{min-height:24px}
+.batch .peer-col input{min-height:24px}
+@media(min-width:990px){
+ body[data-role=teacher]:has(#roster) #foot{display:block;font-size:13px}
+ body[data-role=teacher] .lab-tools{padding-block:5px;margin-bottom:7px}
+ body[data-role=teacher] .tablebox #roster td{height:clamp(17px,calc((100dvh - 305px)/var(--people)),35px)}
+}

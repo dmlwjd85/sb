@@ -1,0 +1,58 @@
+import {tags,headCount} from './engine.js'
+import {classFile,mergeSubmissions} from './workflow.js'
+
+// One fresh in-memory exercise per page. No credentials, persistence or network.
+export function simulatedYear(init,n=220){
+ if(![72,220,288].includes(n))throw Error('연습 인원을 확인하세요.')
+ const s=init()
+ s.balance.score=false
+ s.k=n===220?9:n/24
+ s.demo=true
+ let serial=0
+ const family='김이박최정한조강윤오신송임서장유남백배문안강차홍'
+ const names=['지우','서준','하은','시윤','민서','도윤','예린','지호','서연','유준','채원','현우','수아','준호','윤서','시우','지유','은우','민아','선우','다은','지한','서현','건우','예은','태윤','유나','준서','하린','민재','가은','우진','지민','수현','나윤','시온','예서','이안','소윤','도현','하윤','지훈','다온','진우','다인','주원','시은','민준']
+ s.people=Array.from({length:n},(_,i)=>({id:++serial,name:family[(i*7+Math.floor(i/48))%family.length]+names[i%48],sex:i%2?'남':'여',grade:'5',prev:String(Math.floor(i/24)+1),num:String(i%24+1),score:null,note:'',fixed:0,past:String((i*7+Math.floor(i/24))%s.k+1),tags:[...(i%24<8?[Object.keys(tags)[i%24]]:[])]}))
+ if(n===220){
+  let active=0
+  s.people.forEach((p,i)=>{
+   p.prev=String(Math.floor(i/22)+1);p.past=p.prev;p.num=String(i%22+1)
+   if([21,86,153,218].includes(i))p.tags=['out']
+   else {p.tags=active%24<8?[Object.keys(tags)[active%24]]:[];active++}
+  })
+ }
+
+ return s
+}
+
+export function practiceSession(init,size=220){
+ let year=simulatedYear(init,size)
+ let draft=classFile(year,'5학년 1반')
+ let submitted=null
+ const room={grade:'5',prev:'1'}
+ const copyTeacher=()=>({...structuredClone(draft),room:{...room},demo:true})
+ return {
+  size,
+  teacher:copyTeacher,
+  head:()=>structuredClone(year),
+  get submitted(){return submitted},
+  keepHead(state){year=structuredClone(state)},
+  keepTeacher(state){draft=structuredClone(state)},
+  receive(state){
+   if(!state.people.length)throw Error('연습 명단에 학생을 한 명 이상 넣어 주세요.')
+   const file=classFile(state,'5학년 1반')
+   if(file.people.length!==state.people.length||file.rules.length!==state.rules.length)throw Error('연습 중인 1반 학생만 제출할 수 있습니다.')
+   const result=mergeSubmissions(year,[file])
+   result.state.demo=true
+   year=structuredClone(result.state)
+   draft=structuredClone(state)
+   submitted={count:file.people.length,conditions:file.rules.length,removed:result.removed}
+   return this.head()
+  }
+ }
+}
+
+export function capacity(state){
+ const n=state.people.filter(p=>headCount(p,state.balance)).length
+ const need=Math.ceil(n/state.k)
+ return {n,need,short:!!state.balance.cap&&state.balance.cap<need}
+}
