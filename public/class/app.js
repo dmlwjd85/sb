@@ -21,7 +21,8 @@ const choices=(sel,zero='지정 안 함')=>opt(0,zero,sel)+Array.from({length:s.
 const titles=['학생 명단','배정 조건','반 배정표']
 const balanceOpts=[['sex','남녀 균형','성별 인원을 고르게','users'],['score','성적 균형','선택 시 순위 또는 점수 반영','chart'],['prev','기존 반 분산','같은 반 친구를 고르게','class']]
 const init=()=>({people:[],k:9,head:0,locks:[],balance:{sex:true,score:false,prev:true,past:true,tags:true,names:true,sport:'even',ignoreOut:true,cap:24},rules:[],plans:[],active:0,demo:false})
-let lab=practice?practiceSession(init):null
+const practiceRole=practice?new URLSearchParams(location.search).get('role'):null
+let lab=practice?practiceSession(init,220,practiceRole==='stats'):null
 let byRank=false,showTagsOnCards=true,lastChanges=[],sortByClass=true, s=init(),tab=0,query='',filter='',history=[],future=[],dirty=false,serial=0,focusClass=0
 let imports=[],which=0,worker,job=0
 const modal=$('#modal'), view=$('#view')
@@ -121,6 +122,9 @@ function leave(){
  if(dirty&&!confirm('저장하지 않은 내용이 사라집니다. 역할 선택 화면으로 돌아갈까요?'))return
  switchRole('home')
 }
+function statsLink(){
+ return '<a class="stats-link" href="./practice.html?role=stats'+(practice?'':'&amp;new=1')+'"'+(practice?'':' target="_blank" rel="noopener noreferrer"')+'>'+icon('chart')+'<strong>배정 통계 시연</strong><span>가상 220명 · 9개 반</span>'+icon('next')+'</a>'
+}
 function portal(){
  document.title='역할 선택 · 반배정 노트'
  $('#steps').replaceChildren()
@@ -130,7 +134,7 @@ function portal(){
   '<div class="doors">'+
   btn('startRoom','<span class="door-icon">'+icon('edit')+'</span><span><b>담임 선생님</b><small>우리 반을 선택하고 바로 입력합니다.<br>첫 저장 때 비밀번호를 정하세요.</small></span>'+icon('next'),'','door')+
   btn('enterHead','<span class="door-icon">'+icon('lock')+'</span><span><b>부장 선생님</b><small>제출된 명단을 자동으로 수합하고<br>학년 전체 반배정을 진행합니다.</small></span>'+icon('next'),'','door')+
-  '</div><div class="try-practice"><strong>가상 명단으로 연습</strong><div>'+practiceLinks()+'</div><small>비밀번호 없이 시작해요. 실제 명단에는 반영되지 않습니다.</small></div></div></section>'
+  '</div><div class="try-practice"><strong>가상 명단으로 연습</strong><div>'+practiceLinks()+'</div><small>비밀번호 없이 시작해요. 실제 명단에는 반영되지 않습니다.</small></div>'+statsLink()+'</div></section>'
  $('#foot').innerHTML='<span>'+icon('shield')+' 제출한 학급 명단과 조건은 암호화해 Firebase에 저장합니다.</span>'
 }
 function go(t){
@@ -467,8 +471,39 @@ function fitBoard(data,tabs){
    '<div class="jump">'+jumps+'</div><div class="board matrix'+(expanded?' expanded':'')+'" style="--cols:'+s.k+';--rows:'+count+'">'+cards+'</div>'
 }
 function statistics(){
+ if(practice&&s.showcase){
+  dialog('배정 통계 시연 · '+(s.active+1)+'안',dashboard(s,true),
+   '<button type="button" class="soft" id="playStats" aria-pressed="false">자동 재생</button>'+
+   '<span id="statsPosition" aria-live="polite"></span>'+
+   '<button type="button" id="nextStats">다음'+icon('next')+'</button>'+
+   btn('cancel','배정표 보기','grid','primary'),'review-stats stats-show')
+  return presentStatistics()
+ }
  dialog('배정 통계 · '+(s.active+1)+'안',dashboard(s),
   btn('statsExcel','통계 엑셀','download')+btn('statsPrint','통계 인쇄','print')+btn('cancel','닫기','','primary'),'review-stats')
+}
+function presentStatistics(){
+ const pages=$$('.stats-show [data-screen]'),tabs=$$('.stats-show [data-stats-tab]')
+ const play=$('#playStats')
+ let index=0,timer
+ function display(i){
+  index=i%pages.length
+  pages.forEach((page,j)=>page.hidden=j!==index)
+  tabs.forEach((tab,j)=>tab.setAttribute('aria-pressed',j===index))
+  $('#statsPosition').textContent=(index+1)+' / '+pages.length
+  modal.scrollTop=0
+ }
+ function autoplay(on){
+  clearInterval(timer)
+  play.setAttribute('aria-pressed',String(on))
+  play.textContent=on?'일시 정지':'자동 재생'
+  timer=on?setInterval(()=>display(index+1),7000):null
+ }
+ tabs.forEach((tab,i)=>tab.onclick=()=>{autoplay(false);display(i)})
+ $('#nextStats').onclick=()=>{autoplay(false);display(index+1)}
+ play.onclick=()=>autoplay(!timer)
+ modal.addEventListener('close',()=>clearInterval(timer),{once:true})
+ display(0)
 }
 function results(){
  const data=inspect(s,plan())
@@ -1252,7 +1287,7 @@ function labPortal(){
   '<h1>가상 명단으로 연습하기</h1><p>비밀번호 없이 연습할 수 있습니다. 실제 학생 정보는 입력하지 마세요.</p><div class="doors">'+
   btn('practiceTeacher','<span class="door-icon">'+icon('edit')+'</span><span><b>담임 연습</b><small>1반 명단을 수정하고 부장 역할로 이어서 배정해 보세요.</small></span>'+icon('next'),'','door')+
   btn('practiceHead','<span class="door-icon">'+icon('users')+'</span><span><b>부장 연습</b><small>10개 반 220명으로 바로 배정해 보세요.</small></span>'+icon('next'),'','door')+
-  '</div></div></section>'
+  '</div>'+statsLink()+'</div></section>'
  $('#foot').textContent='연습 내용은 이 탭에서만 유지됩니다. 실제 학급에 저장하거나 전송하지 않습니다.'
 }
 function labActions(){
@@ -1323,6 +1358,7 @@ function receivePractice(){
 }
 function startAgain(size=lab.size){
  if(!confirm('두 역할의 연습 내용과 배정표를 지우고 새 가상 명단으로 시작할까요?'))return
+ if(s.showcase&&size===220)return location.reload()
  lab=practiceSession(init,size)
  switchRole(teacher()?'teacher':'head')
 }
@@ -1499,8 +1535,11 @@ window.addEventListener('pagehide',e=>{if(!practice&&e.persisted&&role!=='home')
 if(practice)window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
 window.addEventListener('beforeunload',e=>{if(!practice&&(dirty||manual.hasEdits())){e.preventDefault();e.returnValue=''}})
 if(practice){
- const chosen=new URLSearchParams(location.search).get('role')
- if(chosen==='head'||chosen==='teacher')switchRole(chosen)
+ if(practiceRole==='stats'){
+  switchRole('head')
+  run()
+  if(plan())statistics()
+ }else if(practiceRole==='head'||practiceRole==='teacher')switchRole(practiceRole)
  else labPortal()
 }else{
  render()

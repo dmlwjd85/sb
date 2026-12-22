@@ -755,3 +755,14 @@ dialog.grid-dialog.names-open{width:min(930px,97vw);height:min(600px,96dvh)}
  .grid-dialog :is(.dhead,.dfoot,.dbody){padding-block:3px}
  .grid-dialog :is(.dhead,.dfoot,.batch-top) :is(input,button){min-height:27px;height:27px;font-size:13px}
 }
+.stats-link{display:flex;align-items:center;gap:9px;margin-top:14px;padding:12px 14px;border-radius:7px;background:#204c3f;color:#fffdf4;text-decoration:none}
+.stats-link:hover,.stats-link:focus-visible{background:#153b30}
+.stats-link strong{font-size:16px;white-space:nowrap}
+.stats-link span{margin-left:auto;color:#e3eddb;font-size:14px}
+.stats-link .ic:first-child{color:#f7d799}
+@media(max-width:490px){.stats-link{padding-inline:9px;gap:5px}.stats-link strong{font-size:14px}.stats-link span{font-size:12px}}
+@media(max-height:780px) and (min-width:760px){
+ .entry-content:has(.stats-link){padding-block:21px}
+ .entry-content:has(.stats-link) .try-practice{margin-top:14px;padding-top:12px}
+ .entry-content:has(.stats-link) .door{padding-block:13px}
+}

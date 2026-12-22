@@ -43,3 +43,48 @@ body[data-role=head] .tablebox #roster td.peer-summary{white-space:normal;min-wi
  body[data-role=teacher] .lab-tools{padding-block:5px;margin-bottom:7px}
  body[data-role=teacher] .tablebox #roster td{height:clamp(17px,calc((100dvh - 305px)/var(--people)),35px)}
 }
+
+/* Presentation controls belong only to the in-memory demonstration. */
+dialog.stats-show{width:min(1080px,97vw);max-height:96dvh;background:#fffef9}
+.stats-show .dhead,.stats-show .dfoot{padding:12px 21px;background:#fffef9;z-index:5}
+.stats-show .dbody{padding:4px 21px 12px}
+.stats-show .metric-row>div{padding:11px 14px;gap:4px}
+.stats-show .metric-row strong{font-size:clamp(19px,1.9vw,25px);font-variant-numeric:tabular-nums}
+.stats-tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:6px;margin:16px 0 12px}
+.stats-tabs button{font-size:15px;min-height:36px;padding:0 8px}
+.stats-show button[aria-pressed=true]{color:#fffdf4;background:#214c40;border-color:#214c40}
+.stats-show [data-screen] h3{display:none}
+.stats-show [data-screen] .scroll{max-height:none;border:1px solid var(--line);border-radius:7px}
+.stats-show [data-screen] th{background:#f1f1e7}
+.stats-show [data-screen] td,.stats-show [data-screen] th{font-size:15px;font-variant-numeric:tabular-nums;padding:8px 9px}
+.stats-pages{display:grid}
+.stats-pages [data-screen]{grid-area:1/1;min-width:0}
+.stats-pages [data-screen][hidden]{display:block;visibility:hidden}
+.stats-show .bands th:nth-child(5){width:52%}
+.stats-show .bands .gender-band{width:100%;max-width:none}
+.stats-show .report-note{margin:9px 0 0}
+.stats-show #playStats{margin-right:auto}
+.stats-show #statsPosition{font-size:14px;font-variant-numeric:tabular-nums;color:#4e6158}
+@media(max-height:780px){
+ .stats-show .dhead,.stats-show .dfoot{padding-block:8px}
+ .stats-show [data-screen] td,.stats-show [data-screen] th{padding-block:6px;font-size:14px}
+ .stats-tabs{margin-block:9px}
+}
+@media(max-width:740px){
+ .stats-show .metric-row>div{padding:8px;gap:3px}
+ .stats-show .metric-row strong{font-size:17px}
+ .stats-show .metric-row span,.stats-show .metric-row small{font-size:12px}
+ .stats-show .dhead,.stats-show .dfoot,.stats-show .dbody{padding-inline:8px}
+ .stats-show .dhead h2{font-size:18px}
+ .stats-show .dfoot{gap:5px}
+ .stats-show .dfoot button,.stats-tabs button{font-size:13px;padding:0 7px;min-height:35px}
+ .stats-show .dfoot .ic{display:none}
+ .stats-show [data-screen] td,.stats-show [data-screen] th{padding:6px 5px;font-size:13px}
+ .stats-show .bands .gender-band{grid-template-columns:auto auto;gap:3px}
+ .stats-show .gender-band .sexbar{grid-row:2;grid-column:1/-1;height:6px}
+ .stats-show .bands .gender-band span{font-size:11px}
+ .stats-show .spread :is(th,td){padding-inline:2px;font-size:clamp(10px,3.1vw,13px)}
+ .stats-show .spread th:first-child{white-space:normal;word-break:keep-all}
+ .stats-show .report-note{line-height:1.45;word-break:keep-all}
+ .stats-show #statsPosition{font-size:12px}
+}

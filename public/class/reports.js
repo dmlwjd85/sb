@@ -18,13 +18,13 @@ export function breakdown(s,data=inspect(s,s.plans[s.active])){
   const key=p.name.replace(/\s/g,'')
   names.set(key,(names.get(key)||0)+1)
  }
- const section=(title,rows)=>({title,rows:rows.map(([name,test,includeOut])=>{
+ const section=(title,rows,key)=>({title,key,rows:rows.map(([name,test,includeOut])=>{
   const counts=(includeOut?groups:active).map(g=>g.filter(test).length)
   return [name,...counts,counts.reduce((a,b)=>a+b,0),Math.max(...counts)-Math.min(...counts)]
  })})
  const linked=same=>new Set(s.rules.filter(r=>r.same===same).flatMap(r=>[r.a,r.b]))
  const together=linked(true),apart=linked(false)
- const byClass=(key,title)=>section(title,[...new Set(active.flat().map(p=>clean(p[key])).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko',{numeric:true})).map(v=>[label(v),p=>clean(p[key])===v]))
+ const byClass=(key,title)=>section(title,[...new Set(active.flat().map(p=>clean(p[key])).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko',{numeric:true})).map(v=>[label(v),p=>clean(p[key])===v]),key)
  const sections=[
   section('학생 특성',Object.entries(tags).filter(([k])=>k!=='out').map(([k,name])=>[name,p=>p.tags.includes(k)])),
   ...(s.people.some(p=>p.rank)?[section('학급 성적 순위',[
@@ -48,18 +48,34 @@ const grade=s=>{
  const next=grades.length===1&&/^[1-5]$/.test(grades[0])?Number(grades[0])+1:0
  return (next?next+'학년 ':'')+'반 배정 결과 · '+(s.active+1)+'안'
 }
-export function dashboard(s){
+export function dashboard(s,showcase=false){
  const data=inspect(s,s.plans[s.active]),{overview,all,sections,header}=breakdown(s,data)
  const {summary,size,gender,issues}=data
  const cards=[['배정 인원',all.n+'명','명단 '+s.people.length+'명 · 전출 예정 '+overview.at(-1)[2]+'명'],['남녀 비율',pct(all.m,all.n)+' / '+pct(all.f,all.n),'남 '+all.m+'명 · 여 '+all.f+'명'+(all.u?' · 미입력 '+all.u+'명':'')],['반별 최대 차이',size+'명','성별 인원 차이 최대 '+gender+'명'],['배정 점검',issues.length?issues.length+'건 확인':'통과','함께·분리 '+s.rules.length+'건 · 정원 '+(s.balance.cap?s.balance.cap+'명':'제한 없음')]]
  const summaryCards='<div class="metric-row">'+cards.map(([t,n,h])=>'<div><small>'+t+'</small><strong>'+n+'</strong><span>'+h+'</span></div>').join('')+'</div>'
- const rows=summary.map((b,i)=>'<tr><th scope="row">'+(s.head===i+1?'★ ':'')+label(i+1)+'</th><td>'+b.total+'</td><td>'+b.out+'</td><td class="'+(s.balance.cap&&b.n>s.balance.cap?'warn-cell':'')+'"><b>'+b.n+'</b></td><td class="gender-band"><span>남 '+b.m+' · '+pct(b.m,b.n)+'</span>'+ratioBar(b)+'<span>여 '+b.f+' · '+pct(b.f,b.n)+'</span></td><td>'+b.u+'</td><td>'+decimal(b.avg)+'</td></tr>').join('')
- const bands='<div class="scroll"><table class="bands"><thead><tr><th>학급</th><th>명단</th><th>전출</th><th>배정</th><th>남녀 인원과 비율</th><th>미입력</th><th>평균 점수</th></tr></thead><tbody>'+rows+'</tbody></table></div>'
+ const showUnknown=!showcase||all.u>0,showScore=!showcase||all.avg!=null
+ const rows=summary.map((b,i)=>'<tr><th scope="row">'+(s.head===i+1?'★ ':'')+label(i+1)+'</th><td>'+b.total+'</td><td>'+b.out+'</td><td class="'+(s.balance.cap&&b.n>s.balance.cap?'warn-cell':'')+'"><b>'+b.n+'</b></td><td class="gender-band"><span>남 '+b.m+' · '+pct(b.m,b.n)+'</span>'+ratioBar(b)+'<span>여 '+b.f+' · '+pct(b.f,b.n)+'</span></td>'+(showUnknown?'<td>'+b.u+'</td>':'')+(showScore?'<td>'+decimal(b.avg)+'</td>':'')+'</tr>').join('')
+ const bands='<div class="scroll"><table class="bands"><thead><tr><th>학급</th><th>명단</th><th>전출</th><th>배정</th><th>남녀 인원과 비율</th>'+(showUnknown?'<th>미입력</th>':'')+(showScore?'<th>평균 점수</th>':'')+'</tr></thead><tbody>'+rows+'</tbody></table></div>'
  const grids=sections.map(section=>'<h3>'+section.title+'</h3><div class="scroll"><table class="spread"><thead><tr>'+header.map(v=>'<th>'+v+'</th>').join('')+'</tr></thead><tbody>'+section.rows.map(([name,...counts])=>{
   const highest=Math.max(...counts.slice(0,s.k))
   return '<tr><th scope="row">'+esc(name)+'</th>'+counts.map((v,i)=>'<td'+(i<s.k&&v?' style="background:rgba(32,135,109,'+(0.07+v/highest*0.23)+')"':'')+'>'+v+'</td>').join('')+'</tr>'
- }).join('')+'</tbody></table></div>').join('')
- return summaryCards+(issues.length?'<div class="warnings">'+issues.map(esc).join('<br>')+'</div>':'')+'<h3>반별 배정 현황</h3>'+bands+'<p class="report-note">'+caption(s)+'</p><p class="report-note">진한 칸일수록 해당 조건의 학생이 많습니다. 최대차는 가장 많은 반과 적은 반의 인원 차이입니다.</p>'+grids
+ }).join('')+'</tbody></table></div>')
+ const summaryTop=summaryCards+(issues.length?'<div class="warnings">'+issues.map(esc).join('<br>')+'</div>':'')
+ if(showcase){
+  const pages=[{title:'남녀 비율',body:bands,tip:(s.balance.ignoreOut?'전출 예정은 배정 인원과 남녀 비율에서 제외합니다. ':'')+(s.head?'★ 표시는 부장님 반입니다. ':'')+'배정표에서 학생을 옮긴 뒤 배정 통계를 다시 열어 보세요.'}]
+  sections.forEach(({title,key},i)=>{
+   if(key==='past'&&s.people.every(p=>p.prev===p.past))return
+   const relation=title.startsWith('지정과 관계')
+   const tip=relation?'학생 수로 표시합니다. 함께 두거나 분리한 두 학생은 각각 한 명씩 셉니다.':
+    key?'각 행은 이전 학급, 각 열은 새 학급입니다. 진한 칸일수록 같은 반에서 온 학생이 많습니다.':
+    '진한 칸일수록 해당 학생이 많습니다. 최대차는 가장 많은 반과 적은 반의 인원 차이입니다.'
+   pages.push({title:relation?'지정·함께·분리':title,tip,body:grids[i]})
+  })
+  return summaryTop+'<div class="stats-tabs" role="group" aria-label="통계 선택">'+
+   pages.map(({title},i)=>'<button type="button" data-stats-tab="'+i+'">'+title+'</button>').join('')+'</div><div class="stats-pages">'+
+   pages.map(({body,tip},i)=>'<section data-screen="'+i+'"'+(i?' hidden':'')+'>'+body+'<p class="report-note">'+tip+'</p></section>').join('')+'</div>'
+ }
+ return summaryTop+'<h3>반별 배정 현황</h3>'+bands+'<p class="report-note">'+caption(s)+'</p><p class="report-note">진한 칸일수록 해당 조건의 학생이 많습니다. 최대차는 가장 많은 반과 적은 반의 인원 차이입니다.</p>'+grids.join('')
 }
 export function printReport(s,type){
  const data=inspect(s,s.plans[s.active]),{groups,summary}=data

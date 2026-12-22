@@ -304,7 +304,7 @@ import {schoolYear} from '../public/class/cloud.js'
 import {insertRank,byScore} from '../public/class/ranking.js'
 import {performance as rankScores} from '../public/class/engine.js'
 import {reassign} from '../public/class/workflow.js'
-import {breakdown,printReport} from '../public/class/reports.js'
+import {breakdown,printReport,dashboard} from '../public/class/reports.js'
 import {firestore} from '../public/class/store.js'
 
 test('학년도 경계는 한국 시간 3월 1일',()=>{
@@ -467,6 +467,23 @@ test('엑셀 조건을 가져올 때 다른 반의 같은 번호와 혼동하지
 
 import {practiceSession,simulatedYear,capacity} from '../public/class/practice.js'
 const practiceInit=()=>({...fixture(9,0,0),head:0,rules:[],active:0,plans:[],locks:[]})
+test('통계 시연은 가상 220명을 배정하고 일반 연습과 분리된 네 화면을 제공한다',()=>{
+ const s=practiceSession(practiceInit,220,true).head()
+ assert.equal(s.showcase,true)
+ assert.equal(practiceSession(practiceInit).head().showcase,undefined)
+ s.plans=[allocate(s)]
+ s.locks=[{}]
+ const {issues,summary}=inspect(s,s.plans[0])
+ assert.deepEqual(issues,[])
+ assert.equal(summary.length,9)
+ assert.ok(summary.every(b=>b.n===24))
+ const {overview,sections}=breakdown(s)
+ assert.deepEqual(overview.at(-1).slice(1,6),[220,4,216,108,108])
+ assert.deepEqual(sections[0].rows.map(r=>r.at(-2)),[13,6,8,17,14,20,15,12])
+ assert.deepEqual(sections[1].rows.map(r=>r.at(-2)),[2,2,0,8,12,2])
+ assert.equal(dashboard(s,true).match(/data-screen=/g).length,4)
+ assert.ok(!dashboard(s).includes('data-stats-tab'))
+})
 test('연습 상태는 탭과 역할별로 격리되고 성적 균형은 꺼져 있다',()=>{
  const a=practiceSession(practiceInit),b=practiceSession(practiceInit)
  const draft=a.teacher()

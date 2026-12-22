@@ -24,8 +24,26 @@ export function simulatedYear(init,n=220){
  return s
 }
 
-export function practiceSession(init,size=220){
- let year=simulatedYear(init,size)
+// Use a separate fixture for the public walkthrough, keeping normal practice
+// sessions and real submissions independent of the worked example.
+export function statisticsYear(init){
+ const s=simulatedYear(init)
+ s.showcase=true
+ const active=s.people.filter(p=>headCount(p,s.balance))
+ // Varied counts make the distribution tables useful to explore.
+ const totals={multi:13,special:6,high:8,mid:17,support:14,model:20,soccer:15,volley:12}
+ active.forEach((p,i)=>{
+  p.tags=Object.keys(totals).filter((key,j)=>((i*47+23*j)%active.length)<totals[key])
+ })
+ s.head=3
+ for(const id of [12,54])Object.assign(s.people[id-1],{fixed:s.head,lead:true})
+ s.people[87].name=s.people[6].name
+ s.rules=Array.from({length:10},(_,i)=>({a:i*22+1,b:i*22+2,same:i%3===0}))
+ return s
+}
+
+export function practiceSession(init,size=220,showcase=false){
+ let year=showcase?statisticsYear(init):simulatedYear(init,size)
  let draft=classFile(year,'5학년 1반')
  let submitted=null
  const room={grade:'5',prev:'1'}
