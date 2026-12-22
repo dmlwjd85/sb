@@ -123,8 +123,8 @@ export function manualUI({practice=false,$, $$, btn, esc, dialog, finish, opt, g
   target?.focus()
   target?.scrollIntoView({block:'nearest'})
  }
- function fast(){
-  const {people,room,rules}=getState()
+ function fast(source=getState()){
+  const {people,room,rules}=source
   rowSerial=Math.max(0,...people.map(p=>p.id))
   const existing=room?people.slice().sort((a,b)=>a.num.localeCompare(b.num,'ko',{numeric:true})):[]
   const form=room?'':'<label>학년<input id="batchGrade" type="number" min="1" max="6" value="5"></label><label>기존 반<input id="batchRoom" type="number" min="1" max="12" value="1"></label>'

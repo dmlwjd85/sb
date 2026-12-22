@@ -755,12 +755,16 @@ dialog.grid-dialog.names-open{width:min(930px,97vw);height:min(600px,96dvh)}
  .grid-dialog :is(.dhead,.dfoot,.dbody){padding-block:3px}
  .grid-dialog :is(.dhead,.dfoot,.batch-top) :is(input,button){min-height:27px;height:27px;font-size:13px}
 }
-.stats-link{display:flex;align-items:center;gap:9px;margin-top:14px;padding:12px 14px;border-radius:7px;background:#204c3f;color:#fffdf4;text-decoration:none}
-.stats-link:hover,.stats-link:focus-visible{background:#153b30}
-.stats-link strong{font-size:16px;white-space:nowrap}
-.stats-link span{margin-left:auto;color:#e3eddb;font-size:14px}
-.stats-link .ic:first-child{color:#f7d799}
-@media(max-width:490px){.stats-link{padding-inline:9px;gap:5px}.stats-link strong{font-size:14px}.stats-link span{font-size:12px}}
+.demo-links{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:14px}
+.demo-links a{display:flex;align-items:center;gap:8px;padding:12px;border-radius:7px;border:1px solid #204c3f;text-decoration:none;white-space:nowrap;font-size:15px;letter-spacing:-.035em}
+.demo-links .tour-link{background:#204c3f;color:#fffdf4}
+.demo-links .tour-link:is(:hover,:focus-visible){background:#153b30}
+.demo-links .tour-link .ic:first-child{color:#f7d799}
+.demo-links .stats-link{background:#faf9ef;color:#204c3f;border-color:#b4bdaf}
+.demo-links .stats-link:is(:hover,:focus-visible){background:#ebefe1}
+.demo-links .ic:last-child{margin-left:auto;width:15px}
+@media(max-width:1100px){.demo-links a{gap:6px;font-size:14px;padding:12px 8px}.demo-links .ic:last-child{display:none}}
+@media(max-width:385px){.demo-links a{justify-content:center;font-size:13px;padding-inline:4px}.demo-links .ic{display:none}}
 @media(max-height:780px) and (min-width:760px){
  .entry-content:has(.stats-link){padding-block:21px}
  .entry-content:has(.stats-link) .try-practice{margin-top:14px;padding-top:12px}

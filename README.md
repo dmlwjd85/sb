@@ -41,6 +41,8 @@ npm run preview
 
 ### 가상 학생으로 연습하기
 
+- [전 과정 시연](https://dmlwjd85.github.io/sb/class/practice.html?role=tour)에서 5학년 1반을 직접 입력하거나 예시 22명을 채웁니다. 명단을 적용하고 제출하면 부장 화면에서 10개 반을 수합하고 배정 조건을 조정합니다. 자동 반배정 후 학생을 옮겨 보고 배정 통계를 열어 보세요. 1반 수정본을 다시 수합하면 배정표는 초기화되고 다른 반 정보는 유지됩니다.
+- [자동 시연](https://dmlwjd85.github.io/sb/class/practice.html?role=tour&play=1)은 약 40초 뒤 통계에 도착합니다. 중간에 일시 정지하거나 직접 입력할 수 있습니다. 통계부터는 네 화면이 7초마다 전환됩니다.
 - [배정 통계 시연](https://dmlwjd85.github.io/sb/class/practice.html?role=stats)에서는 가상 학생 220명의 배정 결과가 바로 열립니다. 탭을 골라 보거나 ‘자동 재생’으로 네 화면을 7초 간격으로 볼 수 있습니다. ‘배정표 보기’에서 학생을 옮기고 ‘배정 통계’를 다시 열면 바뀐 결과가 표시됩니다.
 - 첫 화면이나 ‘사용 안내’에서 [담임 연습](https://dmlwjd85.github.io/sb/class/practice.html?role=teacher) 또는 [부장 연습](https://dmlwjd85.github.io/sb/class/practice.html?role=head)을 엽니다. 비밀번호와 실제 학생 정보는 입력하지 마세요.
 - 담임은 가상 5학년 1반 22명의 이름, 특성, 함께·분리 등을 직접 바꿀 수 있습니다. ‘제출 연습’에서 ‘부장 역할로 이어서 배정’을 선택하면 같은 탭의 1반만 교체합니다. 기본 명단은 10개 반 220명입니다. 전출 예정 4명을 제외하고 216명을 9개 반에 24명씩 배정합니다.

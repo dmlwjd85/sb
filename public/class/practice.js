@@ -74,3 +74,55 @@ export function capacity(state){
  const need=Math.ceil(n/state.k)
  return {n,need,short:!!state.balance.cap&&state.balance.cap<need}
 }
+
+// The walkthrough keeps submissions separate from the head's working copy.
+// A second submission replaces only 1반, just as in the shared inbox.
+export function tourSession(init){
+ const sample=statisticsYear(init)
+ const files=Array.from({length:10},(_,i)=>classFile(sample,'5학년 '+(i+1)+'반'))
+ const example=structuredClone(files[0])
+ example.people[0].tags=['model','soccer']
+ example.rules.push({a:1,b:4,same:false},{a:1,b:5,same:false})
+ // These students are picked by the head, not assigned by their teachers.
+ const leaders=sample.people.filter(p=>p.lead)
+ for(const file of [...files,example]){
+  for(const p of file.people)if(leaders.some(v=>v.id===p.id))p.fixed=0
+ }
+ let draft={...structuredClone(example),people:[],rules:[]}
+ let year={...init(),balance:{...sample.balance},demo:true,showcase:true,head:sample.head}
+ let pending=false,submitted=null,collected=false
+ const copy=structuredClone
+ return {
+  size:220,
+  teacher:()=>copy(draft),
+  example:()=>copy(example),
+  head:()=>copy(year),
+  get pending(){return pending},
+  get submitted(){return submitted},
+  get rooms(){return files.map(f=>({room:f.room.prev,count:f.people.length,conditions:f.rules.length,out:f.people.filter(p=>p.tags.includes('out')).length}))},
+  keepHead(state){year=copy(state)},
+  send(state){
+   if(!state.people.length)throw Error('가상 학생을 한 명 이상 입력하세요.')
+   const file=classFile(state,'5학년 1반')
+   if(file.people.length!==state.people.length||file.rules.length!==state.rules.length)throw Error('5학년 1반의 명단과 조건만 제출하세요.')
+   draft=copy(state)
+   files[0]=copy(file)
+   pending=true
+  },
+  collect(){
+   if(!pending)throw Error('담임의 명단을 먼저 제출하세요.')
+   const result=mergeSubmissions(year,collected?[files[0]]:files)
+   if(!collected)for(const student of result.state.people){
+    if(!student.fixed&&leaders.some(p=>p.prev===student.prev&&p.num===student.num&&p.name===student.name)){
+     student.lead=true
+     student.fixed=result.state.head
+    }
+   }
+   year=copy(result.state)
+   submitted={count:files[0].people.length,conditions:files[0].rules.length,removed:result.removed}
+   pending=false
+   collected=true
+   return copy(year)
+  }
+ }
+}

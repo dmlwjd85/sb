@@ -1,7 +1,7 @@
 import {showGuide,guideButton,practiceLinks} from './tutorial.js'
 import {rankEditor} from './ranking.js'
 import {dashboard,breakdown,printReport,ratioBar} from './reports.js'
-import {practiceSession,capacity} from './practice.js'
+import {practiceSession,tourSession,capacity} from './practice.js'
 import {manualUI} from './manual.js'
 import {parseList,links,importClassRows,fifthRoom} from './entry.js'
 import {teacherWork,roomName,classFile,mergeSubmissions,revise,reassign} from './workflow.js'
@@ -22,7 +22,8 @@ const titles=['학생 명단','배정 조건','반 배정표']
 const balanceOpts=[['sex','남녀 균형','성별 인원을 고르게','users'],['score','성적 균형','선택 시 순위 또는 점수 반영','chart'],['prev','기존 반 분산','같은 반 친구를 고르게','class']]
 const init=()=>({people:[],k:9,head:0,locks:[],balance:{sex:true,score:false,prev:true,past:true,tags:true,names:true,sport:'even',ignoreOut:true,cap:24},rules:[],plans:[],active:0,demo:false})
 const practiceRole=practice?new URLSearchParams(location.search).get('role'):null
-let lab=practice?practiceSession(init,220,practiceRole==='stats'):null
+const fullTour=practiceRole==='tour'
+let lab=fullTour?tourSession(init):practice?practiceSession(init,220,practiceRole==='stats'):null
 let byRank=false,showTagsOnCards=true,lastChanges=[],sortByClass=true, s=init(),tab=0,query='',filter='',history=[],future=[],dirty=false,serial=0,focusClass=0
 let imports=[],which=0,worker,job=0
 const modal=$('#modal'), view=$('#view')
@@ -84,12 +85,17 @@ const manual=manualUI({practice,$, $$, btn, esc, dialog, finish, opt, getState:(
   toast(count+'건의 조건을 추가했습니다.')
  }
 })
+const tour=fullTour?(await import('./tour.js')).createTour({
+ lab,btn,esc,manual,modal,getState:()=>s,isTeacher:teacher,getTab:()=>tab,
+ actions:{start:fastInput,apply:manual.applyGrid,review:submitPractice,submit:receivePractice,collect:collectPractice,roster:()=>go(1),assign:run,report:statistics}
+}):null
 const teacherTitles=['우리 반 명단','우리 반 조건']
 const teacherActions=new Set(('leave tab load sendRoom rotateClass backupRoom roomSave changeClassPin ranks downloadRoom unlockRoom excel add edit paste pasted template order rule unrule fix unfix undo redo submit nextStudent again delete cancel resolve fast namesOnly startGuide openMissing batchTraits setTraits lines fillNames applyGrid headerRow sheet allSheets import').split(' '))
 const homeActions=new Set(['startRoom','newRoom','storedRoom','openCloudRoom','enterHead','checkPin','cancel'])
 const exerciseActions=new Set(('practiceTeacher practiceHead practiceAgain practiceReceive practiceFit practiceSize').split(' '))
 const practiceDenied=new Set(('join combine backupRoom downloadRoom unlockRoom excel load paste pasted import template save sharedAddress copySchool resetClass issueTemporary copyTemp refresh renew renewAccess acceptRooms enterHead checkPin pinSettings startRoom newRoom storedRoom openCloudRoom changeClassPin rotateClass sendRoom reset export xlsx statsExcel demo example').split(' '))
 function canUse(act){
+ if(act.startsWith('tour'))return !!tour
  if(exerciseActions.has(act))return practice
  if(practice&&practiceDenied.has(act))return false
  if(role==='home')return homeActions.has(act)
@@ -122,8 +128,9 @@ function leave(){
  if(dirty&&!confirm('저장하지 않은 내용이 사라집니다. 역할 선택 화면으로 돌아갈까요?'))return
  switchRole('home')
 }
-function statsLink(){
- return '<a class="stats-link" href="./practice.html?role=stats'+(practice?'':'&amp;new=1')+'"'+(practice?'':' target="_blank" rel="noopener noreferrer"')+'>'+icon('chart')+'<strong>배정 통계 시연</strong><span>가상 220명 · 9개 반</span>'+icon('next')+'</a>'
+function demoLinks(){
+ const link=(key,ic,title)=>'<a class="'+key+'-link" href="./practice.html?role='+key+(practice?'':'&amp;new=1')+'"'+(practice?'':' target="_blank" rel="noopener noreferrer"')+'>'+icon(ic)+'<strong>'+title+'</strong>'+icon('next')+'</a>'
+ return '<div class="demo-links">'+link('tour','play','전 과정 시연')+link('stats','chart','배정 통계 시연')+'</div>'
 }
 function portal(){
  document.title='역할 선택 · 반배정 노트'
@@ -134,7 +141,7 @@ function portal(){
   '<div class="doors">'+
   btn('startRoom','<span class="door-icon">'+icon('edit')+'</span><span><b>담임 선생님</b><small>우리 반을 선택하고 바로 입력합니다.<br>첫 저장 때 비밀번호를 정하세요.</small></span>'+icon('next'),'','door')+
   btn('enterHead','<span class="door-icon">'+icon('lock')+'</span><span><b>부장 선생님</b><small>제출된 명단을 자동으로 수합하고<br>학년 전체 반배정을 진행합니다.</small></span>'+icon('next'),'','door')+
-  '</div><div class="try-practice"><strong>가상 명단으로 연습</strong><div>'+practiceLinks()+'</div><small>비밀번호 없이 시작해요. 실제 명단에는 반영되지 않습니다.</small></div>'+statsLink()+'</div></section>'
+  '</div><div class="try-practice"><strong>가상 명단으로 연습</strong><div>'+practiceLinks()+'</div><small>비밀번호 없이 시작해요. 실제 명단에는 반영되지 않습니다.</small></div>'+demoLinks()+'</div></section>'
  $('#foot').innerHTML='<span>'+icon('shield')+' 제출한 학급 명단과 조건은 암호화해 Firebase에 저장합니다.</span>'
 }
 function go(t){
@@ -156,6 +163,18 @@ function render(){
  const fileButtons=teacher()?btn('load','이전 파일 열기','open','quiet')+btn('roomSave','저장·제출','save','soft',s.people.length?'':'disabled'):
   btn('load','작업 열기','open','quiet')+btn('save','작업 저장','save','',s.people.length?'':'disabled')
  $('#files').innerHTML=practice?labActions():fileButtons+btn('leave','나가기','exit','quiet','title="역할 선택으로 돌아가기"')
+ if(tour){
+  const start=teacher()&&!s.people.length
+  const waiting=head()&&lab.pending
+  $('.brand small').textContent=teacher()?'담임 선생님':'부장 선생님'
+  if(start||waiting){
+   $('#steps').replaceChildren()
+   document.title=(waiting?'학급별 제출 현황':'반배정 전 과정 시연')+' · 반배정 노트'
+   view.innerHTML=start?tour.intro():tour.inbox()
+   $('#foot').textContent=''
+   return
+  }
+ }
  const ss=stats(s.people),depart=s.people.filter(p=>p.tags.includes('out')).length
  const counts=ss.n?'<div class="counts">'+pill('전체 '+ss.n+'명')+pill('남 '+ss.m,'blue')+pill('여 '+ss.f,'rose')+(ss.u?pill('미입력 '+ss.u,'gray'):'')+(depart?pill('전출 예정 '+depart+' · 배정 기준 '+counted().length,'amber'):'')+'</div>':''
  let extra=practice?'':s.demo?pill('예시 명단','amber'):''
@@ -172,6 +191,7 @@ function render(){
  if(tab===0)students()
  else if(tab===1)settings()
  else results()
+ if(tour&&tab===1)$('#pane').insertAdjacentHTML('afterbegin',tour.banner())
  if(practice){
   $('#foot').textContent='연습용 가상 명단입니다. 새로고침하거나 창을 닫으면 연습 내용이 사라집니다.'
   return
@@ -470,19 +490,19 @@ function fitBoard(data,tabs){
    (lastChanges.length?btn('changes','이동 결과 '+lastChanges.length+'명','check','text'):'')+'</div>'+
    '<div class="jump">'+jumps+'</div><div class="board matrix'+(expanded?' expanded':'')+'" style="--cols:'+s.k+';--rows:'+count+'">'+cards+'</div>'
 }
-function statistics(){
+function statistics(playTour=false){
  if(practice&&s.showcase){
-  dialog('배정 통계 시연 · '+(s.active+1)+'안',dashboard(s,true),
+  dialog((tour?'5 / 5　배정 통계':'배정 통계 시연')+' · '+(s.active+1)+'안',dashboard(s,true),
    '<button type="button" class="soft" id="playStats" aria-pressed="false">자동 재생</button>'+
    '<span id="statsPosition" aria-live="polite"></span>'+
    '<button type="button" id="nextStats">다음'+icon('next')+'</button>'+
    btn('cancel','배정표 보기','grid','primary'),'review-stats stats-show')
-  return presentStatistics()
+  return presentStatistics(playTour===true)
  }
  dialog('배정 통계 · '+(s.active+1)+'안',dashboard(s),
   btn('statsExcel','통계 엑셀','download')+btn('statsPrint','통계 인쇄','print')+btn('cancel','닫기','','primary'),'review-stats')
 }
-function presentStatistics(){
+function presentStatistics(playTour){
  const pages=$$('.stats-show [data-screen]'),tabs=$$('.stats-show [data-stats-tab]')
  const play=$('#playStats')
  let index=0,timer
@@ -504,6 +524,7 @@ function presentStatistics(){
  play.onclick=()=>autoplay(!timer)
  modal.addEventListener('close',()=>clearInterval(timer),{once:true})
  display(0)
+ if(playTour)autoplay(true)
 }
 function results(){
  const data=inspect(s,plan())
@@ -1287,14 +1308,17 @@ function labPortal(){
   '<h1>가상 명단으로 연습하기</h1><p>비밀번호 없이 연습할 수 있습니다. 실제 학생 정보는 입력하지 마세요.</p><div class="doors">'+
   btn('practiceTeacher','<span class="door-icon">'+icon('edit')+'</span><span><b>담임 연습</b><small>1반 명단을 수정하고 부장 역할로 이어서 배정해 보세요.</small></span>'+icon('next'),'','door')+
   btn('practiceHead','<span class="door-icon">'+icon('users')+'</span><span><b>부장 연습</b><small>10개 반 220명으로 바로 배정해 보세요.</small></span>'+icon('next'),'','door')+
-  '</div>'+statsLink()+'</div></section>'
+  '</div>'+demoLinks()+'</div></section>'
  $('#foot').textContent='연습 내용은 이 탭에서만 유지됩니다. 실제 학급에 저장하거나 전송하지 않습니다.'
 }
 function labActions(){
+ if(tour)return (teacher()&&!s.people.length?'':tour.playButton())+
+  btn('practiceAgain','다시 시작','redo','quiet')+btn('leave','시연 종료','exit','quiet')
  return (teacher()?btn('roomSave','제출 연습','next','soft'):btn('practiceTeacher','담임 연습','edit','soft'))+
   btn('practiceAgain','다시 시작','redo','quiet')+btn('leave','연습 종료','exit','quiet')
 }
 function labTools(){
+ if(tour)return tour.banner()
  const banner=(title,tip,actions)=>'<section class="lab-tools"><div><b>'+title+'</b><span>'+tip+'</span></div><div class="row">'+actions+'</div></section>'
  if(teacher()){
   const ranked=s.people.every(p=>p.rank)
@@ -1312,6 +1336,7 @@ function labTools(){
 function fastInput(){
  manual.fast()
  if(!practice)return
+ if(tour)tour.grid()
  const rows=[...$('#gridBody').rows]
  if(teacher()){
   rows[0]?.querySelector('[data-key=name]').select()
@@ -1347,6 +1372,16 @@ function submitPractice(){
   toast('추가한 학생의 순위를 정한 뒤 다시 제출하세요.')
   return ranks()
  }
+ if(tour){
+  const totals=stats(s.people)
+  const out=s.people.filter(p=>p.tags.includes('out')).length
+  dialog('5학년 1반 제출','<p class="save-summary">가상 학생 <b>'+totals.n+'명</b> · 함께·분리 <b>'+s.rules.length+'건</b></p>'+
+   '<p>남 '+totals.m+'명 · 여 '+totals.f+'명'+(totals.u?' · 성별 미입력 '+totals.u+'명':'')+' · 전출 예정 '+out+'명</p>'+
+   '<p>제출 후 부장 선생님 화면에서 10개 반의 명단을 확인합니다. 시연에서는 비밀번호 입력을 생략합니다.</p>'+
+   (lab.submitted?'<p>다시 수합하면 1반 명단이 교체되고 이전 배정표가 초기화됩니다.</p>':''),
+   tour.playButton()+btn('cancel','수정')+btn('practiceReceive','제출하고 부장 화면으로','next','primary'),'lab-submit')
+  return
+ }
  const previous=lab.head()
  const warning=(lab.submitted?'부장 화면에서 수정한 1반은 이 제출본으로 바뀝니다. ':'')+(previous.plans.length?'앞서 만든 연습 배정표는 초기화됩니다.':'')
  dialog('1반 제출 연습','<p class="save-summary">가상 학생 <b>'+s.people.length+'명</b> · 함께·분리 <b>'+s.rules.length+'건</b></p>'+
@@ -1354,10 +1389,22 @@ function submitPractice(){
 }
 function receivePractice(){
  if(!teacher())return
- try{lab.receive(s);labHead()}catch(e){message(e.message)}
+ try{
+  if(tour){lab.send(s);switchRole('head')}
+  else {lab.receive(s);labHead()}
+ }catch(e){message(e.message)}
+}
+function collectPractice(){
+ if(!tour||!head()||!lab.pending)return
+ try{lab.collect();switchRole('head')}catch(e){message(e.message)}
 }
 function startAgain(size=lab.size){
  if(!confirm('두 역할의 연습 내용과 배정표를 지우고 새 가상 명단으로 시작할까요?'))return
+ if(tour){
+  const url=new URL(location.href)
+  url.searchParams.delete('play')
+  return location.replace(url.href)
+ }
  if(s.showcase&&size===220)return location.reload()
  lab=practiceSession(init,size)
  switchRole(teacher()?'teacher':'head')
@@ -1373,6 +1420,7 @@ function practiceSizes(){
 }
 
 const acts={
+ tourPlay:()=>tour.play(),tourSample:()=>tour.sample(),tourCollect:collectPractice,
  practiceTeacher:labTeacher,practiceHead:labHead,practiceAgain:()=>startAgain(),practiceSize:n=>n?startAgain(n):practiceSizes(),practiceReceive:receivePractice,
 
  ranks,
@@ -1535,7 +1583,11 @@ window.addEventListener('pagehide',e=>{if(!practice&&e.persisted&&role!=='home')
 if(practice)window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
 window.addEventListener('beforeunload',e=>{if(!practice&&(dirty||manual.hasEdits())){e.preventDefault();e.returnValue=''}})
 if(practice){
- if(practiceRole==='stats'){
+ if(tour){
+  document.body.classList.add('full-tour')
+  switchRole('teacher')
+  if(new URLSearchParams(location.search).get('play')==='1')tour.play()
+ }else if(practiceRole==='stats'){
   switchRole('head')
   run()
   if(plan())statistics()

@@ -465,8 +465,54 @@ test('엑셀 조건을 가져올 때 다른 반의 같은 번호와 혼동하지
  assert.equal(existing.length,1)
 })
 
-import {practiceSession,simulatedYear,capacity} from '../public/class/practice.js'
+import {practiceSession,tourSession,simulatedYear,capacity} from '../public/class/practice.js'
 const practiceInit=()=>({...fixture(9,0,0),head:0,rules:[],active:0,plans:[],locks:[]})
+test('전 과정 시연은 담임이 제출한 1반과 예시 9개 반을 수합하고 실제 배정 결과로 통계를 낸다',()=>{
+ const demo=tourSession(practiceInit),teacher=demo.teacher()
+ assert.deepEqual(teacher.people,[])
+ assert.throws(()=>demo.send(teacher),/한 명 이상/)
+ assert.throws(()=>demo.collect(),/먼저 제출/)
+ const sample=demo.example()
+ sample.people[0].name='명단수정'
+ sample.people[0].note='연습 메모'
+ demo.send(sample)
+ sample.people[0].name='제출 후 변경'
+ assert.equal(demo.pending,true)
+ assert.equal(demo.head().people.length,0)
+ assert.equal(demo.rooms.length,10)
+ assert.deepEqual(demo.rooms[0],{room:'1',count:22,conditions:3,out:1})
+ const head=demo.collect()
+ assert.equal(demo.pending,false)
+ assert.throws(()=>demo.collect(),/먼저 제출/)
+ assert.equal(head.balance.score,false)
+ assert.equal(head.people.length,220)
+ assert.equal(new Set(head.people.map(p=>p.id)).size,220)
+ assert.equal(head.people[0].name,'명단수정')
+ assert.equal(head.people[0].note,'연습 메모')
+ assert.equal(head.rules.length,12)
+ const plan=allocate(head)
+ head.plans=[plan]
+ head.locks=[{}]
+ const {issues,summary}=inspect(head,plan)
+ assert.deepEqual(issues,[])
+ assert.ok(summary.every(g=>g.n===24))
+ for(const r of head.rules)assert.equal(plan[r.a]===plan[r.b],r.same)
+ assert.deepEqual(breakdown(head).overview.at(-1).slice(1,6),[220,4,216,108,108])
+ assert.equal(dashboard(head,true).match(/data-screen=/g).length,4)
+ head.people.find(p=>p.prev==='3').note='유지'
+ demo.keepHead(head)
+ const revision=demo.teacher()
+ revision.people[0].name='다시수정'
+ revision.people.pop()
+ demo.send(revision)
+ assert.equal(demo.head().plans.length,1)
+ const merged=demo.collect()
+ assert.equal(merged.people.length,219)
+ assert.equal(merged.people.filter(p=>p.name==='다시수정').length,1)
+ assert.equal(merged.people.find(p=>p.prev==='3').note,'유지')
+ assert.equal(merged.plans.length,0)
+ assert.equal(tourSession(practiceInit).teacher().people.length,0)
+})
 test('통계 시연은 가상 220명을 배정하고 일반 연습과 분리된 네 화면을 제공한다',()=>{
  const s=practiceSession(practiceInit,220,true).head()
  assert.equal(s.showcase,true)
