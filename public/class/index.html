@@ -6,17 +6,20 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>반배정 노트 · 학생 명단</title>
 <link rel="icon" href="mark.svg"><link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="room.css">
+<script type="module" src="audio.js"></script>
 <script type="module" src="app.js"></script>
 </head>
 <body>
 <header><div class="wrap bar">
 <div class="brand"><img src="mark.svg" alt="">반배정 노트</div>
 <nav id="steps" aria-label="작업 순서"></nav>
-<div class="actions" id="files"></div>
+<div class="actions"><button id="music" class="quiet"><svg class="ic" viewBox="0 0 24 24"><path d="M9 17V6L20 3v11M9 9l11-3"/><ellipse cx="5.8" cy="17.5" rx="3.2" ry="2.5"/><ellipse cx="16.8" cy="14.5" rx="3.2" ry="2.5"/></svg><span>음악</span></button><div id="files" class="actions"></div></div>
 </div></header>
 <main class="wrap" id="view"></main>
 <div class="wrap" id="foot"></div>
 <input id="excel" type="file" accept=".xlsx,.xls,.xlsm,.xlsb,.csv,.tsv,.ods,.xml,.txt,.html,.htm" multiple hidden>
+<input id="rooms" type="file" accept=".json" multiple hidden>
 <input id="load" type="file" accept=".json" hidden>
 <dialog id="modal"></dialog>
 <div role="status" id="msg" hidden></div>

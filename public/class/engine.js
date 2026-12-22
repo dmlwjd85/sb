@@ -173,7 +173,7 @@ export function inspect(state,plan){
  return {issues,conflicts,bad,groups,summary,size,gender:Math.max(gap(summary.map(s=>s.m)),gap(summary.map(s=>s.f))),score:gap(summary.map(s=>s.avg).filter(x=>x!==null))}
 }
 // Collapse together groups, then color the separation graph with capacity limits.
-export function allocate(state,prior=null){
+export function allocate(state,prior=null,movePenalty=120){
  const {people,k,balance}=state
  const rules=allRules(state)
  const active=people.filter(p=>headCount(p,balance))
@@ -217,7 +217,7 @@ export function allocate(state,prior=null){
   if(g.n>Math.ceil(mean))throw Error('같은 반으로 묶인 인원이 반별 인원을 초과합니다.')
   if(g.fixed&&[...g.avoid].some(x=>x.fixed===g.fixed))throw Error('서로 분리할 학생들이 '+g.fixed+'반으로 지정되어 있습니다.')
  }
- const disruption=(g,c)=>prior?g.ids.reduce((sum,id)=>sum+Number(prior[id]!==c+1),0)*120:0
+ const disruption=(g,c)=>prior?g.ids.reduce((sum,id)=>sum+Number(prior[id]!==c+1),0)*movePenalty:0
  for(let c=1;c<=k;c++){
   const locked=nodes.filter(g=>g.fixed===c).reduce((n,g)=>n+g.n,0)
   if(locked>Math.ceil(mean))throw Error(c+'반에 고정된 학생이 너무 많습니다. 지정 반이나 이동 고정을 해제하세요.')

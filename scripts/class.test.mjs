@@ -103,3 +103,37 @@ test('지정 반·함께·분리·동명이인·전출 조건에 어긋나는 �
  assert.throws(()=>editPlacement(s,12,2,54),/교체할 학생/)
  assert.deepEqual(s,before)
 })
+
+import {collectRooms,classFile,revise} from '../public/class/workflow.js'
+test('담임 파일은 해당 반만 포함, 수합 시 충돌하는 ID와 관계 연결을 함께 변환',()=>{
+ const s=manualFixture()
+ for(const p of s.people)p.grade='5'
+ s.rules=[{a:1,b:2,same:true},{a:2,b:23,same:false}]
+ const one=classFile(s,'5학년 1반')
+ assert.equal(one.people.length,22)
+ assert.deepEqual(one.rules,[{a:1,b:2,same:true}])
+ assert.deepEqual(one.plans,[])
+ const two=structuredClone(one)
+ two.people.forEach(p=>p.prev='2')
+ const base={...s,people:[],rules:[],plans:[],locks:[]}
+ const merged=collectRooms(base,[one,two]).state
+ assert.equal(merged.people.length,44)
+ assert.equal(merged.rules[1].a,merged.people[22].id)
+ assert.equal(merged.rules[1].b,merged.people[23].id)
+ assert.notEqual(merged.rules[0].a,merged.rules[1].a)
+ assert.throws(()=>collectRooms(base,[one,one]),/겹칩니다/)
+ two.people.forEach(p=>p.grade='4')
+ assert.throws(()=>collectRooms(base,[one,two]),/학년/)
+ assert.deepEqual(base.people,[])
+})
+test('추가 조건 미리보기는 기존 고정을 지키고 원본을 변경하지 않음',()=>{
+ const s=manualFixture()
+ s.locks=[{4:1}]
+ const prior=structuredClone(s)
+ const {draft}=revise(s,{id:4,kind:'apart',other:5})
+ assert.equal(draft.plans[0][4],1)
+ assert.notEqual(draft.plans[0][5],1)
+ assert.deepEqual(inspect(draft,draft.plans[0]).issues,[])
+ assert.deepEqual(s,prior)
+ assert.throws(()=>revise(s,{id:4,kind:'apart',other:3}),/지정/)
+})
