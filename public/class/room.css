@@ -236,3 +236,89 @@ body:not([data-role=home]) #files button{padding-inline:9px}
  .door small br{display:none}
  .entry-content{padding-inline:12px}
 }
+
+/* Short classroom forms and the keyboard entry sheet. */
+dialog.record{width:min(670px,96vw)}
+.record-grid{display:grid;grid-template-columns:1.35fr 1fr 1fr 1fr;gap:14px}
+.record-grid label:last-child{grid-column:span 2}
+.record .sub{font-size:16px;margin:17px 0 9px}
+.record .sub small,.entry-keys,.grid-help,.batch-top span{color:#656d61;font-size:14px;font-weight:450}
+.record .taglist{grid-template-columns:repeat(3,minmax(0,1fr))}
+.record .taglist label{padding:7px 11px;gap:6px}
+.record :is(input,select):not([type=checkbox]){min-height:39px;padding:0 10px}
+.record .dbody{padding-block:18px}
+.record .dfoot{padding-block:12px}
+.entry-keys{margin-top:15px}
+.peer-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:18px}
+.peer-fields>div:first-child label,.entry-alert,.problem{color:#93402d}
+.named-list,.rule-grid>*{min-width:0}
+.named-list input{width:100%}
+.matches{display:flex;gap:5px;flex-wrap:wrap}
+.matches:not(:empty){padding-top:8px}
+.matches span,.matches .small{font-size:14px;padding:4px 7px;background:#eaf0e5;border-radius:5px;color:#295340;overflow-wrap:anywhere}
+.matches .small{min-height:30px;margin:4px 0 0 5px;background:#fffef9}
+.problem{width:100%;font-size:14px;line-height:1.6;overflow-wrap:anywhere}
+.entry-alert{background:#fff2e7;padding:12px;margin-top:12px;border-radius:6px;overflow-wrap:anywhere}
+.rule-grid{display:grid;grid-template-columns:minmax(165px,.32fr) 1fr auto;gap:12px;margin-top:16px}
+.rule-grid:has(#anchorWrap:not([hidden])){grid-template-columns:165px minmax(145px,.45fr) 1fr auto}
+.rule-grid>label{align-self:start}
+.rule-grid>button{align-self:start;margin-top:24px}
+.rule-grid input,.rule-grid select{min-height:44px}
+.batch-top,.grid-help{gap:12px;flex-wrap:wrap}
+.batch-top span{margin-left:auto}
+.batch-top label:not(.row){display:flex;align-items:center;white-space:nowrap}
+.batch-top input{width:78px}
+.batch-add{display:flex;gap:8px;margin:14px 0}
+.batch-add input{flex:1;min-width:0}
+.grid-scroll{overflow:auto;max-height:45dvh;border:1px solid var(--line);border-radius:6px;scroll-padding-top:46px}
+table.batch{width:100%;min-width:620px;table-layout:fixed}
+.batch th{top:0;position:sticky;text-align:left;z-index:2;padding:10px 9px}
+.batch th:first-child{width:9%}
+.batch th:nth-child(2){width:19%}
+.batch th:nth-child(3){width:100px}
+.batch th:nth-child(4){width:12%}
+.batch th:nth-child(5){width:14%}
+.batch td{padding:4px;position:static}
+.batch td input{width:100%;padding:0 6px;min-height:37px;border:1px solid transparent;background:transparent}
+.batch td input:is(:hover,:focus){border-color:#abb7a7;background:#fff}
+.batch tr:focus-within td{background:#edf3ea}
+.batch .pair{display:flex;gap:4px}
+.batch .pair button{flex:1;min-height:34px;padding:0 8px;font-size:14px;font-weight:520}
+.batch [aria-pressed=true][data-sex=남]{background:#d7e9f7;color:#184979;border-color:#91b8ce}
+.batch [aria-pressed=true][data-sex=여]{background:#f9e1e0;color:#853839;border-color:#d9a29f}
+.grid-help{margin-top:8px}
+.grid-dialog .dbody{padding-block:14px 7px}
+.grid-dialog .dfoot{padding-block:12px}
+#otherPicker{margin-top:16px}
+@media(max-width:860px){
+ .rule-grid,.rule-grid:has(#anchorWrap:not([hidden])){grid-template-columns:1fr 1fr}
+ .rule-grid>.named-list{grid-column:1/-1;grid-row:2}
+ .rule-grid>button{margin-top:0;grid-column:1/-1}
+ .tools .row{flex-wrap:wrap}
+ .batch-top span{margin-left:0}
+}
+@media(max-width:540px){
+ .record-grid{grid-template-columns:1fr 1fr;gap:12px}
+ .peer-fields{grid-template-columns:1fr}
+ .record .taglist{grid-template-columns:1fr 1fr}
+ .record .taglist label{padding:6px}
+ .record .dfoot{padding:10px;flex-wrap:wrap}
+ .record .dfoot button{font-size:14px;padding-inline:8px}
+ .record .dfoot .ic,.entry-keys{display:none}
+ .record .dbody{padding-block:13px}
+ .rule-grid>label{grid-column:1/-1}
+ #anchorWrap{grid-column:1/-1;grid-row:2}
+ .rule-grid:has(#anchorWrap:not([hidden]))>.named-list{grid-row:3}
+ .grid-help{gap:4px}
+ .batch-add input{font-size:14px}
+}
+.rule-grid.assign{grid-template-columns:1fr minmax(150px,.3fr) auto}
+.trait-action{display:flex;gap:14px;flex-wrap:wrap;margin:20px 0 12px}
+.trait-action label{font-size:15px;gap:6px}
+.trait-action input[type=radio]{margin:0;min-height:18px;width:18px;height:18px;accent-color:var(--green)}
+@media(max-width:860px){
+ .rule-grid.assign{grid-template-columns:1fr auto}
+ .rule-grid.assign>.named-list{grid-row:1}
+ .rule-grid.assign>button{grid-column:2;grid-row:2;margin-top:24px}
+ .rule-grid.assign>label{grid-column:1;grid-row:2}
+}

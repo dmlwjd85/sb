@@ -1,3 +1,4 @@
+import {mergeRules} from './entry.js'
 import {allocate,inspect} from './engine.js'
 
 export const roomName=p=>[p.grade.trim().replace(/학년$/,''),p.prev.trim().replace(/반$/,'')].map((v,i)=>v?(/^[0-9]+$/.test(v)?Number(v):v)+(i?'반':'학년'):'').filter(Boolean).join(' ')
@@ -44,25 +45,28 @@ export function revise(state,change){
  const draft=structuredClone(state)
  const p=draft.people.find(v=>v.id===change.id)
  if(!p)throw Error('학생을 선택하세요.')
- if(change.kind==='fixed'){
+ if(change.kind==='batch'){
+  for(const update of change.updates){
+   const student=draft.people.find(v=>v.id===update.id)
+   if(!student)throw Error('대상 학생을 확인하세요.')
+   Object.assign(student,update)
+   if('fixed' in update)for(const pins of draft.locks)delete pins[student.id]
+  }
+ }else if(change.kind==='fixed'){
   p.fixed=change.to;p.lead=false
   for(const pins of draft.locks)delete pins[p.id]
  }else if(change.kind==='tags'){
   p.tags=change.tags
  }else{
-  const b=change.other
-  if(!b||b===p.id||!draft.people.some(v=>v.id===b))throw Error('두 번째 학생을 선택하세요.')
-  const same=change.kind==='same'
-  const prior=draft.rules.find(r=>r.a===p.id&&r.b===b||r.a===b&&r.b===p.id)
-  if(prior?.same===same)throw Error('이미 적용된 조건입니다.')
-  if(prior)throw Error('이미 반대 조건이 있습니다. 배정 조건에서 기존 조건을 해제하세요.')
-  draft.rules.push({a:p.id,b,same})
+  const next=mergeRules(draft.people,draft.rules,change.links||[{a:p.id,b:change.other,same:change.kind==='same'}])
+  if(next.length===draft.rules.length)throw Error('이미 적용된 조건입니다.')
+  draft.rules=next
  }
  const changes=[]
  draft.plans=draft.plans.map((plan,i)=>{
   const locked={...draft,people:draft.people.map(v=>({...v,fixed:v.fixed||draft.locks[i][v.id]||0}))}
   const {conflicts,issues}=inspect(locked,plan)
-  const adjustTags=change.kind==='tags'&&draft.people.length>=draft.k
+  const adjustTags=(change.kind==='tags'||change.updates?.some(v=>v.tags))&&draft.people.length>=draft.k
   if(!conflicts.length&&(!adjustTags||issues.length))return plan
   const next=allocate(locked,plan,adjustTags?4:120)
   for(const v of draft.people)if(plan[v.id]!==next[v.id]){
@@ -72,22 +76,6 @@ export function revise(state,change){
   return next
  })
  return {draft,changes}
-}
-
-// Local confirmation for shared classroom devices. This is not a server login.
-const key='classnote.run-pin.v1'
-async function derive(pin,salt){
- const input=await crypto.subtle.importKey('raw',new TextEncoder().encode(pin),'PBKDF2',false,['deriveBits'])
- const hash=await crypto.subtle.deriveBits({name:'PBKDF2',salt:new Uint8Array(salt),iterations:600000,hash:'SHA-256'},input,256)
- return Array.from(new Uint8Array(hash)).join('.')
-}
-export async function matchesPin(pin){
- const record=JSON.parse(localStorage.getItem(key))
- return record?record.hash===await derive(pin,record.salt):pin==='0000'
-}
-export async function setPin(pin){
- const salt=Array.from(crypto.getRandomValues(new Uint8Array(16)))
- localStorage.setItem(key,JSON.stringify({salt,hash:await derive(pin,salt)}))
 }
 
 // Reopen only the selected classroom. Rebuild its file so that unrelated

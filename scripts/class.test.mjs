@@ -157,3 +157,60 @@ test('추가 조건 미리보기는 기존 고정을 지키고 원본을 변경�
  assert.deepEqual(s,prior)
  assert.throws(()=>revise(s,{id:4,kind:'apart',other:3}),/지정/)
 })
+
+import {entryToken,links,mergeRules,parseList,resolveList} from '../public/class/entry.js'
+import {sharedPin} from '../public/class/firebase-auth.js'
+
+test('쉼표 입력은 이름과 번호를 해석하고 동명이인, 없는 학생, 본인을 구별',()=>{
+ const people=['한봄','이여름','최지민','최지민'].map((name,i)=>({id:11+i,name,prev:i===3?'2':'1',num:i===3?'3':String(i+1)}))
+ assert.deepEqual(parseList(people,' 한봄, 2번, 1,，2반 3번, 1-3,'),[11,12,14,13])
+ assert.equal(entryToken(people,people[2]),'1반 3번')
+ assert.equal(resolveList(people,'최지민').problems[0].found.length,2)
+ assert.throws(()=>parseList(people,'3'),/여러 명/)
+ assert.throws(()=>parseList(people,'한봄, 누구'),/명단/)
+ assert.throws(()=>parseList(people,'한봄',11),/본인/)
+})
+test('세 명 상호 분리와 한 학생만 분리, 중복 제거, 간접 충돌도 함께 검사',()=>{
+ const {people}=fixture()
+ const group=links([1,2,3],false),apart=links([2,3],false,1)
+ assert.equal(group.length,3)
+ assert.deepEqual(apart,[{a:1,b:2,same:false},{a:1,b:3,same:false}])
+ assert.deepEqual(mergeRules(people,apart,links([3,1],false)),apart)
+ const same=links([1,2,3],true)
+ assert.throws(()=>mergeRules(people,same,links([2,3],false)),/겹칩니다/)
+ assert.equal(same.length,2)
+})
+test('여러 조건을 배정 후 한 번에 추가하고 고정과 기존 명단 유지',()=>{
+ const s=manualFixture()
+ s.locks=[{4:1}]
+ const before=structuredClone(s)
+ const {draft}=revise(s,{id:4,kind:'apart',links:links([5,10],false,4)})
+ for(const id of [5,10])assert.notEqual(draft.plans[0][id],draft.plans[0][4])
+ assert.equal(draft.plans[0][4],1)
+ assert.deepEqual(s,before)
+ const batch=revise(s,{id:4,kind:'batch',updates:[{id:4,tags:['support']},{id:10,tags:['mid']}]})
+ assert.deepEqual(batch.draft.people.find(v=>v.id===10).tags,['mid'])
+ assert.equal(batch.draft.plans[0][4],1)
+ assert.deepEqual(s,before)
+})
+test('부장 입장·변경은 항상 Firebase에서 재인증하며 저장한 PIN이나 오프라인 예외가 없음',async()=>{
+ const cfg={uid:'mock',email:'head@example.invalid',apiKey:'mock-key'}
+ const calls=[]
+ const send=async(url,init)=>{
+  const data=JSON.parse(init.body)
+  calls.push({url,data})
+  assert.equal(init.cache,'no-store')
+  assert.equal(init.credentials,'omit')
+  return Response.json({localId:cfg.uid,idToken:'mock-token'})
+ }
+ assert.ok(await sharedPin(cfg,'4512','923478',send))
+ assert.equal(calls.length,2)
+ assert.match(calls[0].url,/accounts:signInWithPassword/)
+ assert.match(calls[1].url,/accounts:update/)
+ assert.equal(calls[1].data.idToken,'mock-token')
+ assert.notEqual(calls[1].data.password,calls[0].data.password)
+ assert.deepEqual(Object.keys(calls[0].data).sort(),['email','password','returnSecureToken'])
+ assert.equal(await sharedPin(cfg,'0000',undefined,async()=>Response.json({error:{message:'INVALID_LOGIN_CREDENTIALS'}},{status:400})),false)
+ await assert.rejects(sharedPin(cfg,'0000',undefined,async()=>{throw Error()}),/인터넷/)
+ await assert.rejects(sharedPin(cfg,'1234',undefined,async()=>Response.json({localId:'other',idToken:'other'})),/일치하지/)
+})

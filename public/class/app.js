@@ -1,4 +1,8 @@
-import {teacherWork,matchesPin,setPin,roomName,classFile,collectRooms,revise} from './workflow.js'
+import firebase from './firebase-config.js'
+import {sharedPin} from './firebase-auth.js'
+import {manualUI} from './manual.js'
+import {parseList,links} from './entry.js'
+import {teacherWork,roomName,classFile,collectRooms,revise} from './workflow.js'
 import {enableBoard} from './board.js'
 import {fields,tags,headCount,editPlacement,rosterNumbers,originalOrder as order,scoreOf,stats,inspect,allocate,rebalance,tables,parseRows,infer,keyOf} from './engine.js'
 import {icon} from './icons.js'
@@ -60,8 +64,22 @@ function undo(isBack){
 let role='home',session=0
 const teacher=()=>role==='teacher'
 const head=()=>role==='head'
+const manual=manualUI({$, $$, btn, esc, dialog, finish, opt, getState:()=>s, person, toast, message, isTeacher:teacher,
+ commit(rows){
+  remember(true)
+  if(teacher())s.people=[]
+  for(const p of rows)s.people.push({...p,id:p.id||++serial})
+  modal.close();go(0)
+ },
+ saveRules(rules,change){
+  if(plan())return review(change)
+  const count=rules.length-s.rules.length
+  remember(true);s.rules=rules;render()
+  toast(count+'건의 조건을 추가했습니다.')
+ }
+})
 const teacherTitles=['우리 반 명단','우리 반 조건']
-const teacherActions=new Set(('leave tab load roomSave downloadRoom excel add edit paste pasted template order rule unrule fix unfix undo redo submit nextStudent again delete cancel headerRow sheet allSheets import').split(' '))
+const teacherActions=new Set(('leave tab load roomSave downloadRoom excel add edit paste pasted template order rule unrule fix unfix undo redo submit nextStudent again delete cancel resolve fast batchTraits setTraits lines fillNames applyGrid headerRow sheet allSheets import').split(' '))
 const homeActions=new Set(['startRoom','beginRoom','enterHead','checkPin','cancel'])
 function canUse(act){
  if(role==='home')return homeActions.has(act)
@@ -139,11 +157,11 @@ function conditions(){
 }
 function students(){
  if(!s.people.length){
-  const tools=teacher()?btn('excel','엑셀 불러오기','upload','primary big')+btn('add','직접 입력','plus','big'):
+  const tools=teacher()?btn('excel','엑셀 불러오기','upload','primary big')+btn('fast','빠른 입력','edit','big'):
     btn('join','반 파일 합치기','open','primary big')+btn('excel','엑셀 불러오기','upload','big')
   const help=teacher()?'학생별 정보와 함께·분리 조건을 작성하세요.':'담임 선생님이 저장한 반 파일을 한 번에 선택하세요.'
   $('#pane').innerHTML='<section id="drop" class="hero"><div class="art"></div><div class="lead"><h2>'+(teacher()?'우리 반 명단 작성':'반 파일 합치기')+'</h2><p>'+help+'</p><div class="row">'+tools+'</div><div class="links">'+
-   (head()?btn('add','직접 입력','plus','text')+'<i></i>':'')+btn('paste','표 붙여넣기','copy','text')+'<i></i>'+btn('template','기본 양식 받기','download','text')+'</div></div></section>'+
+   (head()?btn('fast','빠른 입력','edit','text')+'<i></i>':'')+btn('add','직접 입력','plus','text')+'<i></i>'+btn('paste','표 붙여넣기','copy','text')+'<i></i>'+btn('template','기본 양식 받기','download','text')+'</div></div></section>'+
    (teacher()?'<div class="teacher-guide">'+icon('file')+'<span>저장한 명단을 이어서 작성하려면 위의 <b>반 파일 열기</b>를 누르세요.</span></div>':
     '<section class="card quick"><div class="apart"><h2>기본 배정 조건</h2>'+btn('tab:1','상세 설정'+icon('next'),'','text')+'</div>'+conditions()+'</section>')
   return
@@ -151,7 +169,7 @@ function students(){
  const prevs=[...new Set(s.people.map(p=>p.prev).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko',{numeric:true}))
  const roomFilter=teacher()?'':'<select id="filter" aria-label="기존 반 필터">'+opt('','기존 반 전체',filter)+prevs.map(x=>opt(x,fmtClass(x),filter)).join('')+'</select>'
  const bottom=teacher()?btn('tab:1','우리 반 조건','settings'):'<b>학급 수</b>'+steps()+btn('tab:1','배정 조건 설정','settings')
- $('#pane').innerHTML=roomTools()+'<section class="card tablebox"><div class="tools apart"><div class="row"><label class="search">'+icon('search')+'<input id="query" placeholder="이름 또는 번호 검색" value="'+esc(query)+'"></label>'+roomFilter+btn('order',sortByClass?'현 반·번호순':'입력 순서','','text')+'</div><div class="row">'+btn('paste','붙여넣기','copy')+btn('add','학생 추가','plus')+btn('excel','엑셀 불러오기','upload','soft')+'</div></div><div class="scroll"><table><thead><tr><th>순번</th><th>학생 이름</th><th>성별</th><th>학년</th><th>기존 반</th><th>번호</th><th>점수</th><th>5학년 반</th><th>지정 반</th><th>학생 특성</th><th>메모</th><th>수정</th></tr></thead><tbody id="roster"></tbody></table></div></section><div class="bottom apart"><div class="row">'+bottom+'</div><div class="row">'+(s.plans.length?btn('tab:2','배정표 보기','grid'):'')+nextButton()+'</div></div>'
+ $('#pane').innerHTML=roomTools()+'<section class="card tablebox"><div class="tools apart"><div class="row"><label class="search">'+icon('search')+'<input id="query" placeholder="이름 또는 번호 검색" value="'+esc(query)+'"></label>'+roomFilter+btn('order',sortByClass?'현 반·번호순':'입력 순서','','text')+'</div><div class="row">'+btn('fast',teacher()?'빠른 입력':'빠른 추가','edit','soft')+btn('batchTraits','특성 입력','users')+btn('paste','붙여넣기','copy')+btn('add','학생 추가','plus')+btn('excel','엑셀 불러오기','upload','soft')+'</div></div><div class="scroll"><table><thead><tr><th>순번</th><th>학생 이름</th><th>성별</th><th>학년</th><th>기존 반</th><th>번호</th><th>점수</th><th>5학년 반</th><th>지정 반</th><th>학생 특성</th><th>메모</th><th>수정</th></tr></thead><tbody id="roster"></tbody></table></div></section><div class="bottom apart"><div class="row">'+bottom+'</div><div class="row">'+(s.plans.length?btn('tab:2','배정표 보기','grid'):'')+nextButton()+'</div></div>'
  roster()
 }
 function fmtClass(x){return x?String(x).replace(/반$/,'')+'반':'—'}
@@ -172,11 +190,16 @@ function changeK(k){
  }
  remember(true);s.k=k;render()
 }
-function studentForm(id){
- const p=person(id)||{...s.room,num:s.room?String(Math.max(0,...s.people.map(v=>Number(v.num)||0))+1):''}
- const field=(k,t)=>'<label>'+t+'<input id="f-'+k+'" value="'+esc(p[k])+'" '+(k==='name'?'autofocus':teacher()&&['grade','prev'].includes(k)?'readonly':'')+'></label>'
- dialog(id?'학생 정보 수정':'학생 추가','<div class="formgrid">'+field('name','이름 *')+'<label>성별<select id="f-sex">'+['','남','여'].map(v=>opt(v,v||'미입력',p.sex)).join('')+'</select></label>'+field('grade','학년')+field('prev','기존 반')+field('num','번호')+field('score','점수')+'<label>지정 반<select id="fixed">'+choices(p.fixed)+'</select></label>'+field('past','5학년 때 반')+field('note','메모')+'</div><h3 class="sub">학생 특성 <small>여러 개 선택 가능</small></h3><div class="taglist">'+Object.entries(tags).map(([k,t])=>'<label class="row"><input type="checkbox" name="flag" value="'+k+'" '+(p.tags?.includes(k)?'checked':'')+'>'+t+'</label>').join('')+'</div>'+(s.plans.length?'<p class="hint">명단을 변경하면 배정표를 다시 만들어야 합니다.</p>':''),
- (id?btn('delete:'+id,'삭제','trash','danger left'):btn('again','계속 추가','plus','left'))+(id&&s.room&&nextRecord(id)?btn('nextStudent:'+id,'저장 후 다음','right','soft'):'')+finish('submit:'+(id||0),id?'수정 완료':'추가'))
+function studentForm(id,previous){
+ const base=s.room||previous&&{grade:previous.grade,prev:previous.prev}
+ const p=person(id)||{...base,num:base?String(Math.max(0,...s.people.filter(v=>roomName(v)===roomName(base)).map(v=>Number(v.num)||0))+1):''}
+ const field=(k,t,mode='text')=>'<label>'+t+'<input autocomplete="off" inputmode="'+mode+'" id="f-'+k+'" value="'+esc(p[k])+'" '+(k==='name'?'autofocus':'')+'></label>'
+ const fixedClass=teacher()?'<input type="hidden" id="f-grade" value="'+esc(p.grade)+'"><input type="hidden" id="f-prev" value="'+esc(p.prev)+'">':field('grade','학년','numeric')+field('prev','기존 반','numeric')
+ const buttons=id?btn('delete:'+id,'삭제','trash','danger left')+(nextRecord(id)?btn('nextStudent:'+id,'저장 후 다음','','soft'):''):btn('again','계속 추가','','soft left')
+ const title=(teacher()?roomName(s.room)+' · ':'')+(id?'학생 정보 수정':'학생 추가')
+ dialog(title,'<div class="record-grid">'+field('name','이름 *')+'<label>성별<select id="f-sex">'+['','남','여'].map(v=>opt(v,v||'미입력',p.sex)).join('')+'</select></label>'+field('num','번호','numeric')+field('score','점수','decimal')+fixedClass+field('past','5학년 때 반','numeric')+'<label>지정 반<select id="fixed">'+choices(p.fixed)+'</select></label>'+field('note','메모')+'</div><h3 class="sub">학생 특성 <small>여러 개 선택 가능</small></h3>'+manual.flagFields(p.tags)+manual.peerFields(id)+(s.plans.length?'<p class="hint">명단을 변경하면 배정표를 다시 만들어야 합니다.</p>':'')+'<div class="entry-keys">Enter로 '+(id?(nextRecord(id)?'저장 후 다음 학생으로 이동':'수정 완료'):'계속 추가')+' · Ctrl + Enter로 저장하고 닫기</div>',
+ buttons+finish('submit:'+(id||0),id?'수정 완료':'추가'),'record')
+ for(const input of $$('.record [data-list]'))manual.hint(input)
 }
 function submit(id,again,next){
  if(!id&&s.people.length>=3000)return message('한 작업당 3,000명까지 가능합니다.')
@@ -187,12 +210,15 @@ function submit(id,again,next){
  p.tags=$$('input[name=flag]:checked').map(i=>i.value)
  if(p.tags.includes('mid')&&p.tags.includes('high'))return message('생활지도 상과 중 중에서 하나를 선택하세요.')
  p.score=scoreOf(p.score);p.fixed=+$('#fixed').value
- remember(true)
+ const key=id||serial+1
+ let rules
+ try{rules=manual.studentRules(key,{...p,id:key})}catch(e){return message(e.message)}
+ remember(true);s.rules=rules
  if(id)Object.assign(person(id),p,{lead:!!person(id).lead&&p.fixed===s.head})
  else s.people.push({...p,id:++serial})
  query=filter='';render()
  if(next){studentForm(next);$('#f-name').focus()}
- else if(again){studentForm();$('#f-name').focus();$('#error').className='success';message(p.name+' 학생을 추가했습니다.')}
+ else if(again){studentForm(undefined,p);$('#f-name').focus();$('.entry-keys').textContent=p.name+' 학생을 추가했습니다. Enter로 계속 추가하세요.'}
  else modal.close()
 }
 function optionsCard(){
@@ -236,18 +262,46 @@ function changes(){
 }
 
 function settings(){
- const sorted=[...s.people].sort((a,b)=>a.name.localeCompare(b.name,'ko'))
- const pick=id=>'<select id="'+id+'" aria-label="'+(id==='first'?'첫 번째':'두 번째')+' 학생">'+opt('','학생 선택','')+sorted.map(p=>opt(p.id,rosterLabel(p))).join('')+'</select>'
  const fixed=s.people.filter(p=>p.fixed)
  const school=head()?'<section class="card quick"><h2>학급 수와 균형</h2>'+conditions()+'<p class="hint">반별 인원 차이는 1명 이내로 맞춥니다. 선택한 균형 항목은 입력한 값이 있는 학생에게 적용합니다.</p></section>'+leaderSection()+optionsCard():''
- $('#pane').innerHTML=(head()?school:'<p class="teacher-tip">이 반 학생끼리의 조건을 입력하세요. 다른 반 학생과의 조건은 부장 선생님이 수합 후 추가합니다.</p>')+'<section class="card quick"><h2>함께·분리 배정</h2><p class="hint">두 학생을 고르고 반드시 지켜야 할 조건을 추가하세요. 이름 뒤 숫자는 명단에서 구분하기 위한 고유 번호입니다.</p>'+(sorted.length>1?'<div class="rules">'+pick('first')+pick('second')+'<select id="kind" aria-label="조건"><option value="apart">다른 반으로</option><option value="together">같은 반으로</option></select>'+btn('rule','조건 추가','plus','soft')+'</div>':btn('tab:0','명단에 학생 추가하기','plus'))+s.rules.map((r,i)=>'<div class="rule">'+pill(r.same?'같은 반':'다른 반',r.same?'':'amber')+'<span>'+esc(rosterLabel(person(r.a)))+' &nbsp;·&nbsp; '+esc(rosterLabel(person(r.b)))+'</span>'+square('unrule:'+i,'조건 삭제','x')+'</div>').join('')+'</section><section class="card quick"><h2>지정 반 배정</h2><p class="hint">반이 정해진 학생을 미리 지정하세요. 학생 명단에서 개별 수정할 수도 있습니다.</p>'+(sorted.length?'<div class="rules fix">'+pick('assigned')+'<select id="fixedTo" aria-label="지정 반">'+choices(1)+'</select>'+btn('fix','지정하기','check','soft')+'</div>':'')+fixed.map(p=>'<div class="rule">'+pill(p.fixed+'반')+'<span>'+esc(rosterLabel(p))+'</span>'+square('unfix:'+p.id,'지정 해제','x')+'</div>').join('')+'</section><div class="bottom apart">'+btn('tab:0','학생 명단','back')+(sorted.length?nextButton():btn('excel','엑셀 불러오기','upload','primary'))+'</div>'
+ $('#pane').innerHTML=(head()?school:'<p class="teacher-tip">이 반 학생끼리의 조건을 입력하세요. 다른 반 학생과의 조건은 부장 선생님이 수합 후 추가합니다.</p>')+'<section class="card quick"><h2>함께·분리 배정</h2>'+manual.ruleComposer()+s.rules.map((r,i)=>'<div class="rule">'+pill(r.same?'같은 반':'다른 반',r.same?'':'amber')+'<span>'+esc(rosterLabel(person(r.a)))+' &nbsp;·&nbsp; '+esc(rosterLabel(person(r.b)))+'</span>'+square('unrule:'+i,'조건 삭제','x')+'</div>').join('')+'</section><section class="card quick"><h2>지정 반 배정</h2><p class="hint">반이 정해진 학생을 미리 지정하세요. 학생 명단에서 개별 수정할 수도 있습니다.</p>'+(s.people.length?'<div class="rule-grid assign">'+manual.listField('assigned','학생 이름 또는 번호','여러 명은 쉼표로 구분')+'<label>지정 반<select id="fixedTo">'+choices(1)+'</select></label>'+btn('fix','지정하기','check','soft')+'</div>':'')+fixed.map(p=>'<div class="rule">'+pill(p.fixed+'반')+'<span>'+esc(rosterLabel(p))+'</span>'+square('unfix:'+p.id,'지정 해제','x')+'</div>').join('')+'</section><div class="bottom apart">'+btn('tab:0','학생 명단','back')+(s.people.length?nextButton():btn('excel','엑셀 불러오기','upload','primary'))+'</div>'
+ manual.mode()
 }
-function addRule(){
- const a=+$('#first').value,b=+$('#second').value,same=$('#kind').value==='together'
- if(!a||!b||a===b)return toast('서로 다른 두 학생을 선택해 주세요.')
- if(s.rules.some(r=>r.a===a&&r.b===b||r.a===b&&r.b===a))return toast('이미 등록한 학생 조합입니다. 기존 조건을 확인하세요.')
- if(plan())return review({id:a,other:b,kind:same?'same':'apart'})
- remember(true);s.rules.push({a,b,same});render()
+function batchTraits(){
+ dialog('학생 특성 한 번에 입력',manual.listField('traitStudents','학생 이름 또는 번호','예) 김봄, 이여름 또는 3, 8, 12')+
+  '<h3 class="sub">학생 특성 <small>여러 개 선택 가능</small></h3>'+manual.flagFields([])+
+  '<div class="trait-action"><label class="row"><input type="radio" name="applyMode" value="add" checked>선택한 특성 추가</label><label class="row"><input type="radio" name="applyMode" value="remove">선택한 특성 해제</label></div>'+
+  '<p class="hint">다른 특성은 그대로 둡니다. 생활지도 상·중은 마지막에 선택한 등급으로 바뀝니다.</p>',finish('setTraits',plan()?'변경 미리보기':'명단에 적용'))
+ $('#traitStudents').focus()
+}
+function massEdit(fix){
+ const field=fix?$('#assigned'):$('#traitStudents')
+ try{
+  const ids=parseList(s.people,field.value)
+  if(!ids.length)throw Error('학생 이름이나 번호를 입력하세요.')
+  const flags=fix?[]:$$('input[name=flag]:checked').map(i=>i.value)
+  if(!fix&&!flags.length)throw Error('입력할 특성을 먼저 선택하세요.')
+  const mode=fix?'fixed':$('input[name=applyMode]:checked').value
+  const to=fix?+$('#fixedTo').value:0
+  const updates=ids.map(id=>{
+   if(fix)return {id,fixed:to,lead:false}
+   const chosen=new Set(person(id).tags)
+   for(const f of flags){
+    if(mode==='remove'){chosen.delete(f);continue}
+    if(f==='high')chosen.delete('mid')
+    if(f==='mid')chosen.delete('high')
+    chosen.add(f)
+   }
+   return {id,tags:[...chosen]}
+  })
+  const action=fix?(to?to+'반 지정':'지정 해제'):flags.map(k=>tags[k]).join(' · ')+(mode==='remove'?' 해제':' 추가')
+  if(plan())return review({kind:'batch',id:ids[0],updates,label:action+' · '+ids.map(id=>fullname(person(id))).join(', ')})
+  remember(true)
+  for(const update of updates)Object.assign(person(update.id),update)
+  if(modal.open)modal.close()
+  render()
+  toast(ids.length+'명 · '+action+' 완료')
+ }catch(e){if(fix)toast(e.message);else message(e.message)}
 }
 function report(groups,summary){
  const categories=[...Object.entries(tags).filter(([k])=>k!=='out'),...Array.from(new Set(s.people.map(p=>p.prev).filter(Boolean))).sort((a,b)=>a.localeCompare(b,'ko',{numeric:true})).map(v=>['prev','기존 '+fmtClass(v),v]),...Array.from(new Set(s.people.map(p=>p.past).filter(Boolean))).sort((a,b)=>a.localeCompare(b,'ko',{numeric:true})).map(v=>['past','5학년 '+fmtClass(v),v])]
@@ -667,39 +721,42 @@ function demo(n=72){
  modal.close();go(0)
 }
 let collection,revision
-const pinField=(id,label)=>'<label>'+label+'<input type="password" id="'+id+'" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="숫자 4자리" '+(id==='pin'?'autofocus':'')+'></label>'
+const pinField=(id,label)=>'<label>'+label+'<input type="password" id="'+id+'" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="숫자 4~12자리" '+(id==='pin'?'autofocus':'')+'></label>'
 function gate(change=false){
  if(role!==(change?'head':'home'))return
- dialog(change?'부장 비밀번호 변경':'부장 선생님 입장','<div class="pin-fields">'+pinField('pin',change?'현재 비밀번호':'부장 비밀번호')+(change?pinField('nextPin','새 비밀번호')+pinField('repeatPin','새 비밀번호 확인'):'')+
-  '<p class="hint">'+(change?'변경한 비밀번호는 이 브라우저에만 적용됩니다.':'입장 후 명단을 수합하고 배정할 수 있습니다. 작업을 마치면 나가기를 눌러 주세요.')+'</p></div>',
-  finish('checkPin',change?'변경':'입장'))
+ const note=change?'새로 입장할 때 모든 기기에서 새 비밀번호를 확인합니다. 6자리 이상을 권장합니다.':'모든 기기에서 같은 비밀번호를 사용합니다. 학생 정보는 이 기기에서만 처리합니다.'
+ dialog(change?'부장 비밀번호 변경':'부장 선생님 입장','<div class="pin-fields">'+pinField('pin',change?'현재 비밀번호':'부장 비밀번호')+(change?pinField('nextPin','새 비밀번호')+pinField('repeatPin','새 비밀번호 확인'):'')+'<p class="hint">'+note+'</p></div>',finish('checkPin',change?'변경':'입장'))
 }
 async function checkPin(){
- const el=$('#pin'),value=el.value,changing=!!$('#nextPin')
+ const el=$('#pin'),value=el.value,next=$('#nextPin')?.value,changing=next!==undefined
  if(role!==(changing?'head':'home'))return
- if(!/^\d{4}$/.test(value))return message('숫자 4자리를 입력하세요.')
  const submit=$('[data-act="checkPin"]')
  if(submit.disabled)return
- submit.disabled=true
+ const valid=/^\d{4,12}$/
+ if(!valid.test(value))return message('숫자 4~12자리를 입력하세요.')
+ if(changing&&(!valid.test(next)||next!==$('#repeatPin').value))return message('같은 새 비밀번호를 두 번 입력하세요.')
+ if(changing&&next===value)return message('현재 비밀번호와 다른 번호를 입력하세요.')
+ const label=submit.textContent
+ const controls=$$('#modal input,#modal button')
+ controls.forEach(c=>c.disabled=true)
+ submit.textContent=changing?'변경 중…':'확인 중…'
+ $('#error').hidden=true
  try{
-  if(!await matchesPin(value)){
-   if(el.isConnected){el.select();message('비밀번호가 맞지 않습니다.')}
-   return
-  }
+  const ok=await sharedPin(firebase,value,next)
   if(!modal.open||!el.isConnected)return
-  if(changing){
-   const next=$('#nextPin').value
-   if(!/^\d{4}$/.test(next)||next!==$('#repeatPin').value)return message('같은 새 비밀번호 4자리를 두 번 입력하세요.')
-   await setPin(next)
-   if(!el.isConnected)return
-   toast('이 브라우저의 부장 비밀번호를 변경했습니다.')
-
-  }
- }catch{return message('브라우저의 사이트 저장 공간 설정을 확인하세요.')}
- finally{submit.disabled=false}
- modal.close()
- if(!changing)switchRole('head')
+  if(!ok){message('비밀번호가 맞지 않습니다.');return}
+  modal.close()
+  if(!changing)switchRole('head')
+  else toast('모든 기기에 새 부장 비밀번호가 적용되었습니다.')
+ }catch(e){
+  if(modal.open&&el.isConnected)message(e.message)
+ }finally{
+  controls.forEach(c=>c.disabled=false)
+  submit.textContent=label
+  if(modal.open&&el.isConnected){el.focus();el.select()}
+ }
 }
+modal.addEventListener('cancel',e=>{if($('[data-act="checkPin"]')?.disabled)e.preventDefault()})
 function startRoom(){
  dialog('우리 반 명단 작성','<div class="formgrid"><label>학년<select id="roomGrade">'+Array.from({length:6},(_,i)=>opt(i+1,(i+1)+'학년',5)).join('')+'</select></label><label>현재 반<select id="roomNo">'+Array.from({length:12},(_,i)=>opt(i+1,(i+1)+'반',1)).join('')+'</select></label></div><p class="hint">현재 담임을 맡은 학년과 반을 선택하세요. 이 반의 명단을 새로 작성하거나 저장한 반 파일을 열 수 있습니다.</p>',finish('beginRoom','우리 반 입장'))
 }
@@ -749,18 +806,26 @@ async function gather(files){
 function quickRules(id){
  const students=[...s.people].sort(order)
  const picker=(k,title,selected)=>'<label>'+title+'<input type="search" placeholder="이름·기존 반 검색" data-find="'+k+'"><select id="'+k+'">'+opt(0,'학생 선택',0)+students.map(p=>opt(p.id,fullname(p),selected)).join('')+'</select></label>'
- dialog('배정 조건 추가','<div class="formgrid">'+picker('who','학생',id)+'<label>추가할 조건<select id="quickKind">'+opt('apart','다른 반으로')+opt('same','같은 반으로')+opt('fixed','지정 반 변경')+opt('tags','학생 특성 수정')+'</select></label></div><div id="otherPicker">'+picker('other','상대 학생',0)+'</div><div id="quickDetails"></div><p class="hint">기존 배정과 이동 고정을 최대한 유지합니다. 적용하기 전에 바뀌는 학생을 먼저 보여 드립니다.</p>',finish('tryRule','변경 미리보기'))
+ dialog('배정 조건 추가','<div class="formgrid">'+picker('who','학생',id)+'<label>추가할 조건<select id="quickKind">'+opt('apart','다른 반으로')+opt('same','같은 반으로')+opt('fixed','지정 반 변경')+opt('tags','학생 특성 수정')+'</select></label></div><div id="otherPicker">'+manual.listField('otherNames','상대 학생 · 쉼표로 여러 명 입력','예) 김봄, 이여름, 2반 7번')+'</div><div id="quickDetails"></div><p class="hint">기존 배정과 이동 고정을 최대한 유지합니다. 적용하기 전에 바뀌는 학생을 먼저 보여 드립니다.</p>',finish('tryRule','변경 미리보기'))
  quickDetails()
 }
 function quickDetails(){
  const p=person(+$('#who').value),kind=$('#quickKind').value
  $('#otherPicker').hidden=['fixed','tags'].includes(kind)
+ $('#otherNames').dataset.list=p?.id||0
+ manual.hint($('#otherNames'))
  $('#quickDetails').innerHTML=kind==='fixed'?'<label>지정 반<select id="quickTo">'+choices(p?.fixed)+'</select></label>':kind==='tags'?'<div class="taglist">'+Object.entries(tags).map(([k,t])=>'<label class="row"><input type="checkbox" name="qtag" value="'+k+'" '+(p?.tags.includes(k)?'checked':'')+'>'+t+'</label>').join('')+'</div>':''
 }
 function tryRule(){
- const change={id:+$('#who').value,kind:$('#quickKind').value,other:+$('#other').value,to:Number($('#quickTo')?.value||0),tags:$$('input[name=qtag]:checked').map(el=>el.value)}
+ const change={id:+$('#who').value,kind:$('#quickKind').value,to:Number($('#quickTo')?.value||0),tags:$$('input[name=qtag]:checked').map(el=>el.value)}
  if(!change.id)return message('학생을 선택하세요.')
- if(['same','apart'].includes(change.kind)&&(!change.other||change.id===change.other))return message('서로 다른 두 학생을 선택하세요.')
+ if(['same','apart'].includes(change.kind)){
+  try{
+   const ids=parseList(s.people,$('#otherNames').value,change.id)
+   change.links=links(ids,change.kind==='same',change.id)
+   change.label=(change.kind==='same'?'함께 배정':'분리')+' · '+ids.map(id=>fullname(person(id))).join(', ')
+  }catch(e){return message(e.message)}
+ }
  if(change.tags.includes('mid')&&change.tags.includes('high'))return message('생활지도 등급은 하나만 선택하세요.')
  review(change)
 }
@@ -770,8 +835,8 @@ function review(change){
    revision=revise(s,change)
    const {changes,draft}=revision
    const p=draft.people.find(p=>p.id===change.id)
-   const what=change.kind==='tags'?(showTags(p)||'학생 특성 없음'):change.kind==='fixed'?(p.fixed?p.fixed+'반 지정':'지정 해제'):fullname(person(change.other))+(change.kind==='same'?' · 같은 반':' · 다른 반')
-   dialog('변경 미리보기','<p><b>'+esc(fullname(p))+'</b>　'+esc(what)+'</p>'+(changes.length?'<p>'+s.plans.length+'개 배정안에서 총 '+changes.length+'건이 이동합니다.</p><div class="room-summary">'+changes.map(m=>'<div class="apart"><b>'+(m.i+1)+'안 · '+esc(m.name)+'</b><span>'+m.from+'반 → '+m.to+'반</span></div>').join('')+'</div>':'<p class="ok">이동 없이 조건만 반영됩니다.</p>')+'<p class="hint">적용 후 실행 취소로 이전 상태를 복원할 수 있습니다.</p>',finish('applyRevision','조건 적용'))
+   const what=change.kind==='tags'?(showTags(p)||'학생 특성 없음'):change.kind==='fixed'?(p.fixed?p.fixed+'반 지정':'지정 해제'):change.label
+   dialog('변경 미리보기','<p>'+(change.kind==='batch'?'':'<b>'+esc(fullname(p))+'</b>　')+esc(what)+'</p>'+(changes.length?'<p>'+s.plans.length+'개 배정안에서 총 '+changes.length+'건이 이동합니다.</p><div class="room-summary">'+changes.map(m=>'<div class="apart"><b>'+(m.i+1)+'안 · '+esc(m.name)+'</b><span>'+m.from+'반 → '+m.to+'반</span></div>').join('')+'</div>':'<p class="ok">이동 없이 조건만 반영됩니다.</p>')+'<p class="hint">적용 후 실행 취소로 이전 상태를 복원할 수 있습니다.</p>',finish('applyRevision','조건 적용'))
   }catch(e){dialog('기존 배정을 유지했습니다','<p>'+esc(e.message)+'</p><p>지정 반과 이동 고정, 함께·분리 조건을 확인해 주세요.</p>',btn('cancel','닫기'))}
 }
 function applyRevision(){
@@ -785,6 +850,7 @@ function applyRevision(){
 }
 
 const acts={
+ fast:manual.fast,lines:manual.lines,fillNames:manual.fillNames,applyGrid:manual.applyGrid,resolve:manual.resolve,
  checkPin,pinSettings:()=>gate(true),enterHead:()=>gate(),leave,
  startRoom,beginRoom:()=>switchRole('teacher',{grade:$('#roomGrade').value,prev:$('#roomNo').value}),
  roomSave:chooseRoom,downloadRoom,join:()=>$('#rooms').click(),
@@ -809,8 +875,8 @@ const acts={
  pasted:()=>{const t=$('#pasted').value;if(!t.trim())return message('명단을 붙여넣어 주세요.');readFiles([new File([t],'붙여넣기.tsv')])},
  template:()=>workbook(true),demo:()=>dialog('예시 명단으로 체험하기','<p>가상 학생으로 반배정을 체험해 보세요. 220명 예시에는 전출 예정 4명이 포함됩니다.</p><div class="row">'+btn('example:220','220명 · 9개 반','users','primary big')+btn('example:72','72명 · 3개 반','users','big')+btn('example:288','288명 · 12개 반','class','big')+'</div>'),
  example:demo,less:()=>changeK(s.k-1),more:()=>changeK(s.k+1),run,
- conditions:()=>{modal.close();go(1)},rule:addRule,unrule:i=>{remember(true);s.rules.splice(i,1);render()},
- fix:()=>{const p=person(+$('#assigned').value);if(!p)return toast('학생을 선택해 주세요.');if(plan())return review({id:p.id,kind:'fixed',to:+$('#fixedTo').value});remember(true);p.lead=false;p.fixed=+$('#fixedTo').value;render()},
+ conditions:()=>{modal.close();go(1)},rule:manual.addRule,unrule:i=>{remember(true);s.rules.splice(i,1);render()},
+ fix:()=>massEdit(true),batchTraits,setTraits:()=>massEdit(false),
  unfix:id=>{remember(true);person(id).fixed=0;person(id).lead=false;render()},
  undo:()=>undo(true),redo:()=>undo(false),submit:id=>submit(id,false),nextStudent:id=>submit(id,false,nextRecord(id)),again:()=>submit(0,true),
  delete:id=>{if(!confirm(person(id).name+' 학생과 연결된 조건을 삭제할까요?'))return;remember(true);s.people=s.people.filter(p=>p.id!==id);s.rules=s.rules.filter(r=>r.a!==id&&r.b!==id);modal.close();render()},
@@ -833,7 +899,7 @@ document.addEventListener('click',async e=>{
  if(!el||el.disabled)return
  const [act,val]=el.dataset.act.split(':')
  if(!canUse(act))return
- try{await acts[act]?.(Number(val)||0)}catch(error){console.error(error);message('처리하지 못했습니다. 입력값을 확인하고 다시 시도하세요.')}
+ try{await acts[act]?.(Number(val)||0,act==='resolve'?el:undefined)}catch(error){console.error(error);message('처리하지 못했습니다. 입력값을 확인하고 다시 시도하세요.')}
 })
 document.addEventListener('input',e=>{
  if(e.target.dataset.find){
@@ -887,9 +953,16 @@ document.addEventListener('change',e=>{
  }
 })
 document.addEventListener('keydown',e=>{
+ if(e.isComposing||e.keyCode===229)return
+ if(e.key==='Enter'&&manual.enter(e)){e.preventDefault();return}
+ if(e.key==='Enter'&&e.target.id==='assigned'){e.preventDefault();massEdit(true);return}
  if(modal.open){
   if(e.key==='Enter'&&$('#pin')){e.preventDefault();checkPin();return}
-  if(e.key==='Enter'&&e.target.matches('input')&&$('#f-name')){$('[data-act^="submit:"]').click();e.preventDefault()}
+  if(e.key==='Enter'&&e.target.matches('input,select')&&$('#f-name')){
+   const advance=!e.ctrlKey&&!e.metaKey&&$('[data-act="again"],[data-act^="nextStudent:"]')
+   const button=advance||$('[data-act^="submit:"]')
+   button.click();e.preventDefault()
+  }
   return
  }
  if(role==='home'||e.target.matches('input,select,textarea'))return
