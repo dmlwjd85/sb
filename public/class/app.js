@@ -1,13 +1,13 @@
 import {draftRoster} from './draft-roster.js'
 import {showGuide,guideButton,practiceLinks} from './tutorial.js'
 import {rankEditor} from './ranking.js'
-import {dashboard,breakdown,printReport,ratioBar} from './reports.js'
+import {dashboard,breakdown,printReport,ratioBar,inspectResult} from './reports.js'
 import {practiceSession,tourSession,capacity} from './practice.js'
 import {manualUI} from './manual.js'
 import {resolveApart,parseList,links,importClassRows,fifthRoom} from './entry.js'
 import {teacherWork,roomName,classFile,mergeSubmissions,revise,reassign} from './workflow.js'
 import {enableBoard} from './board.js'
-import {fields,tags,headCount,editPlacement,rosterNumbers,originalOrder as order,scoreOf,stats,inspect,allocate,rebalance,tables,parseRows,infer,keyOf} from './engine.js'
+import {fields,tags,headCount,editPlacement,rosterNumbers,originalOrder as order,scoreOf,stats,allocate,rebalance,tables,parseRows,infer,keyOf} from './engine.js'
 import {icon} from './icons.js'
 
 const practice=document.documentElement.hasAttribute('data-practice')
@@ -518,7 +518,7 @@ function fitBoard(data,tabs){
  const jumps=summary.map((b,i)=>btn('jump:'+(i+1),(i+1)+'반','','','data-add data-target="'+(i+1)+'"')).join('')
  const actions='<div class="plan-options"><div class="group">'+tabs+'</div>'+btn('run',s.plans.length<3?'다른 안 만들기':'현재 안 다시 배정','lock')+'</div>'
  const countLabel=out?'전체 '+totals.n+'명 · 배정 '+(totals.n-out)+'명 + 전출 '+out+'명':'전체 '+totals.n+'명'
- const status=btn('quickRules','조건 추가','plus','soft')+btn('report',issues.length?'통계 · 확인':'배정 통계','chart',issues.length?'danger':'')
+ const status=btn('quickRules','조건 추가','plus','soft')+btn('report',data.provisional?'임시 배정 · 통계':issues.length?'통계 · 확인':'배정 통계','chart',issues.length?'danger':'')
  $('#pane').innerHTML='<div class="matrix-tools">'+
    '<div class="matrix-options"><div class="group"><button class="active" aria-pressed="true">'+icon('grid')+'한 화면</button>'+btn('layout','큰 카드')+'</div>'+
    btn('expand',expanded?'메뉴 보기':'표만 보기','','soft','aria-pressed="'+expanded+'"')+orderPick()+btn('toggleTags',showTagsOnCards?'조건 숨기기':'조건 보기','','quiet')+'</div>'+
@@ -580,7 +580,7 @@ function presentStatistics(playTour){
  if(playTour)autoplay(true)
 }
 function results(){
- const data=inspect(s,plan())
+ const data=inspectResult(s,plan())
  const {issues,bad,groups,summary,size,gender,score}=data
  const tabs=s.plans.map((p,i)=>btn('plan:'+i,(i+1)+'안','',i===s.active?'active':'')).join('')
  if(compact&&!focusClass)return fitBoard(data,tabs)
@@ -601,7 +601,14 @@ function results(){
 function run(){
  if(!head())return
  if(!s.people.length)return go(0)
- if(resolveApart(s,false).length){go(0);return toast('다른 반 분리 조건 중 연결되지 않은 학생을 먼저 확인하세요.')}
+ const pending=resolveApart(s,false)
+ if(pending.length){
+  const rooms=new Set(s.people.map(p=>parseInt(p.prev)))
+  if(!s.source||pending.some(p=>rooms.has(parseInt(p.ref)))){
+   go(0);return toast('수합한 반의 분리 조건 중 연결되지 않은 학생을 먼저 확인하세요.')
+  }
+  if(!confirm('아직 명단이 없는 반과의 분리 조건 '+pending.length+'건은 대기 중입니다. 수합된 학생만 임시 배정할까요? 나머지 반을 반영한 뒤 다시 배정하세요.'))return go(0)
+ }
  if(practice){
   const {n,need,short}=capacity(s)
   if(short&&need<=60){
@@ -804,7 +811,7 @@ function applyImport(){
 }
 async function workbook(template,statsOnly=false){
  if(practice)return
- if(!template&&inspect(s,plan()).issues.length&&!confirm('배정 조건 경고가 있습니다. 검토용으로 저장할까요?'))return
+ if(!template&&inspectResult(s,plan()).issues.length&&!confirm('배정 조건 경고가 있습니다. 검토용으로 저장할까요?'))return
  if(!window.XLSX)await new Promise((resolve,reject)=>{
   const tag=document.createElement('script')
   tag.onload=resolve;tag.onerror=()=>reject(Error('엑셀 저장 기능을 열지 못했습니다. 새로고침 전 작업을 저장해 주세요.'))
@@ -820,7 +827,7 @@ async function workbook(template,statsOnly=false){
  const keys=['grade','prev','num','name','sex','score','past',...Object.keys(tags),'note']
  if(template)add('학생 명단',[[...keys,'apart','together','fixed'].map(k=>fields[k])])
  else{
-  const {groups,summary,issues}=inspect(s,plan())
+  const {groups,summary,issues}=inspectResult(s,plan())
   const details=$('#includeDetails')?.checked
   const cols=details?keys:keys.slice(0,5)
   const head=['배정 반','새 번호',...cols.map(k=>k==='prev'?'출신 반':k==='grade'?'출신 학년':fields[k]),...(details?['학급 순위']:[])]
@@ -833,14 +840,14 @@ async function workbook(template,statsOnly=false){
   if(statsOnly&&issues.length)add('배정 점검',[['확인할 항목 수'],[issues.length]])
   if(!statsOnly&&issues.length)add('확인 필요',[['배정 조건 경고'],...issues.map(t=>[t])])
  }
- X.writeFile(book,template?'학생명단_기본양식.xlsx':(statsOnly?'반배정통계_':'반배정표_')+(s.active+1)+'안.xlsx',{compression:true})
+ X.writeFile(book,template?'학생명단_기본양식.xlsx':(resolveApart(s,false).length?'임시_':'')+(statsOnly?'반배정통계_':'반배정표_')+(s.active+1)+'안.xlsx',{compression:true})
  if(modal.open)modal.close()
 }
 function printPlan(){
  dialog('배정 결과표 출력 · '+(s.active+1)+'안','<div class="pin-fields"><label>출력할 자료<select id="printType">'+opt('all','학년 전체 배정표 · 이름과 출신 반')+opt('rooms','전체 반별 명단 · 한 반씩 인쇄')+opt('stats','반별 통계와 조건별 인원')+Array.from({length:s.k},(_,i)=>opt(i+1,(i+1)+'반 명단')).join('')+'</select></label><p class="hint">인쇄 창에서 용지를 A4로 선택하세요. PDF로 저장할 수도 있습니다. 반별 명단에는 성별과 기존 학급 정보가 포함됩니다.</p></div>',finish('doPrint','인쇄 · PDF'))
 }
 function output(type){
- if(inspect(s,plan()).issues.length&&!confirm('조건 경고가 있습니다. 검토용으로 인쇄할까요?'))return
+ if(inspectResult(s,plan()).issues.length&&!confirm('조건 경고가 있습니다. 검토용으로 인쇄할까요?'))return
  $('#printed').innerHTML=printReport(s,type)
  if(practice)$('#printed').insertAdjacentHTML('afterbegin','<div class="lab-watermark">연습용 · 가상 학생 명단</div>')
  modal.close()

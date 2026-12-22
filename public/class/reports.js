@@ -1,4 +1,14 @@
 import {stats,headCount,tags,inspect,rosterNumbers} from './engine.js'
+import {resolveApart} from './entry.js'
+
+// Show unresolved cross-class links on previews without changing the solver.
+export function inspectResult(s,plan){
+ const result=inspect(s,plan)
+ const pending=resolveApart(s,false).length
+ result.provisional=!!pending
+ if(pending)result.issues.unshift('임시 배정 · 다른 반 분리 '+pending+'건 수합 대기')
+ return result
+}
 
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const decimal=n=>n==null?'—':Number(n.toFixed(1))
@@ -46,10 +56,10 @@ const caption=s=>(s.balance.ignoreOut?'전출 예정은 배정 인원과 비율,
 const grade=s=>{
  const grades=[...new Set(s.people.map(p=>p.grade.replace(/학년$/,'')).filter(Boolean))]
  const next=grades.length===1&&/^[1-5]$/.test(grades[0])?Number(grades[0])+1:0
- return (next?next+'학년 ':'')+'반 배정 결과 · '+(s.active+1)+'안'
+ return (resolveApart(s,false).length?'[임시 배정] ':'')+(next?next+'학년 ':'')+'반 배정 결과 · '+(s.active+1)+'안'
 }
 export function dashboard(s,showcase=false){
- const data=inspect(s,s.plans[s.active]),{overview,all,sections,header}=breakdown(s,data)
+ const data=inspectResult(s,s.plans[s.active]),{overview,all,sections,header}=breakdown(s,data)
  const {summary,size,gender,issues}=data
  const cards=[['배정 인원',all.n+'명','명단 '+s.people.length+'명 · 전출 예정 '+overview.at(-1)[2]+'명'],['남녀 비율',pct(all.m,all.n)+' / '+pct(all.f,all.n),'남 '+all.m+'명 · 여 '+all.f+'명'+(all.u?' · 미입력 '+all.u+'명':'')],['반별 최대 차이',size+'명','성별 인원 차이 최대 '+gender+'명'],['배정 점검',issues.length?issues.length+'건 확인':'통과','함께·분리 '+s.rules.length+'건 · 정원 '+(s.balance.cap?s.balance.cap+'명':'제한 없음')]]
  const summaryCards='<div class="metric-row">'+cards.map(([t,n,h])=>'<div><small>'+t+'</small><strong>'+n+'</strong><span>'+h+'</span></div>').join('')+'</div>'
@@ -78,7 +88,7 @@ export function dashboard(s,showcase=false){
  return summaryTop+'<h3>반별 배정 현황</h3>'+bands+'<p class="report-note">'+caption(s)+'</p><p class="report-note">진한 칸일수록 해당 조건의 학생이 많습니다. 최대차는 가장 많은 반과 적은 반의 인원 차이입니다.</p>'+grids.join('')
 }
 export function printReport(s,type){
- const data=inspect(s,s.plans[s.active]),{groups,summary}=data
+ const data=inspectResult(s,s.plans[s.active]),{groups,summary}=data
  const {overview,sections,header}=breakdown(s,data)
  const page=(title,desc,body)=>'<section class="result-page"><div><h2>'+esc(title)+'</h2><span>'+esc(grade(s))+'</span></div><p>'+esc(desc)+'</p>'+body+'</section>'
  const numbered=groups.map(g=>rosterNumbers(s,g))

@@ -771,3 +771,18 @@ test('다른 컴퓨터의 최신 저장본이 있으면 기존 작업을 덮어�
  await assert.rejects(sync.push(draft),{conflict:true})
  assert.equal(device.value.draft,draft)
 })
+import {inspectResult} from '../public/class/reports.js'
+test('아직 저장하지 않은 반과의 분리는 임시 배정표와 인쇄물에 대기로 표시하고 수합 후 연결한다',()=>{
+ const sample=simulatedYear(practiceInit)
+ const first=classFile(sample,'5학년 1반'),second=classFile(sample,'5학년 2반')
+ first.people[0].apartRefs=['2반 7번']
+ const partial=mergeSubmissions(practiceInit(),[first]).state
+ partial.plans=[allocate(partial)]
+ partial.locks=[{}]
+ assert.match(inspectResult(partial,partial.plans[0]).issues[0],/임시 배정/)
+ assert.match(printReport(partial,'all'),/임시 배정/)
+ const next=mergeSubmissions(partial,[second]).state
+ assert.equal(resolveApart(next,false).length,0)
+ assert.equal(next.rules.filter(r=>r.fromClass).length,1)
+ assert.equal(next.plans.length,0)
+})
