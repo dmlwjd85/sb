@@ -1,9 +1,12 @@
 export const tags={multi:'다문화',special:'특수',high:'생활지도 상',mid:'생활지도 중',support:'학습부진',model:'모범',soccer:'축구',volley:'배구',out:'전출 예정'}
 const basics={name:'이름',sex:'성별',grade:'학년',prev:'기존 반',num:'번호',score:'점수',past:'5학년 때 반',note:'메모'}
-export const fields={...basics,...tags,life:'생활지도 등급',sport:'운동부',labels:'특성 묶음'}
+export const fields={...basics,...tags,life:'생활지도 등급',sport:'운동부',labels:'특성 묶음',apart:'떨어뜨릴 학생',together:'같이 둘 학생',fixed:'지정 반'}
 export const clean=v=>String(v??'').trim()
 const norm=s=>clean(s).toLowerCase().replace(/[\s_·.\-:\[\]()/\\*]/g,'')
 const aliases={
+ apart:'분리 분리학생 분리대상 떨어뜨릴학생 다른반 분리배정',
+ together:'함께 함께학생 함께할학생 같이둘학생 같은반 함께배정',
+ fixed:'지정반 지정학급',
  multi:'다문화 다문화학생 다문화가정 다문화여부',
  special:'특수 특수학생 특수교육 특수교육대상자 특수반 특수교육대상 특수학급 통합학급',
  high:'생활상 생활지도상 생활지도어려움 생활지도상더어려움',
@@ -101,7 +104,7 @@ export function parseRows(sheet){
   const sex=sexOf(read('sex')),score=scoreOf(read('score'))
   if(!sex&&read('sex'))warnings.sex++
   if(score===null&&read('score'))warnings.score++
-  rows.push({name,sex,tags:flags(read),past:read('past'),grade:read('grade'),prev:read('prev')||sheet.fallback||'',num:read('num'),score,note:read('note'),fixed:0})
+  rows.push({name,sex,tags:flags(read),apart:read('apart'),together:read('together'),destination:read('fixed'),past:read('past'),grade:read('grade'),prev:read('prev')||sheet.fallback||'',num:read('num'),score,note:read('note'),fixed:0})
  }
  return {rows,warnings}
 }

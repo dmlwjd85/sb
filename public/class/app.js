@@ -1,3 +1,4 @@
+import {showGuide,guideButton} from './tutorial.js'
 import {rankEditor} from './ranking.js'
 import {dashboard,breakdown,printReport,ratioBar} from './reports.js'
 import {classCloud,schoolYear,sharedSchool} from './cloud.js'
@@ -5,7 +6,7 @@ import {classAccess,seal,unseal} from './locked.js'
 import {openAssignment,assignmentPublicKey} from './assignment.js'
 import firebase from './firebase-config.js'
 import {manualUI} from './manual.js'
-import {parseList,links} from './entry.js'
+import {parseList,links,importClassRows} from './entry.js'
 import {teacherWork,roomName,classFile,mergeSubmissions,revise,reassign} from './workflow.js'
 import {enableBoard} from './board.js'
 import {fields,tags,headCount,editPlacement,rosterNumbers,originalOrder as order,scoreOf,stats,inspect,allocate,rebalance,tables,parseRows,infer,keyOf} from './engine.js'
@@ -40,7 +41,7 @@ function toast(text){
 function message(t){const box=$('#error');if(box&&modal.open){box.textContent=t;box.hidden=false;box.scrollIntoView({block:'nearest'})}else toast(t)}
 function dialog(title,body,foot='',cls=''){
  modal.className=cls
- modal.innerHTML='<div class="dhead"><h2>'+esc(title)+'</h2>'+square('cancel','닫기','x')+'</div><div class="dbody">'+body+'<div id="error" role="alert" hidden></div></div>'+(foot?'<div class="dfoot">'+foot+'</div>':'')
+ modal.innerHTML='<div class="dhead"><h2>'+esc(title)+'</h2>'+guideButton(cls)+square('cancel','닫기','x')+'</div><div class="dbody">'+body+'<div id="error" role="alert" hidden></div></div>'+(foot?'<div class="dfoot">'+foot+'</div>':'')
  if(!modal.open)modal.showModal()
  modal.scrollTop=0
 }
@@ -69,10 +70,10 @@ let role='home',session=0,assignmentKey=null,pendingFile=null
 const teacher=()=>role==='teacher'
 const head=()=>role==='head'
 const manual=manualUI({$, $$, btn, esc, dialog, finish, opt, getState:()=>s, person, toast, message, isTeacher:teacher,
- commit(rows){
+ commit(rows,rules){
   remember(true)
-  if(teacher())s.people=[]
-  for(const p of rows)s.people.push({...p,id:p.id||++serial})
+  if(teacher()){s.people=rows;s.rules=rules;syncIds()}
+  else for(const p of rows)s.people.push({...p,id:++serial})
   modal.close();go(0)
  },
  saveRules(rules,change){
@@ -83,7 +84,7 @@ const manual=manualUI({$, $$, btn, esc, dialog, finish, opt, getState:()=>s, per
  }
 })
 const teacherTitles=['우리 반 명단','우리 반 조건']
-const teacherActions=new Set(('leave tab load sendRoom rotateClass backupRoom roomSave changeClassPin ranks downloadRoom unlockRoom excel add edit paste pasted template order rule unrule fix unfix undo redo submit nextStudent again delete cancel resolve fast batchTraits setTraits lines fillNames applyGrid headerRow sheet allSheets import').split(' '))
+const teacherActions=new Set(('leave tab load sendRoom rotateClass backupRoom roomSave changeClassPin ranks downloadRoom unlockRoom excel add edit paste pasted template order rule unrule fix unfix undo redo submit nextStudent again delete cancel resolve fast startGuide openMissing batchTraits setTraits lines fillNames applyGrid headerRow sheet allSheets import').split(' '))
 const homeActions=new Set(['startRoom','newRoom','storedRoom','openCloudRoom','enterHead','checkPin','cancel'])
 function canUse(act){
  if(role==='home')return homeActions.has(act)
@@ -174,8 +175,9 @@ function students(){
  if(!s.people.length){
   const tools=teacher()?btn('fast','빠른 입력','edit','primary big')+btn('excel','엑셀 불러오기','upload','big'):
     btn('refresh','제출 현황 확인','users','primary big')+btn('join','이전 파일 수합','open','big')+btn('excel','엑셀 불러오기','upload','big')
+  const intro=teacher()?btn('startGuide','입력 방법 따라하기','play','teacher-tour'):''
   const help=teacher()?'이름을 쉼표로 입력하거나 엑셀 표를 붙여넣고 학생별 특성을 체크하세요.':'담임이 저장·제출한 명단은 이 화면에 자동으로 반영됩니다.'
-  $('#pane').innerHTML='<section id="drop" class="hero"><div class="art"></div><div class="lead"><h2>'+(teacher()?'우리 반 명단 작성':'담임 제출 기다리는 중')+'</h2><p>'+help+'</p><div class="row">'+tools+'</div><div class="links">'+
+  $('#pane').innerHTML='<section id="drop" class="hero"><div class="art"></div><div class="lead">'+intro+'<h2>'+(teacher()?'우리 반 명단 작성':'담임 제출 기다리는 중')+'</h2><p>'+help+'</p><div class="row">'+tools+'</div><div class="links">'+
    (head()?btn('fast','빠른 입력','edit','text')+'<i></i>':'')+btn('add','직접 입력','plus','text')+'<i></i>'+btn('paste','표 붙여넣기','copy','text')+'<i></i>'+btn('template','기본 양식 받기','download','text')+'</div></div></section>'+
    (teacher()?'<div class="teacher-guide">'+icon('file')+'<span><b>저장·제출</b>을 누르면 학급 비밀번호를 설정하고 부장 선생님께 명단을 전달합니다.</span></div>':
     '<section class="card quick"><div class="apart"><h2>기본 배정 조건</h2>'+btn('tab:1','상세 설정'+icon('next'),'','text')+'</div>'+conditions()+'</section>')
@@ -184,18 +186,27 @@ function students(){
  const prevs=[...new Set(s.people.map(p=>p.prev).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko',{numeric:true}))
  const roomFilter=teacher()?'':'<select id="filter" aria-label="기존 반 필터">'+opt('','기존 반 전체',filter)+prevs.map(x=>opt(x,fmtClass(x),filter)).join('')+'</select>'
  const bottom=teacher()?btn('tab:1','우리 반 조건','settings'):'<b>학급 수</b>'+steps()+btn('tab:1','배정 조건 설정','settings')
- $('#pane').innerHTML=roomTools()+'<section class="card tablebox"><div class="tools apart"><div class="row"><label class="search">'+icon('search')+'<input id="query" placeholder="이름 또는 번호 검색" value="'+esc(query)+'"></label>'+roomFilter+btn('order',byRank?'성적순':sortByClass?'현 반·번호순':'입력 순서','','text')+'</div><div class="row">'+btn('fast',teacher()?'빠른 입력':'빠른 추가','edit','soft')+btn('batchTraits','특성 입력','users')+btn('paste','붙여넣기','copy')+btn('add','학생 추가','plus')+btn('excel','엑셀 불러오기','upload','soft')+'</div></div><div class="scroll"><table><thead><tr><th>순번</th><th>학생 이름</th><th>성별</th><th>학년</th><th>기존 반</th><th>번호</th><th>점수</th><th>순위</th><th>5학년 반</th><th>지정 반</th><th>학생 특성</th><th>메모</th><th>수정</th></tr></thead><tbody id="roster"></tbody></table></div></section><div class="bottom apart"><div class="row">'+bottom+'</div><div class="row">'+(s.plans.length?btn('tab:2','배정표 보기','grid'):'')+nextButton()+'</div></div>'
+ $('#pane').innerHTML=roomTools()+'<section class="card tablebox"><div class="tools apart"><div class="row"><label class="search">'+icon('search')+'<input id="query" placeholder="이름 또는 번호 검색" value="'+esc(query)+'"></label>'+roomFilter+btn('order',byRank?'성적순':sortByClass?'현 반·번호순':'입력 순서','','text')+'</div><div class="row">'+btn('fast',teacher()?'빠른 입력':'빠른 추가','edit','soft')+btn('batchTraits','특성 입력','users')+btn('paste','붙여넣기','copy')+btn('add','학생 추가','plus')+btn('excel','엑셀 불러오기','upload','soft')+'</div></div><div class="scroll"><table><thead><tr><th>순번</th><th>학생 이름</th><th>성별</th><th>학년</th><th>기존 반</th><th>번호</th><th>점수</th><th>순위</th><th>5학년 반</th><th>지정 반</th><th>학생 특성</th>'+(teacher()?'<th>함께·분리</th>':'')+'<th>메모</th><th>수정</th></tr></thead><tbody id="roster"></tbody></table></div></section><div class="bottom apart"><div class="row">'+bottom+'</div><div class="row">'+(s.plans.length?btn('tab:2','배정표 보기','grid'):'')+nextButton()+'</div></div>'
  roster()
 }
 function fmtClass(x){return x?String(x).replace(/반$/,'')+'반':'—'}
 const sexBadge=p=>p.sex?pill(p.sex,p.sex==='남'?'blue':'rose'):'—'
+function peerSummary(id){
+ if(!teacher())return ''
+ const links=s.rules.filter(r=>r.a===id||r.b===id)
+ const list=links.map(r=>{
+  const p=person(r.a===id?r.b:r.a)
+  return '<span class="'+(r.same?'connected':'separate')+'" title="'+esc(p.num+'번 '+p.name)+'">'+(r.same?'함께 ':'분리 ')+esc(p.num?p.num+'번':p.name)+'</span>'
+ })
+ return '<td class="peer-summary">'+list.join(' ')+'</td>'
+}
 function roster(){
  $('#roster').style.setProperty('--people',Math.max(1,s.people.length))
  const names=new Map()
  for(const p of s.people)names.set(p.name,(names.get(p.name)||0)+1)
  $('#roster').innerHTML=(byRank?[...s.people].sort((a,b)=>(a.rank||Infinity)-(b.rank||Infinity)||order(a,b)):sortByClass?[...s.people].sort(order):s.people).map((p,i)=>{
   if((filter&&filter!==p.prev)||query&&!(p.name+' '+p.num).includes(query))return ''
-  return '<tr data-act="edit:'+p.id+'"><td>'+(i+1)+'</td><td><strong>'+esc(p.name)+'</strong>'+(names.get(p.name)>1?' '+pill('동명이인','amber'):'')+'</td><td>'+sexBadge(p)+'</td>'+[p.grade,p.prev,p.num,p.score,p.rank?p.rank+'위':'',p.past,p.fixed?fmtClass(p.fixed):'',showTags(p),p.note].map(x=>'<td>'+esc(x??'')+'</td>').join('')+'<td>'+square('edit:'+p.id,'학생 수정','edit')+'</td></tr>'
+  return '<tr data-act="edit:'+p.id+'"><td>'+(i+1)+'</td><td><strong>'+esc(p.name)+'</strong>'+(names.get(p.name)>1?' '+pill('동명이인','amber'):'')+'</td><td>'+sexBadge(p)+'</td>'+[p.grade,p.prev,p.num,p.score,p.rank?p.rank+'위':'',p.past,p.fixed?fmtClass(p.fixed):'',showTags(p)].map(x=>'<td>'+esc(x??'')+'</td>').join('')+peerSummary(p.id)+'<td>'+esc(p.note)+'</td><td>'+square('edit:'+p.id,'학생 수정','edit')+'</td></tr>'
  }).join('')||'<tr><td colspan="13">검색 결과가 없습니다.</td></tr>'
 }
 function changeK(k){
@@ -573,7 +584,7 @@ function readFiles(files){
    for(const sh of imports)sh.use=classTabs.includes(sh)
    which=imports.indexOf(classTabs[0])
   }
-  dialog('불러올 명단 확인','<div id="sheetbar"></div><div id="mapping"></div><div id="preview"></div>'+(data.errors.length?'<p class="warnings">'+data.errors.map(esc).join('<br>')+'</p>':'')+(s.people.length?'<label class="row">기존 명단 처리<select id="merge"><option value="add">기존 명단에 추가</option><option value="replace" '+(s.demo?'selected':'')+'>새 명단으로 교체</option></select></label>':'')+'<p class="hint">선택한 열만 가져옵니다. 학생 특성은 O, 1, 해당 등으로 표시하세요. 빈칸, X, 0은 제외합니다.</p>',btn('cancel','취소')+btn('import','명단 적용','','primary'),'wide')
+  dialog('불러올 명단 확인','<div id="sheetbar"></div><div id="mapping"></div><div id="preview"></div>'+(data.errors.length?'<p class="warnings">'+data.errors.map(esc).join('<br>')+'</p>':'')+(s.people.length?'<label class="row">기존 명단 처리<select id="merge"><option value="add">기존 명단에 추가</option><option value="replace" '+(s.demo?'selected':'')+'>새 명단으로 교체</option></select></label>':'')+'<p class="hint">선택한 열만 가져옵니다. 학생 특성은 O, 1, 해당 등으로 표시하세요. 빈칸, X, 0은 제외합니다.</p>',btn('cancel','취소')+btn('import','명단 적용','','primary'),'wide workbook-import')
   mapUI()
  }
  worker.postMessage(files)
@@ -590,7 +601,7 @@ function rawView(sh){
 function mapUI(){
  const sh=imports[which];sheetBar()
  const pos=(k,t,min)=>'<label>'+t+'<input id="'+k+'" type="number" value="'+sh[k]+'" min="'+min+'" max="'+sh.data.length+'"></label>'
- $('#mapping').innerHTML=rawView(sh)+'<div class="maptop">'+pos('header','제목 행 (없으면 0)',0)+pos('first','학생 시작 행',1)+pos('last','마지막 행',1)+'<label>빈 기존 반 채우기<input id="fallback" placeholder="예) 1반" value="'+esc(sh.fallback)+'"></label></div><div class="mapcols">'+Object.entries(fields).map(([k,label],i)=>(i===8?'</div><details '+''+'><summary>학생 특성 열 연결 · 다문화, 특수, 생활지도, 운동부, 전출 예정 등</summary><div class="mapcols">':'')+'<label>'+label+(k==='name'?' *':'')+'<select data-column="'+k+'">'+opt('','사용 안 함',sh.map[k])+Array.from({length:sh.width},(_,i)=>opt(i,colName(i)+' · '+(sh.data[sh.header-1]?.[i]||sh.data[sh.first-1]?.[i]||'빈 열').slice(0,24),sh.map[k])).join('')+'</select></label>').join('')+'</div></details>'
+ $('#mapping').innerHTML=rawView(sh)+'<div class="maptop">'+pos('header','제목 행 (없으면 0)',0)+pos('first','학생 시작 행',1)+pos('last','마지막 행',1)+'<label>빈 기존 반 채우기<input id="fallback" placeholder="예) 1반" value="'+esc(sh.fallback)+'"></label></div><div class="mapcols">'+Object.entries(fields).map(([k,label],i)=>(i===8?'</div><details '+''+'><summary>특성·조건 열 연결 · 생활지도, 운동부, 전출, 함께·분리, 지정 반 등</summary><div class="mapcols">':'')+'<label>'+label+(k==='name'?' *':'')+'<select data-column="'+k+'">'+opt('','사용 안 함',sh.map[k])+Array.from({length:sh.width},(_,i)=>opt(i,colName(i)+' · '+(sh.data[sh.header-1]?.[i]||sh.data[sh.first-1]?.[i]||'빈 열').slice(0,24),sh.map[k])).join('')+'</select></label>').join('')+'</div></details>'
  preview()
 }
 function validateSheet(sh){
@@ -603,7 +614,9 @@ function preview(){
  const {rows,warnings:w}=parseRows({...sh,first:Math.max(1,sh.first),last:Math.min(sh.data.length,sh.last)})
  const n=imports.filter(x=>x.use&&!validateSheet(x)).reduce((a,x)=>a+parseRows(x).rows.length,0)
  const warnings=[problem,sh.use?'':'현재 시트는 선택하지 않았습니다.',w.noName?'이름 없는 행 '+w.noName+'개 제외':'',w.skip?'제목·합계 '+w.skip+'개 제외':'',w.sex?'성별 확인 필요 '+w.sex+'명':'',w.score?'숫자가 아닌 점수 '+w.score+'개':''].filter(Boolean)
- $('#preview').innerHTML='<div class="apart"><b>미리보기 · '+rows.length+'명</b><small>선택 합계 '+n+'명</small></div>'+(warnings.length?'<div class="warnings">'+warnings.map(esc).join(' · ')+'</div>':'')+'<div class="scroll mini"><table><thead><tr>'+[...manualFields.map(k=>fields[k]),'학생 특성'].map(t=>'<th>'+t+'</th>').join('')+'</tr></thead><tbody>'+rows.slice(0,100).map(r=>'<tr>'+[...manualFields.map(k=>r[k]),showTags(r)].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'+(rows.length>100?'<small>앞 100명을 표시하고 전체를 가져옵니다.</small>':'')
+ const extra=[['apart','분리'],['together','함께'],['destination','지정 반']].filter(([k])=>rows.some(p=>p[k]))
+ if(teacher()&&rows.some(p=>!p.num))warnings.push('빈 번호는 사용하지 않은 번호로 순서대로 채웁니다.')
+ $('#preview').innerHTML='<div class="apart"><b>미리보기 · '+rows.length+'명</b><small>선택 합계 '+n+'명</small></div>'+(warnings.length?'<div class="warnings">'+warnings.map(esc).join(' · ')+'</div>':'')+'<div class="scroll mini"><table><thead><tr>'+[...manualFields.map(k=>fields[k]),'학생 특성',...extra.map(x=>x[1])].map(t=>'<th>'+t+'</th>').join('')+'</tr></thead><tbody>'+rows.slice(0,100).map(r=>'<tr>'+[...manualFields.map(k=>r[k]),showTags(r),...extra.map(x=>r[x[0]])].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'+(rows.length>100?'<small>앞 100명을 표시하고 전체를 가져옵니다.</small>':'')
  $('#error').hidden=true
  $('[data-act="import"]').textContent=n+'명 가져오기'
 }
@@ -631,10 +644,13 @@ function applyImport(){
  let dup=0
  for(const p of rows){if(seen.has(fullname(p)))dup++;seen.add(fullname(p))}
  if(dup&&!confirm('이름과 학년·반·번호가 같은 행이 '+dup+'개 있습니다. 중복을 포함해 가져올까요?'))return
+ let incoming
+ try{incoming=importClassRows(replace?[]:s.people,replace?[]:s.rules,rows,serial,s.k,teacher())}
+ catch(e){return message(e.message)}
  remember(true)
- if(replace){s.people=[];s.rules=[];s.head=0}
+ if(replace)s.head=0
  s.demo=false
- for(const p of rows)s.people.push({...p,id:++serial})
+ s.people=incoming.people;s.rules=incoming.rules;syncIds()
  modal.close();go(0);toast(rows.length+'명을 불러왔습니다.')
 }
 async function workbook(template,statsOnly=false){
@@ -652,7 +668,7 @@ async function workbook(template,statsOnly=false){
   X.utils.book_append_sheet(book,ws,name)
  }
  const keys=['grade','prev','num','name','sex','score','past',...Object.keys(tags),'note']
- if(template)add('학생 명단',[keys.map(k=>fields[k])])
+ if(template)add('학생 명단',[[...keys,'apart','together','fixed'].map(k=>fields[k])])
  else{
   const {groups,summary,issues}=inspect(s,plan())
   const details=$('#includeDetails')?.checked
@@ -925,6 +941,10 @@ async function rotateClass(){
   modal.close();toast('학급 비밀번호를 변경했습니다.')
  })
 }
+function reviewMissing(){
+ const n=s.people.filter(p=>!p.sex).length
+ return n?btn('openMissing','성별 미입력 '+n+'명 확인','next','missing-action'):''
+}
 function saveRoom(){
  if(!teacher()||!s.people.length)return
  if(s.people.some(p=>p.rank)&&s.people.some(p=>!p.rank)){
@@ -935,7 +955,7 @@ function saveRoom(){
  const address=first&&!registration?'<label>학교 공통 주소<input id="schoolURL" type="url" placeholder="교직원 공통 주소를 붙여넣으세요" autocomplete="off"></label>':''
  const fields=first?address+roomField('roomPassword','학급 비밀번호 설정')+roomField('passwordCheck','비밀번호 확인'):renew?roomField('roomPassword','학급 비밀번호를 다시 확인합니다.'):''
  const note=first?'이 반을 다시 열 때 쓸 비밀번호를 정하세요. 8자 이상을 권장합니다. 이미 제출된 반은 덮어쓰지 않습니다.':'수정한 명단과 조건을 암호화해 저장하고 부장 선생님께 전달합니다.'
- dialog(first?'처음 저장·제출':'우리 반 저장·제출','<div class="pin-fields"><p class="save-summary"><b>'+esc(s.room.year+'학년도 '+roomName(s.room))+'</b> · 학생 '+s.people.length+'명 · 조건 '+s.rules.length+'건</p>'+fields+'<p class="hint">'+note+'</p></div>',finish('sendRoom','저장·제출'))
+ dialog(first?'처음 저장·제출':'우리 반 저장·제출','<div class="pin-fields"><p class="save-summary"><b>'+esc(s.room.year+'학년도 '+roomName(s.room))+'</b> · 학생 '+s.people.length+'명 · 조건 '+s.rules.length+'건</p>'+reviewMissing()+fields+'<p class="hint">'+note+'</p></div>',finish('sendRoom','저장·제출'),'submit-room')
  $('#roomPassword')?.focus()
 }
 async function sendRoom(){
@@ -1032,7 +1052,7 @@ function mergeInbox(automatic=false){
  s=state;syncIds();render()
 }
 async function refresh(){
- if(!headAuth||inbox.loading)return
+ if(!headAuth||inbox.loading||$('#walkthrough'))return
  const target=inbox,previous=target.items.map(item=>item.revision).join()
  target.loading=true
  try{
@@ -1045,7 +1065,7 @@ async function refresh(){
    catch{result.failures.push({room:item.room,message:'명단 형식을 확인하세요.'})}
   }
   Object.assign(target,{...result,items,stamp:Date.now()})
-  if(!dirty&&!s.demo&&!s.plans.length&&!modal.open&&tab===0&&(!s.people.length||s.source)&&!history.length&&!$('#query')?.matches(':focus'))mergeInbox(true)
+  if(!dirty&&!s.demo&&!s.plans.length&&!modal.open&&!$('#walkthrough')&&tab===0&&(!s.people.length||s.source)&&!history.length&&!$('#query')?.matches(':focus'))mergeInbox(true)
   else if(pendingRooms().length&&tab!==0&&previous!==items.map(item=>item.revision).join())toast('새 제출본이 있습니다. 학생 명단에서 확인하세요.')
  }catch(e){if(target===inbox){target.message=e.message;target.authError=!!e.authError}}
  finally{target.loading=false;if(target===inbox)renderInbox()}
@@ -1089,7 +1109,7 @@ function nextRecord(id){
 }
 function roomTools(){
  const rooms=new Set(s.people.filter(p=>p.prev).map(roomName))
- if(teacher())return '<div class="room-tools apart"><span>'+esc(s.room.year)+'학년도 · '+(dirty?'저장하지 않은 변경 사항':teacherSession?.revision?'제출 완료 · '+showTime(teacherSession.revision):'아직 제출하지 않았습니다.')+'</span>'+btn('ranks',s.people.some(p=>p.rank)?'성적 순위 수정':'성적 순위 정하기','chart','soft')+'</div>'
+ if(teacher())return '<div class="room-tools apart"><span>'+esc(s.room.year)+'학년도 · '+(dirty?'저장하지 않은 변경 사항':teacherSession?.revision?'제출 완료 · '+showTime(teacherSession.revision):'아직 제출하지 않았습니다.')+'</span><div class="row">'+reviewMissing()+btn('ranks',s.people.some(p=>p.rank)?'성적 순위 수정':'성적 순위 정하기','chart','soft')+'</div></div>'
  return '<div class="room-tools apart"><b>'+rooms.size+'개 반 · '+s.people.length+'명</b><div class="row">'+btn('backupRoom','반별 백업','download','text')+btn('join','이전 파일 수합','open','text')+'</div></div>'
 }
 function chooseRoom(){
@@ -1194,7 +1214,11 @@ function ranks(){
 }
 const acts={
  ranks,
- fast:manual.fast,lines:manual.lines,fillNames:manual.fillNames,applyGrid:manual.applyGrid,resolve:manual.resolve,
+ fast:manual.fast,startGuide:()=>{
+  if(!teacher())return
+  manual.fast()
+  showGuide('grid',$('#batchNames'))
+ },openMissing:manual.openMissing,lines:manual.lines,fillNames:manual.fillNames,applyGrid:manual.applyGrid,resolve:manual.resolve,
  checkPin,pinSettings:()=>gate(true),enterHead:()=>gate(),leave,
  startRoom,newRoom,storedRoom,openCloudRoom,changeClassPin,rotateClass,sendRoom,roomSave:saveRoom,backupRoom:chooseRoom,unlockRoom,downloadRoom,
  refresh,renew,renewAccess,resetClass,issueTemporary,copyTemp,sharedAddress,copySchool,acceptRooms:()=>{try{mergeInbox()}catch(e){message(e.message)}},join:()=>$('#rooms').click(),

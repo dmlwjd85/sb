@@ -12,11 +12,14 @@ export function quickRows(text,target='name',room={}){
  if(table.length>3001)throw Error('한 작업당 3,000명까지 가능합니다.')
  const width=Math.max(...table.map(row=>row.length))
  let keys
- if(first.includes('name')||(first.filter(Boolean).length>=2)||(table.length>1&&width===1&&['score','num','sex','past','note'].includes(first[0]))){
+ if(first.includes('name')||(first.filter(Boolean).length>=2)||(table.length>1&&width===1&&['score','num','sex','past','note','apart','together','fixed'].includes(first[0]))){
   keys=first
   table.shift()
  }else if(width===1)keys=[target]
- else if(['sex','score','past','note'].includes(target)){
+ else if(['apart','together','fixed'].includes(target)){
+  const order=['apart','together','fixed']
+  keys=order.slice(order.indexOf(target))
+ }else if(['sex','score','past','note'].includes(target)){
   const order=['sex','score','past','note']
   keys=order.slice(order.indexOf(target))
  }else{
@@ -37,6 +40,7 @@ export function quickRows(text,target='name',room={}){
    if(values[k]&&room[k]&&parseInt(values[k])!==parseInt(room[k]))fail('선택한 학년·반과 다릅니다.')
    delete values[k]
   }
+  if(values.fixed)values.fixed=values.fixed.replace(/반$/,'')
   if(values.num)values.num=values.num.replace(/번$/,'')
   if(values.sex){
    values.sex=sexOf(values.sex)

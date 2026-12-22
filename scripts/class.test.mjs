@@ -424,3 +424,43 @@ test('반 비밀번호 초기화 후 명단 원본과 배정용 접근은 유지
  assert.deepEqual(await unseal(two,{access:other}),{room:2})
  await assert.rejects(rotateTeacherAccess(await seal(roster,publicKey),privateKey,next))
 })
+
+import {editPeers} from '../public/class/peer-grid.js'
+import {importClassRows} from '../public/class/entry.js'
+test('빠른 입력과 엑셀에서 함께·분리, 지정 반 열을 같은 방식으로 읽는다',()=>{
+ const text='학년\t반\t이름\t번호\t떨어뜨릴 학생\t같이 둘 학생\t지정 반\n5\t2\t김봄\t1\t2,3\t4\t3반'
+ const [quick]=quickRows(text)
+ assert.equal(quick.apart,'2,3')
+ assert.equal(quick.together,'4')
+ assert.equal(quick.fixed,'3')
+ const data=text.split('\n').map(r=>r.split('\t'))
+ const [file]=parseRows({...tables(data)[0],data,last:data.length}).rows
+ assert.deepEqual([file.apart,file.together,file.destination],['2,3','4','3반'])
+})
+test('늦게 등장하는 학생도 번호로 연결하고 양쪽에서 수정하거나 해제할 수 있다',()=>{
+ const rows=['김봄','이여름','이여름','박가을'].map((name,i)=>({grade:'5',prev:'3',name,num:i===1?'2':'',tags:[]}))
+ Object.assign(rows[0],{apart:'2, 3',together:'4',destination:'2반'})
+ const {people,rules}=importClassRows([],[],rows,10,9,true)
+ assert.deepEqual(people.map(p=>p.num),['1','2','3','4'])
+ assert.equal(people[0].fixed,2)
+ assert.deepEqual(rules,[{a:11,b:12,same:false},{a:11,b:13,same:false},{a:11,b:14,same:true}])
+ assert.equal(rows[0].num,'')
+ assert.equal(people[0].apart,undefined)
+ assert.deepEqual(editPeers(people,rules,12,'apart',''),rules.slice(1))
+ assert.throws(()=>editPeers(people,rules,11,'apart','이여름'),/여러 명/)
+ assert.throws(()=>editPeers(people,rules,11,'apart','1'),/본인/)
+ assert.throws(()=>editPeers(people,rules,14,'together','이여름, 2'),/여러 명/)
+ assert.throws(()=>editPeers(people,rules,14,'together','1, 2'),/겹칩니다/)
+ assert.equal(rules.length,3)
+})
+test('엑셀 조건을 가져올 때 다른 반의 같은 번호와 혼동하지 않고 잘못된 조건을 거부한다',()=>{
+ const existing=[{id:9,prev:'1',grade:'5',num:'1',name:'김봄'}]
+ const rows=['박여름','오가을'].map((name,i)=>({grade:'5',prev:'2',name,num:String(i+1),tags:[]}))
+ rows[1].apart='1'
+ assert.deepEqual(importClassRows(existing,[],rows,9,9).rules,[{a:11,b:10,same:false}])
+ rows[1].apart='김봄'
+ assert.throws(()=>importClassRows(existing,[],rows,9,9),/명단에 없습니다/)
+ rows[1].destination='10반'
+ assert.throws(()=>importClassRows(existing,[],rows,9,9),/지정 반/)
+ assert.equal(existing.length,1)
+})

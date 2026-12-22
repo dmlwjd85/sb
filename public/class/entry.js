@@ -75,3 +75,33 @@ export function mergeRules(people,current,added){
  }
  return [...pairs.values()]
 }
+
+// Resolve the links after all rows have IDs. This lets a spreadsheet refer
+// to a student on a later row without committing a partial import.
+export function importClassRows(existing,rules,rows,serial,k,autoNumbers=false){
+ const numberKey=n=>String(n).trim().replace(/번$/,'').replace(/^0+(?=\d)/,'')
+ const used=new Set([...existing,...rows].map(p=>numberKey(p.num)))
+ let next=1
+ const additions=rows.map(({apart,together,destination,...row})=>{
+  if(autoNumbers&&!row.num){
+   while(used.has(String(next)))next++
+   row.num=String(next++)
+  }
+  const fixed=String(destination||'0').replace(/반$/,'')
+  if(!/^\d+$/.test(fixed)||Number(fixed)>k)throw Error(row.name+' 학생의 지정 반을 1~'+k+'반 중에서 선택하세요.')
+  if(row.tags.includes('high')&&row.tags.includes('mid'))throw Error(row.name+' 학생의 생활지도 상·중을 하나만 선택하세요.')
+  return {...row,fixed:Number(fixed),id:++serial}
+ })
+ const all=[...existing,...additions],added=[]
+ for(const [i,p] of additions.entries()){
+  for(const key of ['apart','together']){
+   const value=rows[i][key]
+   if(!value)continue
+   const list=all.filter(q=>room(q.prev)===room(p.prev)&&q.grade===p.grade)
+   try{
+    for(const id of parseList(list,value,p.id))added.push({a:p.id,b:id,same:key==='together'})
+   }catch(e){throw Error(shortName(p)+' · '+(key==='apart'?'분리':'함께')+' · '+e.message)}
+  }
+ }
+ return {people:all,rules:mergeRules(all,rules,added)}
+}

@@ -1,6 +1,9 @@
+import {peerGrid} from './peer-grid.js'
 import {quickRows} from './quick-entry.js'
 import {tags,scoreOf} from './engine.js'
 import {parts,entryToken,parseList,links,mergeRules,shortName,resolveList} from './entry.js'
+
+export const guidedInput=true
 
 export function manualUI({$, $$, btn, esc, dialog, finish, opt, getState, person, toast, message, isTeacher, commit, saveRules}){
  const flagFields=selected=>'<div class="taglist">'+Object.entries(tags).map(([k,t])=>'<label class="row"><input type="checkbox" name="flag" value="'+k+'" '+(selected?.includes(k)?'checked':'')+'>'+t+'</label>').join('')+'</div>'
@@ -74,16 +77,21 @@ export function manualUI({$, $$, btn, esc, dialog, finish, opt, getState, person
  function moreRows(){
   const first=$$('#gridBody tr').length
   addLines(5)
+  peers()?.mode(false)
   cell($$('#gridBody tr')[first],'name').focus()
  }
+ const grid=()=>$('#gridBody')
+ const peers=()=>grid().peers
+ let rowSerial=0
  const traitLabels={high:'생활 상',mid:'생활 중',support:'학습부진',out:'전출'}
  const columns=Object.entries(tags)
  const traitHeads=columns.map(([k,label])=>'<th class="trait" title="'+label+'">'+(traitLabels[k]||label)+'</th>').join('')
  function gridRow(number,p={}){
   const field=(k,label,value,mode='text')=>'<input aria-label="'+number+'번째 '+label+'" data-key="'+k+'" value="'+esc(value)+'" inputmode="'+mode+'" autocomplete="off">'
-  const traits=columns.map(([k,label])=>'<td class="trait"><button type="button" data-trait="'+k+'" title="'+label+'" aria-label="'+number+'번째 '+label+'" aria-pressed="'+!!p.tags?.includes(k)+'"></button></td>').join('')
-  const sexes=['남','여'].map(v=>'<button type="button" data-sex="'+v+'" aria-label="'+number+'번째 '+v+'" aria-pressed="'+(p.sex===v)+'">'+v+'</button>').join('')
-  return '<tr data-id="'+(p.id||0)+'"><td>'+field('num','번호',p.num??number,'numeric')+'</td><td>'+field('name','이름',p.name)+'</td><td><div class="pair">'+sexes+'</div></td><td>'+field('score','점수',p.score,'decimal')+'</td><td>'+field('past','5학년 때 반',p.past,'numeric')+'</td>'+traits+'<td>'+field('note','메모',p.note)+'</td></tr>'
+  const traits=columns.map(([k,label],i)=>'<td class="trait"><button type="button" tabindex="'+(i?-1:0)+'" data-trait="'+k+'" title="'+label+'" aria-label="'+number+'번째 '+label+'" aria-pressed="'+!!p.tags?.includes(k)+'"></button></td>').join('')
+  const sexes=['남','여'].map(v=>'<button type="button" tabindex="'+(v===(p.sex||'남')?0:-1)+'" data-sex="'+v+'" aria-label="'+number+'번째 '+v+'" aria-pressed="'+(p.sex===v)+'">'+v+'</button>').join('')
+  const others=getState().room?'<td class="peer-col">'+field('apart','떨어뜨릴 학생','')+'</td><td class="peer-col">'+field('together','같이 둘 학생','')+'</td><td class="peer-col">'+field('fixed','지정 반',p.fixed||'','numeric')+'</td>':''
+  return '<tr data-uid="'+(p.id||++rowSerial)+'" data-id="'+(p.id||0)+'"><td>'+field('num','번호',p.num??number,'numeric')+'</td><td>'+field('name','이름',p.name)+'</td><td><div class="pair">'+sexes+'</div></td><td>'+field('score','점수',p.score,'decimal')+'</td><td>'+field('past','5학년 때 반',p.past,'numeric')+'</td>'+traits+'<td>'+field('note','메모',p.note)+'</td>'+others+'</tr>'
  }
  function addLines(count){
   const start=$$('#gridBody tr').length
@@ -91,25 +99,50 @@ export function manualUI({$, $$, btn, esc, dialog, finish, opt, getState, person
   $('#gridBody').insertAdjacentHTML('beforeend',Array.from({length:count},(_,i)=>gridRow(start+i+1,{num:next+i+1})).join(''))
  }
  function counts(){
-  const rows=$$('#gridBody tr').filter(r=>r.querySelector('[data-key=name]').value.trim())
-  for(const r of $$('#gridBody tr')){
-   r.classList.toggle('missing-sex',!!cell(r,'name').value.trim()&&!r.querySelector('[data-sex][aria-pressed=true]'))
+  let n=0,male=0,female=0
+  for(const r of grid().rows){
+   const named=!!cell(r,'name').value.trim()
+   const sex=r.querySelector('[data-sex][aria-pressed=true]')?.dataset.sex
+   r.classList.toggle('missing-sex',named&&!sex)
+   if(!named)continue
+   n++
+   if(sex==='남')male++
+   if(sex==='여')female++
   }
-  const total=v=>rows.filter(r=>r.querySelector('[data-sex='+v+'][aria-pressed=true]')).length
-  const male=total('남'),female=total('여'),blank=rows.length-male-female
-  $('#batchCount').textContent='총 '+rows.length+'명   ·   남 '+male+'   ·   여 '+female+(blank?'   ·   성별 미입력 '+blank:'')
+  $('#batchCount').textContent='총 '+n+'명   ·   남 '+male+'   ·   여 '+female
+  const missing=$('#missingSex')
+  missing.hidden=n===male+female
+  missing.textContent='성별 미입력 '+(n-male-female)+'명 ↗'
+ }
+ function goMissing(){
+  peers()?.mode(false)
+  const target=grid().querySelector('.missing-sex [data-sex]')
+  target?.focus()
+  target?.scrollIntoView({block:'nearest'})
  }
  function fast(){
-  const {people,room}=getState()
+  const {people,room,rules}=getState()
+  rowSerial=Math.max(0,...people.map(p=>p.id))
   const existing=room?people.slice().sort((a,b)=>a.num.localeCompare(b.num,'ko',{numeric:true})):[]
   const form=room?'':'<label>학년<input id="batchGrade" type="number" min="1" max="6" value="5"></label><label>기존 반<input id="batchRoom" type="number" min="1" max="12" value="1"></label>'
+  const extra=room?'<th class="peer-col">떨어뜨릴 학생</th><th class="peer-col">같이 둘 학생</th><th class="peer-col">지정 반</th>':''
   dialog(room?room.grade+'학년 '+room.prev+'반 빠른 입력':'한 반씩 빠른 추가',
-   '<div class="batch-top row">'+form+'<div class="batch-add"><input id="batchNames" aria-label="이름 또는 엑셀 표 추가" placeholder="이름을 쉼표로 입력 또는 엑셀 표 붙여넣기" autocomplete="off">'+btn('fillNames','명단에 추가','plus','soft')+'</div><b id="batchCount" aria-live="polite"></b></div>'+
-   '<div class="grid-scroll"><table class="batch"><thead><tr><th>번호</th><th>이름</th><th>성별</th><th>점수</th><th>5학년 반</th>'+traitHeads+'<th>메모</th></tr></thead><tbody id="gridBody">'+existing.map((p,i)=>gridRow(i+1,p)).join('')+'</tbody></table></div>',
-   '<div class="row grid-help">'+btn('lines','5줄 추가','plus','text')+'<span>Enter ↓　Shift + Enter ↑　Tab →　·　빈 줄은 건너뜁니다.</span></div>'+finish('applyGrid','명단 적용'),'wide grid-dialog')
+   '<div class="batch-top row">'+form+'<div class="batch-add"><input id="batchNames" aria-label="이름 또는 엑셀 표 추가" placeholder="이름을 쉼표로 입력 또는 엑셀 표 붙여넣기" autocomplete="off">'+btn('fillNames','명단에 추가','plus','soft')+'</div><b id="batchCount" aria-live="polite"></b><button type="button" id="missingSex" hidden></button></div>'+
+   '<div class="grid-layout"><div class="grid-scroll"><table class="batch"><thead><tr><th>번호</th><th>이름</th><th>성별</th><th>점수</th><th>5학년 반</th>'+traitHeads+'<th>메모</th>'+extra+'</tr></thead><tbody id="gridBody">'+existing.map((p,i)=>gridRow(i+1,p)).join('')+'</tbody></table></div><aside id="peerPicker"></aside></div>',
+   '<div class="row grid-help">'+btn('lines','5줄 추가','plus','text')+'<span>Enter ↓　Shift + Enter ↑　Tab →　·　성별 칸에서 1 남 / 2 여</span></div>'+finish('applyGrid','명단 적용'),'wide grid-dialog')
   addLines(Math.max(0,24-existing.length))
+  if(room){
+   $('.grid-dialog .dhead h2').insertAdjacentHTML('afterend','<div class="grid-modes"><button type="button" data-grid-mode="basic" aria-pressed="true">기본 정보·특성</button><button type="button" data-grid-mode="peers" aria-pressed="false">함께·분리<span id="linkCount"></span></button></div>')
+   grid().peers=peerGrid(grid(),rules,esc,edited,room)
+  }
   counts()
+  $('#missingSex').onclick=goMissing
   $('#batchNames').focus()
+ }
+ function openMissing(){
+  if(!isTeacher())return
+  fast()
+  goMissing()
  }
  const cell=(row,key)=>row.querySelector('[data-key='+key+']')
  function pasteGrid(text,el){
@@ -118,6 +151,9 @@ export function manualUI({$, $$, btn, esc, dialog, finish, opt, getState, person
   const targetKey=el.dataset.sex?'sex':el.dataset.key||'name'
   const entries=quickRows(text,targetKey,room)
   if(!entries.length)return true
+  const incoming=entries.some(p=>'apart' in p||'together' in p||'fixed' in p)
+  if(incoming&&!peers())throw Error('함께·분리 및 지정 반 열은 담임용 빠른 입력에서 사용할 수 있습니다.')
+  if(entries.some(p=>p.fixed&&(!/^\d+$/.test(p.fixed)||+p.fixed>getState().k)))throw Error('지정 반은 1~'+getState().k+'반 중에서 입력하세요.')
   const rows=$$('#gridBody tr')
   const filled=r=>Number(r.dataset.id)||r.querySelector('[aria-pressed=true]')||[...r.querySelectorAll('input:not([data-key=num])')].some(v=>v.value.trim())
   const start=top?rows.findLastIndex(filled)+1:rows.indexOf(el.closest('tr'))
@@ -128,7 +164,7 @@ export function manualUI({$, $$, btn, esc, dialog, finish, opt, getState, person
    const row=rows[start+i]
    if(!row)return false
    return Object.entries(p).some(([k,v])=>{
-    if(k==='tags')return false
+    if(['tags','apart','together'].includes(k))return false
     if(k==='sex')return !!row.querySelector('[data-sex][aria-pressed=true]')&&row.querySelector('[data-sex][aria-pressed=true]').dataset.sex!==v
     return (k!=='num'||filled(row))&&cell(row,k).value&&cell(row,k).value!==v
    })
@@ -142,6 +178,11 @@ export function manualUI({$, $$, btn, esc, dialog, finish, opt, getState, person
      for(const b of row.querySelectorAll('[data-sex]'))b.setAttribute('aria-pressed',b.dataset.sex===v)
     }else if(k==='tags'){
      for(const tag of v)toggleTrait(row.querySelector('[data-trait='+tag+']'),true)
+    }else if(k==='apart'||k==='together'){
+     if(!v)continue
+     const input=cell(row,k)
+     input.value=[input.value,v].filter(Boolean).join(', ')
+     input.dataset.pending='add'
     }else if(k!=='num'||v)cell(row,k).value=v
    }
   })
@@ -149,6 +190,13 @@ export function manualUI({$, $$, btn, esc, dialog, finish, opt, getState, person
   edited()
   $('#error').hidden=true
   counts()
+  if(peers()){
+   const error=peers().flush()
+   if(error){peers().mode(true,error);message(error.title);return true}
+   if(incoming)peers().mode(true,cell(target[0],targetKey==='together'?'together':'apart'))
+   else if(top)peers().mode(false)
+  }
+  if(incoming&&top)return true
   if(targetKey==='sex')target.at(-1).querySelector('[data-sex]').focus()
   else cell(target.at(-1),targetKey).focus()
   return true
@@ -176,33 +224,46 @@ export function manualUI({$, $$, btn, esc, dialog, finish, opt, getState, person
    const state=getState()
    const room=state.room||{grade:$('#batchGrade').value,prev:$('#batchRoom').value}
    if(!state.room&&(!room.grade||!room.prev||!$('#batchGrade').checkValidity()||!$('#batchRoom').checkValidity()))throw Error('학년과 기존 반을 확인해 주세요.')
+   const problem=peers()?.flush()
+   if(problem){peers().mode(true,problem);throw Error(problem.title)}
    const used=new Set(),people=[],old=new Map(state.people.map(p=>[p.id,p]))
    for(const [i,row] of $$('#gridBody tr').entries()){
-    const {num,name,score,past,note}=Object.fromEntries([...row.querySelectorAll('input')].map(e=>[e.dataset.key,e.value.trim()]))
+    const {num,name,score,past,note,fixed='',apart,together}=Object.fromEntries([...row.querySelectorAll('input')].map(e=>[e.dataset.key,e.value.trim()]))
     const id=Number(row.dataset.id),sex=row.querySelector('[data-sex][aria-pressed=true]')?.dataset.sex||''
     const selected=[...row.querySelectorAll('[data-trait][aria-pressed=true]')].map(t=>t.dataset.trait)
-    if(!name&&!id&&!score&&!sex&&!note&&!past&&!selected.length)continue
-    const check=(k,msg)=>{row.querySelector('[data-key='+k+']').focus();throw Error((i+1)+'번째 줄 · '+msg)}
+    if(!name&&!id&&!score&&!sex&&!note&&!past&&!selected.length&&!fixed&&!apart&&!together)continue
+    const check=(k,msg)=>{
+     const input=cell(row,k)
+     if(k==='fixed')peers().mode(true)
+     else peers()?.mode(false)
+     input.setAttribute('aria-invalid','true')
+     input.focus();input.select()
+     throw Error((i+1)+'번째 줄 · '+msg)
+    }
     if(!name)check('name','이름을 입력하세요. 삭제는 학생 정보에서 할 수 있습니다.')
-    if(!num||used.has(num))check('num','번호가 비어 있거나 중복되었습니다.')
-    used.add(num)
+    const numKey=num.replace(/번$/,'').replace(/^0+(?=\d)/,'')
+    if(!numKey||used.has(numKey))check('num','번호가 비어 있거나 중복되었습니다.')
+    used.add(numKey)
+    const destination=fixed.replace(/반$/,'')
+    if(fixed&&(!/^\d+$/.test(destination)||+destination>state.k))check('fixed','지정 반은 1~'+state.k+'반 중에서 입력하세요.')
     if(score&&scoreOf(score)===null)check('score','점수를 숫자로 입력하세요.')
-    people.push({fixed:0,...old.get(id),...room,tags:selected,id,name,sex,num,score:scoreOf(score),past,note})
+    people.push({...old.get(id),...room,fixed:+destination,tags:selected,id:state.room?Number(row.dataset.uid):0,name,sex,num,score:scoreOf(score),past,note})
    }
    if(!people.length)throw Error('이름을 한 명 이상 입력하세요.')
    if(people.length+(state.room?0:state.people.length)>3000)throw Error('한 작업당 3,000명까지 가능합니다.')
    if(!state.room&&state.people.some(p=>String(p.grade).replace(/학년$/,'')===room.grade&&String(p.prev).replace(/반$/,'')===room.prev&&used.has(p.num)))throw Error('명단에 같은 반과 번호가 있습니다. 기존 반과 번호를 확인하세요.')
    if(state.plans.length&&!confirm('명단이 바뀌어 배정표를 다시 만들어야 합니다. 적용할까요?'))return
-   commit(people)
+   commit(people,peers()?.rules())
    toast(people.length+'명의 정보를 명단에 반영했습니다.')
   }catch(e){message(e.message)}
  }
  document.addEventListener('click',e=>{
   const trait=e.target.closest('#gridBody [data-trait]')
-  if(trait){edited();return toggleTrait(trait,trait.getAttribute('aria-pressed')!=='true')}
+  if(trait){focusButton(trait);edited();return toggleTrait(trait,trait.getAttribute('aria-pressed')!=='true')}
   const el=e.target.closest('#gridBody [data-sex]')
   if(!el)return
   edited()
+  focusButton(el)
   for(const b of el.parentElement.children)b.setAttribute('aria-pressed',b===el&&b.getAttribute('aria-pressed')!=='true')
   counts()
  })
@@ -215,14 +276,56 @@ export function manualUI({$, $$, btn, esc, dialog, finish, opt, getState, person
  })
  document.addEventListener('input',e=>{
   if(e.target.closest('#gridBody')||e.target.id==='batchNames')edited()
+  if(e.target.matches('#gridBody [data-key]'))e.target.removeAttribute('aria-invalid')
   if(e.target.matches('#gridBody [data-key=name]'))counts()
   if(e.target.hasAttribute('data-list'))hint(e.target)
   if(e.target.closest('.record,.grid-dialog')&&$('#error'))$('#error').hidden=true
   if(e.target.closest('.rule-grid'))$('.entry-alert').hidden=true
  })
+ function focusButton(el){
+  const selector=el.dataset.sex?'[data-sex]':'[data-trait]'
+  for(const b of el.closest('tr').querySelectorAll(selector))b.tabIndex=b===el?0:-1
+ }
+ document.addEventListener('focusin',e=>{
+  if(e.target.matches('#gridBody [data-sex], #gridBody [data-trait]'))focusButton(e.target)
+ })
+ document.addEventListener('keydown',e=>{
+  const el=e.target,row=el.closest('#gridBody tr')
+  if(!row||e.isComposing||e.keyCode===229||e.altKey||e.metaKey||e.ctrlKey)return
+  const sex=el.dataset.sex,trait=el.dataset.trait
+  if(sex&&['1','2','m','M','f','F'].includes(e.key)){
+   e.preventDefault()
+   const button=row.querySelector('[data-sex='+(/[1mM]/.test(e.key)?'남':'여')+']')
+   if(button.getAttribute('aria-pressed')!=='true')button.click()
+   button.focus()
+   return
+  }
+  if(sex&&['Backspace','Delete'].includes(e.key)){
+   e.preventDefault()
+   row.querySelector('[data-sex][aria-pressed=true]')?.click()
+   return
+  }
+  if((trait||sex)&&['ArrowLeft','ArrowRight'].includes(e.key)){
+   e.preventDefault()
+   const buttons=[...row.querySelectorAll(sex?'[data-sex]':'[data-trait]')]
+   buttons[(buttons.indexOf(el)+(e.key==='ArrowRight'?1:buttons.length-1))%buttons.length].focus()
+  }
+  if(['ArrowUp','ArrowDown'].includes(e.key)){
+   e.preventDefault()
+   const dest=e.key==='ArrowUp'?row.previousElementSibling:row.nextElementSibling
+   if(dest)dest.querySelector(sex?'[data-sex][tabindex="0"]':trait?'[data-trait='+trait+']':'[data-key='+el.dataset.key+']')?.focus()
+  }
+ })
  function enter(e){
   const el=e.target
   if(el.id==='batchNames'){fillNames();return true}
+  if(el.dataset.sex){
+   const row=el.closest('tr')
+   if(el.getAttribute('aria-pressed')!=='true')el.click()
+   const next=e.shiftKey?row.previousElementSibling:row.nextElementSibling
+   next?.querySelector('[data-sex][tabindex="0"]').focus()
+   return true
+  }
   if(el.dataset.key){
    const row=el.closest('tr')
    if(!e.shiftKey&&!row.nextElementSibling)addLines(5)
@@ -233,5 +336,5 @@ export function manualUI({$, $$, btn, esc, dialog, finish, opt, getState, person
   if(el.closest('.rule-grid')&&el.tagName==='INPUT'){addRule();return true}
   return false
  }
- return {flagFields,peerFields,studentRules,listField,hint,resolve,ruleComposer,mode,addRule,fast,lines:moreRows,allowClose,hasEdits,fillNames,applyGrid,enter}
+ return {flagFields,peerFields,studentRules,listField,hint,resolve,ruleComposer,mode,addRule,fast,openMissing,lines:moreRows,allowClose,hasEdits,fillNames,applyGrid,enter}
 }
