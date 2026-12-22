@@ -1,3 +1,4 @@
+import {quickRows} from './quick-entry.js'
 import {tags,scoreOf} from './engine.js'
 import {parts,entryToken,parseList,links,mergeRules,shortName,resolveList} from './entry.js'
 
@@ -67,54 +68,126 @@ export function manualUI({$, $$, btn, esc, dialog, finish, opt, getState, person
    }
   }catch(e){box.hidden=false;box.textContent=e.message}
  }
+ const edited=()=>{const grid=$('#gridBody');if(grid)grid.dataset.edited='true'}
+ const hasEdits=()=>!!$('#gridBody[data-edited=true]')
+ const allowClose=()=>!hasEdits()||confirm('명단에 적용하지 않은 입력 내용이 있습니다. 저장하지 않고 닫을까요?')
+ function moreRows(){
+  const first=$$('#gridBody tr').length
+  addLines(5)
+  cell($$('#gridBody tr')[first],'name').focus()
+ }
+ const traitLabels={high:'생활 상',mid:'생활 중',support:'학습부진',out:'전출'}
+ const columns=Object.entries(tags)
+ const traitHeads=columns.map(([k,label])=>'<th class="trait" title="'+label+'">'+(traitLabels[k]||label)+'</th>').join('')
  function gridRow(number,p={}){
   const field=(k,label,value,mode='text')=>'<input aria-label="'+number+'번째 '+label+'" data-key="'+k+'" value="'+esc(value)+'" inputmode="'+mode+'" autocomplete="off">'
-  return '<tr data-id="'+(p.id||0)+'"><td>'+field('num','번호',p.num??number,'numeric')+'</td><td>'+field('name','이름',p.name)+'</td><td><div class="pair">'+['남','여'].map(v=>'<button type="button" data-sex="'+v+'" aria-label="'+number+'번째 '+v+'" aria-pressed="'+(p.sex===v)+'">'+v+'</button>').join('')+'</div></td><td>'+field('score','점수',p.score,'decimal')+'</td><td>'+field('past','5학년 때 반',p.past,'numeric')+'</td><td>'+field('note','메모',p.note)+'</td></tr>'
+  const traits=columns.map(([k,label])=>'<td class="trait"><button type="button" data-trait="'+k+'" title="'+label+'" aria-label="'+number+'번째 '+label+'" aria-pressed="'+!!p.tags?.includes(k)+'"></button></td>').join('')
+  const sexes=['남','여'].map(v=>'<button type="button" data-sex="'+v+'" aria-label="'+number+'번째 '+v+'" aria-pressed="'+(p.sex===v)+'">'+v+'</button>').join('')
+  return '<tr data-id="'+(p.id||0)+'"><td>'+field('num','번호',p.num??number,'numeric')+'</td><td>'+field('name','이름',p.name)+'</td><td><div class="pair">'+sexes+'</div></td><td>'+field('score','점수',p.score,'decimal')+'</td><td>'+field('past','5학년 때 반',p.past,'numeric')+'</td>'+traits+'<td>'+field('note','메모',p.note)+'</td></tr>'
  }
  function addLines(count){
   const start=$$('#gridBody tr').length
-  const next=Array.from($$('#gridBody [data-key=num]')).reduce((m,t)=>Math.max(m,parseInt(t.value)||0),0)
+  const next=$$('#gridBody [data-key=num]').reduce((m,t)=>Math.max(m,parseInt(t.value)||0),0)
   $('#gridBody').insertAdjacentHTML('beforeend',Array.from({length:count},(_,i)=>gridRow(start+i+1,{num:next+i+1})).join(''))
+ }
+ function counts(){
+  const rows=$$('#gridBody tr').filter(r=>r.querySelector('[data-key=name]').value.trim())
+  for(const r of $$('#gridBody tr')){
+   r.classList.toggle('missing-sex',!!cell(r,'name').value.trim()&&!r.querySelector('[data-sex][aria-pressed=true]'))
+  }
+  const total=v=>rows.filter(r=>r.querySelector('[data-sex='+v+'][aria-pressed=true]')).length
+  const male=total('남'),female=total('여'),blank=rows.length-male-female
+  $('#batchCount').textContent='총 '+rows.length+'명   ·   남 '+male+'   ·   여 '+female+(blank?'   ·   성별 미입력 '+blank:'')
  }
  function fast(){
   const {people,room}=getState()
   const existing=room?people.slice().sort((a,b)=>a.num.localeCompare(b.num,'ko',{numeric:true})):[]
-  const form=room?'<b>'+esc(room.grade)+'학년 '+esc(room.prev)+'반</b>':'<label>학년<input id="batchGrade" type="number" min="1" max="6" value="5"></label><label>기존 반<input id="batchRoom" type="number" min="1" max="12" value="1"></label>'
-  dialog(room?'우리 반 빠른 입력':'한 반씩 빠른 추가','<div class="batch-top row">'+form+'<span>Enter는 아래로, Tab은 옆으로 이동합니다.</span></div><div class="batch-add"><input id="batchNames" aria-label="새 학생 이름 한 번에 추가" placeholder="새 학생 이름을 쉼표로 입력하세요. 예) 김봄, 이여름, 박가을" autocomplete="off">'+btn('fillNames','이름 넣기','plus','soft')+'</div>'+
-   '<div class="grid-scroll"><table class="batch"><thead><tr><th>번호</th><th>이름</th><th>성별</th><th>점수</th><th>5학년 반</th><th>메모</th></tr></thead><tbody id="gridBody">'+existing.map((p,i)=>gridRow(i+1,p)).join('')+'</tbody></table></div><div class="apart grid-help"><span>빈 줄은 건너뜁니다. 특성과 분리 조건은 명단에서 이름을 눌러 입력하세요.</span>'+btn('lines','5줄 추가','plus','text')+'</div>',finish('applyGrid','명단 적용'),'wide grid-dialog')
-  addLines(existing.length?3:10)
+  const form=room?'':'<label>학년<input id="batchGrade" type="number" min="1" max="6" value="5"></label><label>기존 반<input id="batchRoom" type="number" min="1" max="12" value="1"></label>'
+  dialog(room?room.grade+'학년 '+room.prev+'반 빠른 입력':'한 반씩 빠른 추가',
+   '<div class="batch-top row">'+form+'<div class="batch-add"><input id="batchNames" aria-label="이름 또는 엑셀 표 추가" placeholder="이름을 쉼표로 입력 또는 엑셀 표 붙여넣기" autocomplete="off">'+btn('fillNames','명단에 추가','plus','soft')+'</div><b id="batchCount" aria-live="polite"></b></div>'+
+   '<div class="grid-scroll"><table class="batch"><thead><tr><th>번호</th><th>이름</th><th>성별</th><th>점수</th><th>5학년 반</th>'+traitHeads+'<th>메모</th></tr></thead><tbody id="gridBody">'+existing.map((p,i)=>gridRow(i+1,p)).join('')+'</tbody></table></div>',
+   '<div class="row grid-help">'+btn('lines','5줄 추가','plus','text')+'<span>Enter ↓　Shift + Enter ↑　Tab →　·　빈 줄은 건너뜁니다.</span></div>'+finish('applyGrid','명단 적용'),'wide grid-dialog')
+  addLines(Math.max(0,24-existing.length))
+  counts()
   $('#batchNames').focus()
  }
- function fillNames(){
-  const el=$('#batchNames'),names=parts(el.value)
-  if(names.length>3000)return message('한 작업당 3,000명까지 가능합니다.')
-  if(!names.length)return
+ const cell=(row,key)=>row.querySelector('[data-key='+key+']')
+ function pasteGrid(text,el){
+  const top=el.id==='batchNames'
+  const room=getState().room||{grade:$('#batchGrade').value,prev:$('#batchRoom').value}
+  const targetKey=el.dataset.sex?'sex':el.dataset.key||'name'
+  const entries=quickRows(text,targetKey,room)
+  if(!entries.length)return true
   const rows=$$('#gridBody tr')
-  let last=rows.findLastIndex(r=>Number(r.dataset.id)||r.querySelector('[data-key=name]').value.trim())+1
-  if(last+names.length>rows.length)addLines(last+names.length-rows.length)
-  const inputs=$$('#gridBody [data-key=name]')
-  for(const n of names)inputs[last++].value=n
-  el.value=''
-  inputs[last-1].focus()
+  const filled=r=>Number(r.dataset.id)||r.querySelector('[aria-pressed=true]')||[...r.querySelectorAll('input:not([data-key=num])')].some(v=>v.value.trim())
+  const start=top?rows.findLastIndex(filled)+1:rows.indexOf(el.closest('tr'))
+  const end=start+entries.length
+  if(end>3000)throw Error('한 작업당 3,000명까지 가능합니다.')
+  if(top&&entries.some(p=>!p.name))throw Error('이름이 없는 줄이 있습니다. 점수 등 한 열만 넣을 때는 첫 학생의 해당 칸에 붙여넣으세요.')
+  if(!top&&entries.some((p,i)=>{
+   const row=rows[start+i]
+   if(!row)return false
+   return Object.entries(p).some(([k,v])=>{
+    if(k==='tags')return false
+    if(k==='sex')return !!row.querySelector('[data-sex][aria-pressed=true]')&&row.querySelector('[data-sex][aria-pressed=true]').dataset.sex!==v
+    return (k!=='num'||filled(row))&&cell(row,k).value&&cell(row,k).value!==v
+   })
+  })&&!confirm((start+1)+'~'+end+'번째 줄의 입력한 값이 바뀝니다. 붙여넣을까요?'))return false
+  if(end>rows.length)addLines(end-rows.length)
+  const target=$$('#gridBody tr').slice(start,end)
+  entries.forEach((p,i)=>{
+   const row=target[i]
+   for(const [k,v] of Object.entries(p)){
+    if(k==='sex'){
+     for(const b of row.querySelectorAll('[data-sex]'))b.setAttribute('aria-pressed',b.dataset.sex===v)
+    }else if(k==='tags'){
+     for(const tag of v)toggleTrait(row.querySelector('[data-trait='+tag+']'),true)
+    }else if(k!=='num'||v)cell(row,k).value=v
+   }
+  })
+  if(top)el.value=''
+  edited()
+  $('#error').hidden=true
+  counts()
+  if(targetKey==='sex')target.at(-1).querySelector('[data-sex]').focus()
+  else cell(target.at(-1),targetKey).focus()
+  return true
  }
+ function fillNames(){
+  const el=$('#batchNames')
+  try{return pasteGrid(el.value,el)}catch(e){message(e.message);return false}
+ }
+ function toggleTrait(el,on){
+  el.setAttribute('aria-pressed',on)
+  const key=el.dataset.trait
+  if(on&&(key==='high'||key==='mid'))el.closest('tr').querySelector('[data-trait='+(key==='high'?'mid':'high')+']').setAttribute('aria-pressed',false)
+ }
+ document.addEventListener('paste',e=>{
+  const el=e.target
+  if(el.id!=='batchNames'&&!el.closest('#gridBody [data-key],#gridBody [data-sex]'))return
+  const text=e.clipboardData?.getData('text/plain')
+  if(!text||!(/[\t\n\r]/.test(text)||(el.dataset.key==='name'&&/[,，]/.test(text))))return
+  e.preventDefault()
+  try{pasteGrid(text,el)}catch(error){message(error.message)}
+ })
  function applyGrid(){
   try{
-   if(parts($('#batchNames').value).length>3000)throw Error('한 작업당 3,000명까지 가능합니다.')
-   fillNames()
+   if(!fillNames())return
    const state=getState()
    const room=state.room||{grade:$('#batchGrade').value,prev:$('#batchRoom').value}
    if(!state.room&&(!room.grade||!room.prev||!$('#batchGrade').checkValidity()||!$('#batchRoom').checkValidity()))throw Error('학년과 기존 반을 확인해 주세요.')
    const used=new Set(),people=[],old=new Map(state.people.map(p=>[p.id,p]))
    for(const [i,row] of $$('#gridBody tr').entries()){
     const {num,name,score,past,note}=Object.fromEntries([...row.querySelectorAll('input')].map(e=>[e.dataset.key,e.value.trim()]))
-    const id=Number(row.dataset.id),sex=row.querySelector('[aria-pressed=true]')?.dataset.sex||''
-    if(!name&&!id&&!score&&!sex&&!note&&!past)continue
+    const id=Number(row.dataset.id),sex=row.querySelector('[data-sex][aria-pressed=true]')?.dataset.sex||''
+    const selected=[...row.querySelectorAll('[data-trait][aria-pressed=true]')].map(t=>t.dataset.trait)
+    if(!name&&!id&&!score&&!sex&&!note&&!past&&!selected.length)continue
     const check=(k,msg)=>{row.querySelector('[data-key='+k+']').focus();throw Error((i+1)+'번째 줄 · '+msg)}
     if(!name)check('name','이름을 입력하세요. 삭제는 학생 정보에서 할 수 있습니다.')
     if(!num||used.has(num))check('num','번호가 비어 있거나 중복되었습니다.')
     used.add(num)
     if(score&&scoreOf(score)===null)check('score','점수를 숫자로 입력하세요.')
-    people.push({tags:[],fixed:0,...old.get(id),...room,id,name,sex,num,score:scoreOf(score),past,note})
+    people.push({fixed:0,...old.get(id),...room,tags:selected,id,name,sex,num,score:scoreOf(score),past,note})
    }
    if(!people.length)throw Error('이름을 한 명 이상 입력하세요.')
    if(people.length+(state.room?0:state.people.length)>3000)throw Error('한 작업당 3,000명까지 가능합니다.')
@@ -125,9 +198,13 @@ export function manualUI({$, $$, btn, esc, dialog, finish, opt, getState, person
   }catch(e){message(e.message)}
  }
  document.addEventListener('click',e=>{
-  const el=e.target.closest('[data-sex]')
+  const trait=e.target.closest('#gridBody [data-trait]')
+  if(trait){edited();return toggleTrait(trait,trait.getAttribute('aria-pressed')!=='true')}
+  const el=e.target.closest('#gridBody [data-sex]')
   if(!el)return
+  edited()
   for(const b of el.parentElement.children)b.setAttribute('aria-pressed',b===el&&b.getAttribute('aria-pressed')!=='true')
+  counts()
  })
  document.addEventListener('change',e=>{
   const el=e.target
@@ -137,6 +214,8 @@ export function manualUI({$, $$, btn, esc, dialog, finish, opt, getState, person
   }
  })
  document.addEventListener('input',e=>{
+  if(e.target.closest('#gridBody')||e.target.id==='batchNames')edited()
+  if(e.target.matches('#gridBody [data-key=name]'))counts()
   if(e.target.hasAttribute('data-list'))hint(e.target)
   if(e.target.closest('.record,.grid-dialog')&&$('#error'))$('#error').hidden=true
   if(e.target.closest('.rule-grid'))$('.entry-alert').hidden=true
@@ -146,12 +225,13 @@ export function manualUI({$, $$, btn, esc, dialog, finish, opt, getState, person
   if(el.id==='batchNames'){fillNames();return true}
   if(el.dataset.key){
    const row=el.closest('tr')
-   if(!row.nextElementSibling)addLines(5)
-   row.nextElementSibling.querySelector('[data-key='+el.dataset.key+']').focus()
+   if(!e.shiftKey&&!row.nextElementSibling)addLines(5)
+   const next=e.shiftKey?row.previousElementSibling:row.nextElementSibling
+   if(next)cell(next,el.dataset.key).focus()
    return true
   }
   if(el.closest('.rule-grid')&&el.tagName==='INPUT'){addRule();return true}
   return false
  }
- return {flagFields,peerFields,studentRules,listField,hint,resolve,ruleComposer,mode,addRule,fast,lines:()=>addLines(5),fillNames,applyGrid,enter}
+ return {flagFields,peerFields,studentRules,listField,hint,resolve,ruleComposer,mode,addRule,fast,lines:moreRows,allowClose,hasEdits,fillNames,applyGrid,enter}
 }

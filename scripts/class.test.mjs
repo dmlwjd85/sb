@@ -216,7 +216,7 @@ test('부장 입장·변경은 항상 Firebase에서 재인증하며 저장한 P
 })
 
 import {mergeSubmissions} from '../public/class/workflow.js'
-import {generateKeys,importPrivate,protect,recover,classAccess,seal,unseal} from '../public/class/locked.js'
+import {generateKeys,importPrivate,protect,recover,classAccess,seal,unseal,rotateTeacherAccess} from '../public/class/locked.js'
 test('다른 학급 비밀번호는 거부하고 배정용 열쇠는 여러 반과 변경 이전 파일까지 열기',async()=>{
  const s=fixture()
  for(const p of s.people)p.grade='5'
@@ -388,4 +388,39 @@ test('새 반 최초 등록은 유효한 학교 주소와 학급 선택을 확�
  await assert.rejects(cloud.register(room,'test-password',''),/공통 주소/)
  await assert.rejects(cloud.register({...room,prev:'13'},'test-password','A'.repeat(32)),/반을 확인/)
  await assert.rejects(cloud.register({...room,grade:'7'},'test-password','A'.repeat(32)),/학년/)
+})
+
+import {quickRows} from '../public/class/quick-entry.js'
+test('빠른 입력은 쉼표 이름과 제목 없는 표, 점수 한 열을 구분한다',()=>{
+ assert.deepEqual(quickRows('김봄, 이여름， 박가을'),[{name:'김봄'},{name:'이여름'},{name:'박가을'}])
+ assert.deepEqual(quickRows('김봄\n이여름\n'),[{name:'김봄'},{name:'이여름'}])
+ assert.deepEqual(quickRows('1\t김봄\t여학생\t99.5\r\n2\t이여름\t남\t0\r\n'),[
+  {name:'김봄',num:'1',sex:'여',score:'99.5'},{name:'이여름',num:'2',sex:'남',score:'0'}])
+ assert.deepEqual(quickRows('박가을\t93'),[{name:'박가을',score:'93'}])
+ assert.deepEqual(quickRows('점수\n99\n\n75.5','score'),[{score:'99'},{score:''},{score:'75.5'}])
+ assert.throws(()=>quickRows('80\n오류','score'),/2번째/)
+ assert.throws(()=>quickRows('김봄\t모름\t80'),/성별/)
+})
+test('열 순서를 읽고 특성을 함께 입력하되 다른 반과 모순된 생활지도 조건을 차단한다',()=>{
+ const room={grade:'5',prev:'1'}
+ const text='학년\t학급\t성명\t메모\t출석번호\t성별\t생활지도\t운동부\t전출 예정\r\n5학년\t1반\t김봄\t메모, 확인\t5번\t여\t상\t축구\tO'
+ const [p]=quickRows(text,'name',room)
+ assert.deepEqual({...p,tags:p.tags.sort()},{name:'김봄',num:'5',sex:'여',note:'메모, 확인',tags:['high','out','soccer']})
+ assert.throws(()=>quickRows(text,'name',{...room,prev:'2'}),/학년·반/)
+ assert.throws(()=>quickRows('이름\t생활 상\t생활 중\n김봄\tO\tO'),/생활지도/)
+})
+test('반 비밀번호 초기화 후 명단 원본과 배정용 접근은 유지되고 선택한 반의 기존 접근만 만료된다',async()=>{
+ const {publicKey,secret}=await generateKeys()
+ const privateKey=await importPrivate(secret)
+ const first=await classAccess('first-class'),other=await classAccess('second-class'),next=await classAccess('new-class')
+ const roster={people:[{id:1,name:'김봄',rank:2,score:92,tags:['multi'],note:'학급 메모'},{id:2,name:'이여름',rank:1}],rules:[{a:1,b:2,same:false}]}
+ const one=await seal(roster,publicKey,first),two=await seal({room:2},publicKey,other)
+ const changed=await rotateTeacherAccess(one,privateKey,next)
+ assert.deepEqual(changed.payload,one.payload)
+ assert.equal(changed.head,one.head)
+ await assert.rejects(unseal(changed,{access:first}))
+ assert.deepEqual(await unseal(changed,{access:next}),roster)
+ assert.deepEqual(await unseal(changed,{privateKey}),roster)
+ assert.deepEqual(await unseal(two,{access:other}),{room:2})
+ await assert.rejects(rotateTeacherAccess(await seal(roster,publicKey),privateKey,next))
 })

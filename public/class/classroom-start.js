@@ -2,7 +2,7 @@
 // controls this first online visit, let the new cache activate before opening.
 import * as school from './cloud.js'
 
-if(!('schoolYear' in school && 'sharedSchool' in school)){
+if(!school.resetEnabled){
  const view=document.querySelector('#view')
  view.textContent='반배정 노트를 업데이트하고 있습니다.'
  if('serviceWorker' in navigator){

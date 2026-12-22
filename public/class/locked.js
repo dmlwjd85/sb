@@ -71,3 +71,14 @@ export async function verifyAccess(access,probe){
  const sample=await encrypt(access.key,random(32),'verify-class')
  try{await decrypt(probe.key,sample,'verify-class');return true}catch{return false}
 }
+
+// Change the teacher's access to an existing classroom snapshot. The roster
+// ciphertext, the head's access and the original submission remain intact.
+export async function rotateTeacherAccess(file,privateKey,access){
+ if(file?.version!=='class-lock-2'||file.kind!=='room'||!privateKey)throw Error('학급 제출본을 확인하세요.')
+ const label='class-lock-2/room'
+ const raw=await crypto.subtle.decrypt({name:rsa.name,label:text.encode(label)},privateKey,bytes(file.head))
+ try{
+  return {...file,teacher:{salt:access.salt,...await encrypt(access.key,raw,label+'/class')}}
+ }finally{new Uint8Array(raw).fill(0)}
+}

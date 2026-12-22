@@ -1,9 +1,16 @@
+import {openAssignment} from './assignment.js'
 import {authRequest} from './firebase-auth.js'
-import {encode,protect,recover,classAccess,seal,unseal} from './locked.js'
+import {encode,protect,recover,classAccess,seal,unseal,rotateTeacherAccess} from './locked.js'
 import {firestore} from './store.js'
 import {assignmentPublicKey} from './assignment-public.js'
 
 export const sharedSchool=address=>String(address).match(/#school=([A-Za-z0-9_-]{32})$/)?.[1]
+export const resetEnabled=true
+const newCode=()=>{
+ // No ambiguous characters when the temporary password is read out loud.
+ const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+ return Array.from(crypto.getRandomValues(new Uint8Array(10)),v=>alphabet[v%32]).join('')
+}
 const bytes=new TextEncoder()
 const decode=new TextDecoder()
 const random=(size=32)=>encode(crypto.getRandomValues(new Uint8Array(size))).replaceAll('+','-').replaceAll('/','_').replaceAll('=','')
@@ -40,24 +47,28 @@ export function classCloud(config,send=fetch){
   if(!login?.localId||!login?.idToken)return null
   return {token:login.idToken,uid:login.localId,created:!!reg}
  }
+ const boxPassword=async seed=>'Sb1!'+await digest('box-auth/'+seed)
  async function mailbox(room,seed,create=false){
   const email=emailFor('box',room)
-  const login=await account(email,'Sb1!'+await digest('box-auth/'+seed),create)
-  if(!login)throw Error(room.prev+'반 저장소를 확인하지 못했습니다. 학급을 다시 열어 주세요.')
+  const login=await account(email,await boxPassword(seed),create)
+  if(!login)throw Object.assign(Error('학급 비밀번호가 변경되었거나 만료됐습니다. 학교 공통 주소에서 새 비밀번호로 다시 열어 주세요.'),{notCurrent:true})
   return {...login,seed,room:{...room},store:db.owner(login.uid,'classNoteSubmission')}
  }
- async function unlockTeacher(room,pin,create=false){
-  const email=emailFor('room',room)
+ async function unlockTeacher(room,pin,create=false,alias='',replacement=null){
+  if(alias&&!/^[a-f0-9]{24}$/.test(alias))throw Error('학급 등록 정보를 확인하세요.')
+  const email=emailFor(alias?'teacher-'+alias:'room',room)
   const login=await account(email,await pinPassword(email,pin),create)
   if(!login)throw Error(create?'이미 등록한 반입니다. 저장한 학급 비밀번호로 다시 열어 주세요.':'학급 비밀번호 또는 학년도·학년·반을 확인하세요.')
+  if(replacement&&!login.created)throw Error('임시 비밀번호를 다시 발급하세요.')
   const store=db.owner(login.uid,'classNoteTeacher')
   const saved=await store.read(login.token)
   if(!saved){
    if(!create)throw Error('첫 저장이 끝나지 않았습니다. 같은 비밀번호로 다시 저장하세요.')
-   const seed=random()
+   const seed=replacement||random()
    const active=await protect(bytes.encode(seed),pin)
-   const revision=await store.write(login.token,{active,selfService:true},null)
-   return {...login,store,seed,revision,active,selfService:true}
+   const record={active,selfService:true,temporary:!!replacement}
+   const revision=await store.write(login.token,record,null)
+   return {...login,store,seed,revision,email,alias,...record}
   }
   const {record,revision}=saved
   for(const item of [record.active,record.pending]){
@@ -66,8 +77,9 @@ export function classCloud(config,send=fetch){
    try{seed=decode.decode(await recover(item,pin))}catch{continue}
    if(record.pending&&item===record.active&&Date.now()-record.started<60000)throw Error('비밀번호를 변경 중입니다. 잠시 후 다시 열어 주세요.')
    const selfService=!!record.selfService
-   const current=record.pending?await store.write(login.token,{active:item,selfService},revision):revision
-   return {...login,store,seed,revision:current,active:item,selfService}
+   const temporary=!!record.temporary&&item===record.active
+   const current=record.pending?await store.write(login.token,{active:item,selfService,temporary},revision):revision
+   return {...login,store,seed,revision:current,active:item,selfService,email,alias,temporary}
   }
   throw Error('학급 비밀번호를 다시 확인하세요.')
  }
@@ -164,14 +176,18 @@ export function classCloud(config,send=fetch){
   if(data.slot!==address(room)||!data.state?.room||String(data.state.room.grade).replace(/학년$/,'')!==room.grade||String(data.state.room.prev).replace(/반$/,'')!==room.prev)throw Error('저장된 학급이 일치하지 않습니다.')
   return data.state
  }
- async function teacher(room,pin,next){
-  const identity=await unlockTeacher(room,pin)
+ async function teacher(room,pin,next,code){
+  const user=code?await registrar(code):null
+  const alias=user?(await loginNotice(room,user).read(user.token))?.record?.alias||'':''
+  const identity=await unlockTeacher(room,pin,false,alias)
+  if(identity.temporary&&next===undefined)return {temporary:true}
   const box=await mailbox(room,identity.seed)
   const stored=await box.store.read(box.token)
+  if(stored&&(stored.record.alias||'')!==alias)throw Error('학교 공통 주소에서 변경된 비밀번호로 다시 입장하세요.')
   if(!stored&&identity.selfService)throw Error('첫 제출이 완료되지 않았습니다. 공통 주소에서 바로 입력을 선택하고 처음 정한 비밀번호로 다시 저장하세요.')
   const session={identity,box,revision:stored?.revision||null,state:stored?await parseBox(box,stored):null,opened:Date.now()}
   if(next!==undefined){
-   if(stored)throw Error('사용 중인 반입니다. 현재 학급 비밀번호로 입장하세요.')
+   if(stored&&!identity.temporary)throw Error('사용 중인 반입니다. 현재 학급 비밀번호로 입장하세요.')
    await changeClass(session,pin,next)
   }
   return session
@@ -182,25 +198,117 @@ export function classCloud(config,send=fetch){
   if(check?.revision!==identity.revision)throw Error('학급 비밀번호가 변경되었습니다. 새 비밀번호로 다시 입장하세요.')
   const access=await classAccess(box.seed)
   const data=await seal({slot:address(box.room),state},assignmentPublicKey,access)
+  if(identity.alias)data.alias=identity.alias
   const updated=await box.store.write(box.token,data,revision)
   session.revision=updated
   return updated
  }
  async function changeClass(session,current,next){
   const room=session.box.room
-  const owner=await unlockTeacher(room,current,false)
+  if(next===current)throw Error('기존 비밀번호와 다른 새 비밀번호를 입력하세요.')
+  const owner=await unlockTeacher(room,current,false,session.identity.alias)
+  if(owner.revision!==session.identity.revision)throw Error('비밀번호가 변경되었습니다. 다시 입장하세요.')
   if(owner.seed!==session.box.seed||owner.uid!==session.identity.uid)throw Error('학급 정보를 다시 확인하세요.')
-  const email=emailFor('room',room)
-  const password=await pinPassword(email,next)
+  const password=await pinPassword(owner.email,next)
   const pending=await protect(bytes.encode(owner.seed),next)
-  const rev=await owner.store.write(owner.token,{active:owner.active,selfService:owner.selfService,pending,started:Date.now()},owner.revision)
+  const rev=await owner.store.write(owner.token,{active:owner.active,selfService:owner.selfService,temporary:owner.temporary,pending,started:Date.now()},owner.revision)
   const changed=await auth('update',{idToken:owner.token,password})
   if(changed?.localId!==owner.uid||!changed?.idToken)throw Error('새 비밀번호로 다시 입장하세요.')
   const revision=await owner.store.write(changed.idToken,{active:pending,selfService:owner.selfService},rev)
-  session.identity={...owner,token:changed.idToken,revision,active:pending}
+  session.identity={...owner,token:changed.idToken,revision,active:pending,temporary:false}
+ }
+ // Only an opaque sign-in alias (never the PIN, roster or mailbox key) is
+ // published to the school. The private head directory remains authoritative.
+ const loginNotice=(room,user)=>db.owner(user.uid,'classNoteLogin'+address(room).replaceAll('-','_'))
+ async function publishAlias(room,head,alias){
+  const info=await school(head)
+  if(!info)throw Error('학교 공통 주소를 먼저 발급하세요.')
+  const user=await registrar(info.code)
+  if(user.uid!==info.uid)throw Error('학교 등록 정보를 확인하세요.')
+  const store=loginNotice(room,user)
+  for(let i=0;i<6;i++){
+   const current=await store.read(user.token)
+   if(current?.record?.alias===alias)return
+   try{await store.write(user.token,{alias},current?.revision);return}
+   catch(e){if(!e.conflict||i===5)throw e}
+  }
+ }
+ const writeDirectory=async (room,head,rooms,rev)=>directory(room).write(head.token,
+  await seal({slot:group(room),rooms},assignmentPublicKey),rev)
+
+ // Stage the new secret in the head's private directory before changing
+ // authentication. A dropped connection can resume with either mailbox login.
+ async function finishReset(room,head,entry,previous){
+  const {alias,seed}=entry.reset
+  let box
+  if(!previous){
+   try{box=await mailbox(room,seed)}catch(e){if(!e.notCurrent)throw e}
+  }
+  if(!box){
+   const old=previous||await mailbox(room,entry.seed)
+   if(old.uid!==entry.uid)throw Error('초기화 대상 학급을 확인하세요.')
+   const updated=await auth('update',{idToken:old.token,password:await boxPassword(seed)})
+   if(updated?.localId!==entry.uid)throw Error('초기화 결과를 확인할 수 없습니다.')
+   box=await mailbox(room,seed)
+  }
+  if(box.uid!==entry.uid)throw Error('학급 등록 정보를 확인하세요.')
+  // A password change must not count as a new roster submission. Use the
+  // actual Firestore revision for writes, the original one for inbox updates.
+  for(let i=0;i<4;i++){
+   const saved=await box.store.read(box.token)
+   if(!saved)throw Error('제출한 학급 명단이 없습니다.')
+   if(saved.record.alias===alias)break
+   if((saved.record.alias||'')!==(entry.alias||''))throw Error('다른 기기에서 비밀번호를 변경했습니다.')
+   await parseBox(box,saved,head.privateKey)
+   const record=await rotateTeacherAccess(saved.record,head.privateKey,await classAccess(seed))
+   record.alias=alias
+   record.submitted=saved.record.submitted||saved.revision
+   await parseBox(box,{record})
+   try{await box.store.write(box.token,record,saved.revision);break}
+   catch(e){if(!e.conflict||i===3)throw e}
+  }
+  await publishAlias(room,head,alias)
+  for(let i=0;i<5;i++){
+   const {rooms,revision}=await readDirectory(room,head)
+   const item=rooms.find(r=>r.prev===room.prev)
+   if(item?.alias===alias&&!item.reset)return
+   if(item?.reset?.alias!==alias)throw Error('다른 기기에서 비밀번호를 변경했습니다.')
+   Object.assign(item,{alias,seed})
+   delete item.reset
+   delete item.temp
+   try{await writeDirectory(room,head,rooms,revision);return}
+   catch(e){if(!e.conflict||i===4)throw e}
+  }
+ }
+ async function resetTeacher(room,headPin){
+  address(room)
+  const head=await openAssignment(config,headPin,undefined,send)
+  if(!head)throw Error('배정용 비밀번호가 맞지 않습니다.')
+  const {rooms,revision}=await readDirectory(room,head)
+  const item=rooms.find(r=>r.prev===room.prev&&r.ready)
+  if(!item||item.reset)throw Error('제출 현황을 새로고침한 뒤 다시 시도하세요.')
+  const box=await mailbox(room,item.seed)
+  if(box.uid!==item.uid)throw Error('초기화 대상 학급을 다시 확인하세요.')
+  const saved=await box.store.read(box.token)
+  if(!saved)throw Error('제출한 학급 명단이 없습니다.')
+  await parseBox(box,saved,head.privateKey)
+  if(!await school(head))throw Error('학교 공통 주소를 먼저 발급하세요.')
+  const pin=newCode(),seed=random()
+  const alias=Array.from(crypto.getRandomValues(new Uint8Array(12)),v=>v.toString(16).padStart(2,'0')).join('')
+  await unlockTeacher(room,pin,true,alias,seed)
+  item.reset={alias,seed}
+  await writeDirectory(room,head,rooms,revision)
+  try{await finishReset(room,head,item,box)}
+  catch{throw Error('초기화 도중 연결이 끊겼거나 다른 기기에서 변경했습니다. 창을 닫고 제출 현황을 새로고침한 뒤 임시 비밀번호를 다시 발급하세요.')}
+  return pin
  }
  async function readGrade(grouping,head,cache){
-  const {rooms,revision}=await readDirectory(grouping,head)
+  let {rooms,revision}=await readDirectory(grouping,head)
+  if(rooms.some(r=>r.reset)){
+   for(const entry of rooms.filter(r=>r.reset))await finishReset({...grouping,prev:entry.prev},head,entry)
+   const fresh=await readDirectory(grouping,head)
+   rooms=fresh.rooms;revision=fresh.revision
+  }
   let extra=[],discoveryError=''
   try{extra=await discover(grouping,head,rooms)}
   catch(e){
@@ -229,7 +337,7 @@ export function classCloud(config,send=fetch){
       slot.state=await parseBox(slot.box,stored,head.privateKey)
       slot.revision=stored.revision
      }
-     results.push({room,state:structuredClone(slot.state),revision:slot.revision})
+     results.push({room,state:structuredClone(slot.state),revision:stored.record.submitted||slot.revision})
     }catch(e){cache.delete(id);failures.push({room,message:e.message})}
    }
   }
@@ -244,5 +352,5 @@ export function classCloud(config,send=fetch){
   }
   return {message:discoveryError,rooms:combined.map(({prev,ready})=>({prev,ready})),items:results.sort((a,b)=>a.room.prev-b.room.prev),failures}
  }
- return {teacher,submit,changeClass,readGrade,register,school}
+ return {teacher,submit,changeClass,readGrade,register,school,resetTeacher}
 }
