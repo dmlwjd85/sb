@@ -22,5 +22,6 @@ function buildWorker(directory, prefix, entries) {
   const revision = hash.digest('hex').slice(0, 16)
   writeFileSync(directory + 'sw.js', `const CACHE = '${prefix}${revision}'\nconst FILES = ${JSON.stringify(entries)}\n` + template)
 }
-buildWorker('dist/', 'sb-exhibit-', files.filter(file => !file.startsWith('energy/') && !file.endsWith('.txt')))
+buildWorker('dist/', 'sb-exhibit-', files.filter(file => !file.startsWith('class/') && !file.startsWith('energy/') && !file.endsWith('.txt')))
 buildWorker('dist/energy/', 'sb-energy-', files.filter(file => file.startsWith('energy/')).map(file => file.slice('energy/'.length)))
+buildWorker('dist/class/', 'sb-class-', files.filter(file => file.startsWith('class/')).map(file => file.slice('class/'.length)))
