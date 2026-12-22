@@ -1,4 +1,4 @@
-import {mergeRules} from './entry.js'
+import {mergeRules,fifthRoom} from './entry.js'
 import {allocate,inspect} from './engine.js'
 
 export const roomName=p=>[p.grade.trim().replace(/학년$/,''),p.prev.trim().replace(/반$/,'')].map((v,i)=>v?(/^[0-9]+$/.test(v)?Number(v):v)+(i?'반':'학년'):'').filter(Boolean).join(' ')
@@ -8,7 +8,7 @@ export function classFile(s,room){
  if(!people.length)throw Error('학년과 반을 확인해 주세요.')
  const ids=new Set(people.map(p=>p.id))
  const rules=s.rules.filter(r=>ids.has(r.a)&&ids.has(r.b))
- return {k:s.k,balance:s.balance,demo:s.demo,people:people.map(p=>({...p,lead:false})),rules,plans:[],active:0,seats:{},locks:[],head:0,room:{grade:people[0].grade,prev:people[0].prev}}
+ return {k:s.k,balance:s.balance,demo:s.demo,people:people.map(p=>({...p,past:fifthRoom(p)||p.past,lead:false})),rules,plans:[],active:0,seats:{},locks:[],head:0,room:{grade:people[0].grade,prev:people[0].prev}}
 }
 
 // Each submission has its own ID space. Only merge people and their local rules.

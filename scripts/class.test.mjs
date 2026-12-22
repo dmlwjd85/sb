@@ -390,7 +390,7 @@ test('새 반 최초 등록은 유효한 학교 주소와 학급 선택을 확�
  await assert.rejects(cloud.register({...room,grade:'7'},'test-password','A'.repeat(32)),/학년/)
 })
 
-import {quickRows} from '../public/class/quick-entry.js'
+import {quickRows,nameOnlyRows} from '../public/class/quick-entry.js'
 test('빠른 입력은 쉼표 이름과 제목 없는 표, 점수 한 열을 구분한다',()=>{
  assert.deepEqual(quickRows('김봄, 이여름， 박가을'),[{name:'김봄'},{name:'이여름'},{name:'박가을'}])
  assert.deepEqual(quickRows('김봄\n이여름\n'),[{name:'김봄'},{name:'이여름'}])
@@ -426,7 +426,7 @@ test('반 비밀번호 초기화 후 명단 원본과 배정용 접근은 유지
 })
 
 import {editPeers} from '../public/class/peer-grid.js'
-import {importClassRows} from '../public/class/entry.js'
+import {importClassRows,fifthRoom} from '../public/class/entry.js'
 test('빠른 입력과 엑셀에서 함께·분리, 지정 반 열을 같은 방식으로 읽는다',()=>{
  const text='학년\t반\t이름\t번호\t떨어뜨릴 학생\t같이 둘 학생\t지정 반\n5\t2\t김봄\t1\t2,3\t4\t3반'
  const [quick]=quickRows(text)
@@ -525,4 +525,25 @@ test('연습 명단 크기 및 정원 계산은 전출 별도와 추가 인원�
   assert.equal(capacity(state).short,false)
  }
  assert.throws(()=>simulatedYear(practiceInit,110),/연습 인원/)
+})
+
+test('한글의 이름 열과 여러 칸은 빈칸을 건너뛰고 원래 순서와 동명이인을 유지한다',()=>{
+ const names=src=>nameOnlyRows(src).map(p=>p.name)
+ assert.deepEqual(names('성 명\r\n김봄\r\n\r\n이여름\t박가을\u0007김봄'),['김봄','이여름','박가을','김봄'])
+ assert.deepEqual(names('  김 민 준\n최하늘 최한별，윤지우\nAna Sofia'),['김민준','최하늘','최한별','윤지우','Ana Sofia'])
+ assert.deepEqual(names('번호\t이름\n1\t김봄\n2. 이여름\n3번 박가을'),['김봄','이여름','박가을'])
+ assert.deepEqual(names('  \t\r\n'),[])
+ assert.throws(()=>nameOnlyRows('이름\t성별\n김봄\t남'),/이름 부분/)
+ assert.throws(()=>nameOnlyRows('김봄\n'.repeat(3001)),/3,000명/)
+})
+test('5학년은 현재 반을 자동 사용하고 다른 학년의 과거 반은 그대로 둔다',()=>{
+ assert.equal(fifthRoom({grade:'5학년',prev:'03반'}),'3')
+ assert.equal(fifthRoom({grade:5,prev:10}),'10')
+ assert.equal(fifthRoom({grade:'6',prev:'2'}),'')
+ const rows=[{grade:'5',prev:'3',past:'',tags:[],name:'김봄'},{grade:'6',prev:'2',past:'8',tags:[],name:'이가을'}]
+ const {people}=importClassRows([],[],rows,0,9,true)
+ assert.deepEqual(people.map(p=>p.past),['3','8'])
+ const file=classFile({...practiceInit(),people:rows},'5학년 3반')
+ assert.equal(file.people[0].past,'3')
+ assert.equal(rows[0].past,'')
 })

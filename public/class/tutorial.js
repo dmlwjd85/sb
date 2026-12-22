@@ -36,10 +36,11 @@ const steps={
   [act('storedRoom'),'이어서 작성하면 저장한 반 열기','학급 비밀번호를 입력하면 제출한 명단이 열립니다. 잊었다면 부장 선생님께 임시 비밀번호를 요청하세요.']
  ],
  start:[
+  [act('namesOnly'),'한글에서 이름만 복사해도 돼요','이름 열을 붙여넣고 번호와 인원을 확인한 뒤 명단 확정을 누르세요. 5학년은 선택한 반이 자동으로 들어갑니다. 성별과 조건은 빠른 입력에서 이어서 채우세요.'],
   [act('fast'),'한 반을 한 번에 입력해요','빠른 입력에서 이름을 쉼표로 나열하거나 엑셀 표를 붙여넣으세요. 성별, 점수, 특성과 함께·분리 조건까지 같은 창에서 작성할 수 있어요.'],
   [act('excel'),'가지고 있는 엑셀 파일을 써도 돼요','시트와 제목 줄을 확인하고 이름, 번호, 성별 등이 올바른 열에 연결됐는지 살펴보세요.'],
   [act('add'),'한 명씩 추가할 수도 있어요','학생별 메모나 특성을 자세히 작성하려면 직접 입력을 누르세요. 입력 후 Enter를 누르면 다음 학생으로 넘어갑니다.'],
-  ['.teacher-guide','마지막은 저장·제출이에요','명단을 적용하고 성적 순위와 조건을 확인하세요. 저장·제출에서 비밀번호를 설정하면 부장 화면에 자동으로 모입니다.']
+  ['.teacher-guide','마지막은 저장·제출이에요','명단과 조건을 확인하세요. 성적 순위는 선택 사항입니다. 저장·제출에서 비밀번호를 설정하면 부장 화면에 자동으로 모입니다.']
  ],
  submit:[
   ['.save-summary','학년도와 반을 확인하세요','현재 학년과 반, 학생 수를 확인하세요. 함께·분리는 학생 두 명 사이의 조건 하나를 한 건으로 셉니다.'],
@@ -61,7 +62,7 @@ const steps={
   ['.record .dfoot .primary','저장하고 명단을 확인하세요','담임은 명단을 수정한 후 저장·제출을 눌러 주세요. 부장 화면에서 배정 후 수정하면 변경된 조건에 맞춰 다시 배정합니다.']
  ],
  grid:[
-  ['.batch-add','이름부터 한 번에 넣으세요','“김봄, 이여름, 박가을”처럼 입력하고 Enter를 누르세요. 엑셀에서 열 제목을 포함해 복사한 표도 바로 붙여넣을 수 있어요.'],
+  ['#pasteNames','이름만으로 명단부터 확정하세요','한글에서 이름을 복사해 붙이고 번호와 인원을 확인합니다. 기존 명단이 있으면 뒤에 추가됩니다. 엑셀 표는 옆 입력 칸에 붙여넣으세요.'],
   ['#gridBody tr:first-child [data-key=name]','한 줄씩 입력할 때','Enter는 아래로, Shift + Enter는 위로, Tab은 옆으로 이동합니다. 번호는 자동으로 채워지며 빈 줄은 건너뜁니다.'],
   ['#gridBody tr:first-child .pair','성별을 선택하세요','성별 칸에서 남·여를 누르거나 1은 남, 2는 여를 입력하세요. 점수는 선택 사항입니다. 필요할 때만 위의 점수 버튼으로 열을 펼치세요.'],
   ['.batch th.trait','해당하는 특성만 체크하세요','학생 한 명에게 여러 특성을 고를 수 있어요. 생활 상과 생활 중은 하나만 선택됩니다. 전출 예정은 오른쪽 전출 칸에 체크하세요.'],
@@ -130,7 +131,13 @@ export function showGuide(name,trigger){
  const wasPeers=root.classList.contains('peer-grid')
  const scroller=root.querySelector('.grid-scroll')
  const original=[scrollX,scrollY,root.scrollTop,scroller?.scrollTop,scroller?.scrollLeft]
- const find=selector=>root.querySelector(selector)
+ const find=selector=>{
+  const el=root.querySelector(selector)
+  if(!grid||!el||el.getClientRects().length)return el
+  if(selector==='th.together')return root.querySelector('#gridBody [data-key=together]')
+  if(selector==='.batch th.trait')return root.querySelector('#gridBody [data-trait]')
+  return el
+ }
  const source=practice?exercises[name]||steps[name]:steps[name]
  const list=source.filter(([selector])=>find(selector)).map(([sel,title,copy,mode])=>[sel,title,practice?copy.replaceAll('저장·제출','제출 연습').replace('부장 선생님께 전달됩니다.','연습용 부장 화면으로 이어집니다.').replace('통계만 별도 엑셀로 내려받을 수도 있습니다.','실제 자료에는 반영되지 않습니다.'):copy,mode])
  if(!list.length||document.querySelector('#walkthrough'))return

@@ -11,7 +11,7 @@ export function simulatedYear(init,n=220){
  let serial=0
  const family='김이박최정한조강윤오신송임서장유남백배문안강차홍'
  const names=['지우','서준','하은','시윤','민서','도윤','예린','지호','서연','유준','채원','현우','수아','준호','윤서','시우','지유','은우','민아','선우','다은','지한','서현','건우','예은','태윤','유나','준서','하린','민재','가은','우진','지민','수현','나윤','시온','예서','이안','소윤','도현','하윤','지훈','다온','진우','다인','주원','시은','민준']
- s.people=Array.from({length:n},(_,i)=>({id:++serial,name:family[(i*7+Math.floor(i/48))%family.length]+names[i%48],sex:i%2?'남':'여',grade:'5',prev:String(Math.floor(i/24)+1),num:String(i%24+1),score:null,note:'',fixed:0,past:String((i*7+Math.floor(i/24))%s.k+1),tags:[...(i%24<8?[Object.keys(tags)[i%24]]:[])]}))
+ s.people=Array.from({length:n},(_,i)=>({id:++serial,name:family[(i*7+Math.floor(i/48))%family.length]+names[i%48],sex:i%2?'남':'여',grade:'5',prev:String(Math.floor(i/24)+1),num:String(i%24+1),score:null,note:'',fixed:0,past:String(Math.floor(i/24)+1),tags:[...(i%24<8?[Object.keys(tags)[i%24]]:[])]}))
  if(n===220){
   let active=0
   s.people.forEach((p,i)=>{

@@ -55,3 +55,23 @@ export function quickRows(text,target='name',room={}){
   return values
  })
 }
+
+// A selection from Hancom can be a column or several table cells per line.
+// Keep repeated names in source order. The teacher confirms the numbered preview.
+export function nameOnlyRows(text){
+ const cleaned=text.normalize('NFC').replace(/[\u200b\uFEFF]/gu,'').replace(/[\u0007\u000b\u000c\u2028\u2029]/gu,'\n')
+ const names=[]
+ for(const value of cleaned.split(/[\r\n\t,，;；、]+/u)){
+  const cell=value.trim().replace(/^(?:[•●▪]|\(?\d+\s*(?:번|[.)])?)(?:\s+|(?=[가-힣A-Za-z]))/u,'').trim()
+  if(!cell||/^(?:번호|순번|연번|이\s*름|성\s*명|학생\s*(?:이름|성명)|\d+\s*[.번)]?)$/u.test(cell))continue
+  if(/^(?:남|여|남자|여자|성별|점수|학년|기존\s*반)$/u.test(cell)||!/[\p{L}]/u.test(cell))
+   throw Error('이름 부분만 복사해 주세요. 성별·점수가 있는 표는 빠른 입력에 붙여넣으세요.')
+  const words=cell.split(/\s+/u)
+  const hangul=words.every(w=>/^[가-힣]+$/u.test(w))
+  if(hangul&&words.length>1&&words.join('').length<=4&&words.some(w=>w.length===1))names.push(words.join(''))
+  else if(hangul&&words.every(w=>w.length>1))names.push(...words)
+  else names.push(cell)
+  if(names.length>3000)throw Error('한 번에 3,000명까지 가능합니다.')
+ }
+ return names.map(name=>({name}))
+}

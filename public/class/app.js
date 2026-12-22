@@ -3,7 +3,7 @@ import {rankEditor} from './ranking.js'
 import {dashboard,breakdown,printReport,ratioBar} from './reports.js'
 import {practiceSession,capacity} from './practice.js'
 import {manualUI} from './manual.js'
-import {parseList,links,importClassRows} from './entry.js'
+import {parseList,links,importClassRows,fifthRoom} from './entry.js'
 import {teacherWork,roomName,classFile,mergeSubmissions,revise,reassign} from './workflow.js'
 import {enableBoard} from './board.js'
 import {fields,tags,headCount,editPlacement,rosterNumbers,originalOrder as order,scoreOf,stats,inspect,allocate,rebalance,tables,parseRows,infer,keyOf} from './engine.js'
@@ -84,7 +84,7 @@ const manual=manualUI({practice,$, $$, btn, esc, dialog, finish, opt, getState:(
  }
 })
 const teacherTitles=['우리 반 명단','우리 반 조건']
-const teacherActions=new Set(('leave tab load sendRoom rotateClass backupRoom roomSave changeClassPin ranks downloadRoom unlockRoom excel add edit paste pasted template order rule unrule fix unfix undo redo submit nextStudent again delete cancel resolve fast startGuide openMissing batchTraits setTraits lines fillNames applyGrid headerRow sheet allSheets import').split(' '))
+const teacherActions=new Set(('leave tab load sendRoom rotateClass backupRoom roomSave changeClassPin ranks downloadRoom unlockRoom excel add edit paste pasted template order rule unrule fix unfix undo redo submit nextStudent again delete cancel resolve fast namesOnly startGuide openMissing batchTraits setTraits lines fillNames applyGrid headerRow sheet allSheets import').split(' '))
 const homeActions=new Set(['startRoom','newRoom','storedRoom','openCloudRoom','enterHead','checkPin','cancel'])
 const exerciseActions=new Set(('practiceTeacher practiceHead practiceAgain practiceReceive practiceFit practiceSize').split(' '))
 const practiceDenied=new Set(('join combine backupRoom downloadRoom unlockRoom excel load paste pasted import template save sharedAddress copySchool resetClass issueTemporary copyTemp refresh renew renewAccess acceptRooms enterHead checkPin pinSettings startRoom newRoom storedRoom openCloudRoom changeClassPin rotateClass sendRoom reset export xlsx statsExcel demo example').split(' '))
@@ -187,12 +187,12 @@ function students(){
   return
  }
  if(!s.people.length){
-  const tools=teacher()?btn('fast','빠른 입력','edit','primary big')+btn('excel','엑셀 불러오기','upload','big'):
+  const tools=teacher()?btn('fast','빠른 입력','edit','primary big')+btn('namesOnly','이름만 붙여넣기','copy','big'):
     btn('refresh','제출 현황 확인','users','primary big')+btn('join','이전 파일 수합','open','big')+btn('excel','엑셀 불러오기','upload','big')
   const intro=teacher()?btn('startGuide','입력 방법 따라하기','play','teacher-tour'):''
-  const help=teacher()?'이름을 쉼표로 입력하거나 엑셀 표를 붙여넣고 학생별 특성을 체크하세요.':'담임이 저장·제출한 명단은 이 화면에 자동으로 반영됩니다.'
+  const help=teacher()?'한글에서 이름만 복사해 명단부터 확정할 수 있어요. 성별과 조건은 빠른 입력에서 채우세요.':'담임이 저장·제출한 명단은 이 화면에 자동으로 반영됩니다.'
   $('#pane').innerHTML='<section id="drop" class="hero"><div class="art"></div><div class="lead">'+intro+'<h2>'+(teacher()?'우리 반 명단 작성':'담임 제출 기다리는 중')+'</h2><p>'+help+'</p><div class="row">'+tools+'</div><div class="links">'+
-   (head()?btn('fast','빠른 입력','edit','text')+'<i></i>':'')+btn('add','직접 입력','plus','text')+'<i></i>'+btn('paste','표 붙여넣기','copy','text')+'<i></i>'+btn('template','기본 양식 받기','download','text')+'</div></div></section>'+
+   (head()?btn('fast','빠른 입력','edit','text'):btn('excel','엑셀 불러오기','upload','text'))+'<i></i>'+btn('add','직접 입력','plus','text')+'<i></i>'+btn('paste','표 붙여넣기','copy','text')+'<i></i>'+btn('template','기본 양식 받기','download','text')+'</div></div></section>'+
    (teacher()?'<div class="teacher-guide">'+icon('file')+'<span><b>저장·제출</b>을 누르면 학급 비밀번호를 설정하고 부장 선생님께 명단을 전달합니다.</span></div>':
     '<section class="card quick"><div class="apart"><h2>기본 배정 조건</h2>'+btn('tab:1','상세 설정'+icon('next'),'','text')+'</div>'+conditions()+'</section>')
   return
@@ -241,11 +241,23 @@ function studentForm(id,previous){
  const title=(teacher()?roomName(s.room)+' · ':'')+(id?'학생 정보 수정':'학생 추가')
  dialog(title,'<div class="record-grid">'+field('name','이름 *')+'<label>성별<select id="f-sex">'+['','남','여'].map(v=>opt(v,v||'미입력',p.sex)).join('')+'</select></label>'+field('num','번호','numeric')+field('score','점수','decimal')+fixedClass+field('past','5학년 때 반','numeric')+'<label>지정 반<select id="fixed">'+choices(p.fixed)+'</select></label>'+field('note','메모')+'</div><h3 class="sub">학생 특성 <small>여러 개 선택 가능</small></h3>'+manual.flagFields(p.tags)+manual.peerFields(id)+(p.rank?'<p class="hint">학급 성적 '+p.rank+'위 · 성적 균형에는 확정 순위를 사용합니다. 원점수를 바꿔도 순위는 유지됩니다.</p>':'')+(s.plans.length?'<p class="hint">수정 후 고정된 학생은 유지하고 배정안을 다시 계산합니다. 지정 반을 바꾸면 해당 학생의 이동 고정은 해제됩니다.</p>':'')+'<div class="entry-keys">Enter로 '+(id?(nextRecord(id)?'저장 후 다음 학생으로 이동':'수정 완료'):'계속 추가')+' · Ctrl + Enter로 저장하고 닫기</div>',
  buttons+finish('submit:'+(id||0),id?(plan()?'수정 후 재배정':'수정 완료'):'추가'),'record')
+ const previousFifth=fifthRoom(p)?'':p.past||''
+ const past=$('#f-past')
+ function syncFifth(){
+  const fifth=fifthRoom({grade:$('#f-grade').value,prev:$('#f-prev').value})
+  if(fifth)past.value=fifth
+  else if(past.readOnly)past.value=previousFifth
+  past.readOnly=!!fifth
+  past.parentElement.hidden=!!fifth
+ }
+ for(const input of [$('#f-grade'),$('#f-prev')])input.addEventListener('input',syncFifth)
+ syncFifth()
  for(const input of $$('.record [data-list]'))manual.hint(input)
 }
 function submit(id,again,next){
  if(!id&&s.people.length>=3000)return message('한 작업당 3,000명까지 가능합니다.')
  const p=Object.fromEntries(manualFields.map(k=>[k,$('#f-'+k).value.trim()]))
+ p.past=fifthRoom(p)||p.past
  if(teacher()&&roomName(p)!==roomName(s.room))return message('현재 작성 중인 학년과 반을 확인해 주세요.')
  if(!p.name)return message('이름을 입력해 주세요.')
  if(p.score&&scoreOf(p.score)===null)return message('점수는 숫자로 입력하세요.')
@@ -1329,7 +1341,7 @@ const acts={
 
  ranks,
  practiceFit,
- fast:fastInput,startGuide:()=>{
+ fast:fastInput,namesOnly:()=>{fastInput();$('#pasteNames').click()},startGuide:()=>{
   if(!teacher())return
   manual.fast()
   showGuide('grid',$('#batchNames'))

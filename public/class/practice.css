@@ -14,7 +14,6 @@
 body[data-role=head] .tablebox #roster td .square{min-height:25px;width:28px}
 body[data-role=head] .tablebox #roster td.peer-summary{white-space:normal;min-width:97px}
 .peer-summary span{display:inline-block;white-space:nowrap}
-.batch .trait button{min-height:24px}
 .matrix-tools button[data-act=print]{display:inline-flex}
 @media(max-width:1120px){
  .brand img{display:none}
@@ -39,7 +38,6 @@ body[data-role=head] .tablebox #roster td.peer-summary{white-space:normal;min-wi
 }
 
 .brand b{min-height:24px}
-.batch .peer-col input{min-height:24px}
 @media(min-width:990px){
  body[data-role=teacher]:has(#roster) #foot{display:block;font-size:13px}
  body[data-role=teacher] .lab-tools{padding-block:5px;margin-bottom:7px}

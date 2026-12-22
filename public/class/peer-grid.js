@@ -105,7 +105,7 @@ export function peerGrid(body,initial,esc,edited,room){
  })
  panel.addEventListener('pointerdown',e=>{if(e.target.closest('button')&&e.pointerType==='mouse')e.preventDefault()})
  panel.addEventListener('click',e=>{
-  if(e.target.closest('.close-picker')){select(null);return}
+  if(e.target.closest('.close-picker')){active?.blur();select(null);return}
   const b=e.target.closest('[data-choose]')
   if(!b||!active)return
   const list=pupils(),id=Number(b.dataset.choose),p=list.find(v=>v.id===id)

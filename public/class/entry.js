@@ -76,6 +76,12 @@ export function mergeRules(people,current,added){
  return [...pairs.values()]
 }
 
+// The selected fifth-grade room already supplies the previous fifth-grade class.
+export function fifthRoom({grade,prev}){
+ if(!/^0?5(?:학년)?$/.test(String(grade??'').trim()))return ''
+ return String(prev??'').trim().replace(/반$/,'').trim().replace(/^0+(?=\d)/,'')
+}
+
 // Resolve the links after all rows have IDs. This lets a spreadsheet refer
 // to a student on a later row without committing a partial import.
 export function importClassRows(existing,rules,rows,serial,k,autoNumbers=false){
@@ -90,7 +96,7 @@ export function importClassRows(existing,rules,rows,serial,k,autoNumbers=false){
   const fixed=String(destination||'0').replace(/반$/,'')
   if(!/^\d+$/.test(fixed)||Number(fixed)>k)throw Error(row.name+' 학생의 지정 반을 1~'+k+'반 중에서 선택하세요.')
   if(row.tags.includes('high')&&row.tags.includes('mid'))throw Error(row.name+' 학생의 생활지도 상·중을 하나만 선택하세요.')
-  return {...row,fixed:Number(fixed),id:++serial}
+  return {...row,past:fifthRoom(row)||row.past||'',fixed:Number(fixed),id:++serial}
  })
  const all=[...existing,...additions],added=[]
  for(const [i,p] of additions.entries()){
