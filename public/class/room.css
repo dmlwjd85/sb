@@ -322,3 +322,24 @@ table.batch{width:100%;min-width:620px;table-layout:fixed}
  .rule-grid.assign>button{grid-column:2;grid-row:2;margin-top:24px}
  .rule-grid.assign>label{grid-column:1;grid-row:2}
 }
+
+.key-control{min-height:34px;font-size:14px;gap:6px;padding-inline:11px}
+.title .row:has(.key-control){gap:14px}
+.pin-fields input{min-height:46px}
+.pin-fields .hint{margin:3px 0;line-height:1.6}
+.pin-fields select:disabled{opacity:1;color:var(--green);background:#f0f3eb}
+@media(max-width:540px){
+ .title .row:has(.key-control){gap:8px;justify-content:space-between;flex:1 1 auto}
+ .title .row:has(.key-control) .key-control{font-size:13px}
+}
+@media(min-width:680px){
+ dialog.merge-many{width:min(740px,95vw)}
+ .merge-many .room-summary{display:grid;grid-template-columns:1fr 1fr;column-gap:28px;max-height:51dvh}
+ .merge-many .room-summary .apart{padding-block:12px}
+}
+
+.ring-import{padding:13px;border-radius:8px;background:#f2f4eb;border:1px solid #e1e5d4}
+.ring-import summary{font-weight:650;cursor:pointer;font-size:15px}
+.ring-import label{margin-top:10px}
+.ring-import input[type=file]{min-height:34px;padding:7px;width:100%;letter-spacing:normal}
+.ring-import p{font-size:14px;margin:7px 0 0}

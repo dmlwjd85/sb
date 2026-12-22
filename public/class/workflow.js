@@ -88,3 +88,45 @@ export function teacherWork(file,room){
  }
  return {...classFile(file,key),room:{...room},demo:false}
 }
+
+// A resubmission replaces only that class. Carry forward cross-class constraints
+// when both endpoints can still be matched unambiguously by room, number and name.
+export function mergeSubmissions(base,files){
+ const incoming=new Set(files.filter(f=>f.people.length).map(f=>roomName(f.people[0])))
+ const revised=new Set(base.people.filter(p=>validRoom(p)&&incoming.has(roomName(p))).map(roomName))
+ if(!revised.size)return {...collectRooms(base,files),revised:[],removed:0}
+ const replaced=new Set(base.people.filter(p=>revised.has(roomName(p))).map(p=>p.id))
+ const keep={...base,people:base.people.filter(p=>!replaced.has(p.id)),rules:base.rules.filter(r=>!replaced.has(r.a)&&!replaced.has(r.b))}
+ const merged=collectRooms(keep,files)
+ const index=people=>{
+  const map=new Map()
+  for(const p of people){
+   const key=JSON.stringify([roomName(p),p.num,p.name])
+   map.set(key,map.has(key)?null:p)
+  }
+  return map
+ }
+ const before=index(base.people),after=index(merged.state.people)
+ const newIds=new Map()
+ let removed=0
+ for(const [key,p] of before){
+  if(!p)continue
+  const q=after.get(key)
+  if(!q){
+   if(p.lead)removed++
+   continue
+  }
+  newIds.set(p.id,q.id)
+  if(p.lead){q.lead=true;q.fixed=base.head}
+ }
+ const original=new Map(base.people.map(p=>[p.id,p]))
+ const lookup=id=>replaced.has(id)?newIds.get(id):id
+ for(const r of base.rules){
+  if(!replaced.has(r.a)&&!replaced.has(r.b))continue
+  if(roomName(original.get(r.a))===roomName(original.get(r.b)))continue
+  const a=lookup(r.a),b=lookup(r.b)
+  if(a&&b)merged.state.rules.push({...r,a,b})
+  else removed++
+ }
+ return {...merged,revised:[...revised],removed}
+}

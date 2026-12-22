@@ -16,7 +16,7 @@ async function authRequest(apiKey,method,body,send=fetch){
    signal:AbortSignal.timeout(15000),headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
   data=await response.json()
  }catch{
-  throw Error(method==='update'?'변경 결과를 확인할 수 없습니다. 인터넷 연결을 확인한 뒤 새 비밀번호로 다시 입장해 주세요.':'인터넷 연결을 확인해 주세요. 부장 비밀번호는 온라인에서 확인합니다.')
+  throw Error(method==='update'?'변경 결과를 확인할 수 없습니다. 인터넷 연결을 확인한 뒤 새 비밀번호로 다시 입장해 주세요.':'인터넷 연결을 확인해 주세요. 배정용 비밀번호는 온라인에서 확인합니다.')
  }
  if(!response.ok){
   const reason=data?.error?.message||''
@@ -28,15 +28,23 @@ async function authRequest(apiKey,method,body,send=fetch){
  return data
 }
 
-export async function sharedPin(config,current,next,send){
+export async function signIn(config,current,send){
  const {email,apiKey,uid}=config
  if(!email||!apiKey||!uid)throw Error('Firebase 연결 설정이 필요합니다.')
  const session=await authRequest(apiKey,'signInWithPassword',{email,password:await passwordFor(email,current),returnSecureToken:true},send)
- if(!session)return false
- if(session.localId!==uid||!session.idToken)throw Error('등록한 부장 계정과 일치하지 않습니다.')
- if(next!==undefined){
-  const result=await authRequest(apiKey,'update',{idToken:session.idToken,password:await passwordFor(email,next),returnSecureToken:true},send)
-  if(result?.localId!==uid)throw Error('비밀번호 변경 결과를 확인할 수 없습니다.')
- }
+ if(!session)return null
+ if(session.localId!==uid||!session.idToken)throw Error('등록한 배정용 계정과 일치하지 않습니다.')
+ return session.idToken
+}
+
+export async function changePassword({email,apiKey,uid},idToken,next,send){
+ const result=await authRequest(apiKey,'update',{idToken,password:await passwordFor(email,next),returnSecureToken:true},send)
+ if(result?.localId!==uid)throw Error('비밀번호 변경 결과를 확인할 수 없습니다.')
+ return result.idToken
+}
+export async function sharedPin(config,current,next,send){
+ const token=await signIn(config,current,send)
+ if(!token)return false
+ if(next!==undefined)await changePassword(config,token,next,send)
  return true
 }

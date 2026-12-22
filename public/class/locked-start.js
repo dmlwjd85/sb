@@ -1,8 +1,8 @@
-// The previous offline build authenticated locally. When its worker still
+// Earlier builds could save unprotected files. When an older worker still
 // controls this first online visit, let the new cache activate before opening.
 import * as workflow from './workflow.js'
 
-if('matchesPin' in workflow){
+if(!('mergeSubmissions' in workflow)){
  const view=document.querySelector('#view')
  view.textContent='반배정 노트를 업데이트하고 있습니다.'
  if('serviceWorker' in navigator){

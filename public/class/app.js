@@ -1,8 +1,9 @@
+import {classAccess,seal,unseal,verifyAccess} from './locked.js'
+import {openAssignment,assignmentPublicKey,savedRing,backup} from './assignment.js'
 import firebase from './firebase-config.js'
-import {sharedPin} from './firebase-auth.js'
 import {manualUI} from './manual.js'
 import {parseList,links} from './entry.js'
-import {teacherWork,roomName,classFile,collectRooms,revise} from './workflow.js'
+import {teacherWork,roomName,classFile,mergeSubmissions,revise} from './workflow.js'
 import {enableBoard} from './board.js'
 import {fields,tags,headCount,editPlacement,rosterNumbers,originalOrder as order,scoreOf,stats,inspect,allocate,rebalance,tables,parseRows,infer,keyOf} from './engine.js'
 import {icon} from './icons.js'
@@ -40,7 +41,7 @@ function dialog(title,body,foot='',cls=''){
  if(!modal.open)modal.showModal()
  modal.scrollTop=0
 }
-modal.addEventListener('close',()=>{if(modal.open)return;collection=null;revision=null;imports=[];worker?.terminate();worker=null;modal.innerHTML=''})
+modal.addEventListener('close',()=>{if(modal.open)return;collection=null;pendingFile=null;revision=null;imports=[];worker?.terminate();worker=null;modal.innerHTML=''})
 const finish=(action,label)=>btn('cancel','취소')+btn(action,label,'','primary')
 function remember(invalidate=false){
  recent=[];lastChanges=[];history.push(structuredClone(s))
@@ -61,7 +62,7 @@ function undo(isBack){
 }
 // Role is intentionally independent of saved files, plan history and the URL.
 // The head session lives only in this page and ends when returning to the portal.
-let role='home',session=0
+let role='home',session=0,assignmentKey=null,roomAccess=null,pendingFile=null
 const teacher=()=>role==='teacher'
 const head=()=>role==='head'
 const manual=manualUI({$, $$, btn, esc, dialog, finish, opt, getState:()=>s, person, toast, message, isTeacher:teacher,
@@ -79,18 +80,19 @@ const manual=manualUI({$, $$, btn, esc, dialog, finish, opt, getState:()=>s, per
  }
 })
 const teacherTitles=['우리 반 명단','우리 반 조건']
-const teacherActions=new Set(('leave tab load roomSave downloadRoom excel add edit paste pasted template order rule unrule fix unfix undo redo submit nextStudent again delete cancel resolve fast batchTraits setTraits lines fillNames applyGrid headerRow sheet allSheets import').split(' '))
+const teacherActions=new Set(('leave tab load roomSave changeClassPin downloadRoom unlockRoom excel add edit paste pasted template order rule unrule fix unfix undo redo submit nextStudent again delete cancel resolve fast batchTraits setTraits lines fillNames applyGrid headerRow sheet allSheets import').split(' '))
 const homeActions=new Set(['startRoom','beginRoom','enterHead','checkPin','cancel'])
 function canUse(act){
  if(role==='home')return homeActions.has(act)
  if(teacher())return teacherActions.has(act)
  return !homeActions.has(act)||act==='checkPin'||act==='cancel'
 }
-function switchRole(next,room=null){
+function switchRole(next,room=null,key=null){
  session++
  if(modal.open)modal.close()
  worker?.terminate();worker=null;imports=[];which=0;job++
  collection=revision=null
+ assignmentKey=next==='head'?key:null;roomAccess=pendingFile=null
  role=next
  s=init()
  if(teacher())s.room=room
@@ -112,8 +114,8 @@ function portal(){
  view.innerHTML='<section class="entry"><div class="entry-art" aria-hidden="true"></div><div class="entry-content">'+
   '<h1>역할을 선택해 주세요</h1>'+
   '<div class="doors">'+
-  btn('startRoom','<span class="door-icon">'+icon('edit')+'</span><span><b>담임 선생님</b><small>우리 반 학생 정보와 조건을 입력하고<br>반 파일을 저장합니다.</small></span>'+icon('next'),'','door')+
-  btn('enterHead','<span class="door-icon">'+icon('lock')+'</span><span><b>부장 선생님</b><small>비밀번호로 입장해 반 파일을 모으고<br>학년 전체 반배정을 진행합니다.</small></span>'+icon('next'),'','door')+
+  btn('startRoom','<span class="door-icon">'+icon('edit')+'</span><span><b>담임 선생님</b><small>우리 반 학생 정보와 조건을 입력하고<br>학급 비밀번호로 잠가 저장합니다.</small></span>'+icon('next'),'','door')+
+  btn('enterHead','<span class="door-icon">'+icon('lock')+'</span><span><b>부장 선생님</b><small>배정용 비밀번호로 반 파일을 모아<br>학년 전체 반배정을 진행합니다.</small></span>'+icon('next'),'','door')+
   '</div></div></section>'
  $('#foot').innerHTML='<span>'+icon('shield')+' 학생 정보는 이 기기에서만 처리합니다.</span>'
 }
@@ -140,7 +142,9 @@ function render(){
  const counts=ss.n?'<div class="counts">'+pill('전체 '+ss.n+'명')+pill('남 '+ss.m,'blue')+pill('여 '+ss.f,'rose')+(ss.u?pill('미입력 '+ss.u,'gray'):'')+(depart?pill('전출 예정 '+depart+' · 배정 기준 '+counted().length,'amber'):'')+'</div>':''
  let extra=s.demo?pill('예시 명단','amber'):''
  if(tab===0&&!ss.n&&head())extra+=btn('demo','예시 명단으로 체험','play','demo')
- if(tab===1&&head())extra+=btn('pinSettings','부장 비밀번호 변경','','text')
+ if(head()&&tab===1)extra+=btn('backup','열쇠 백업','download','text')
+ if(head()&&tab!==2)extra+=btn('pinSettings','배정 비밀번호 변경','lock','soft key-control')
+ if(teacher()&&roomAccess)extra+=btn('changeClassPin','학급 비밀번호 변경','lock','soft key-control')
  if(ss.n)extra+='<div class="group">'+historyBtn()+'</div>'
  view.innerHTML='<div class="title"><div class="row"><h1>'+(teacher()?esc(roomName(s.room))+(tab?' 배정 조건':' 학생 명단'):tab===0?'학년 명단 수합':pages[tab])+'</h1>'+counts+'</div><div class="row">'+extra+'</div></div><div id="pane"></div>'
  if(tab===0)students()
@@ -159,10 +163,10 @@ function students(){
  if(!s.people.length){
   const tools=teacher()?btn('excel','엑셀 불러오기','upload','primary big')+btn('fast','빠른 입력','edit','big'):
     btn('join','반 파일 합치기','open','primary big')+btn('excel','엑셀 불러오기','upload','big')
-  const help=teacher()?'학생별 정보와 함께·분리 조건을 작성하세요.':'담임 선생님이 저장한 반 파일을 한 번에 선택하세요.'
+  const help=teacher()?'학생별 정보와 함께·분리 조건을 작성하세요.':'배정용 비밀번호로 입장하면 학급 비밀번호 없이 수합할 수 있습니다.'
   $('#pane').innerHTML='<section id="drop" class="hero"><div class="art"></div><div class="lead"><h2>'+(teacher()?'우리 반 명단 작성':'반 파일 합치기')+'</h2><p>'+help+'</p><div class="row">'+tools+'</div><div class="links">'+
    (head()?btn('fast','빠른 입력','edit','text')+'<i></i>':'')+btn('add','직접 입력','plus','text')+'<i></i>'+btn('paste','표 붙여넣기','copy','text')+'<i></i>'+btn('template','기본 양식 받기','download','text')+'</div></div></section>'+
-   (teacher()?'<div class="teacher-guide">'+icon('file')+'<span>저장한 명단을 이어서 작성하려면 위의 <b>반 파일 열기</b>를 누르세요.</span></div>':
+   (teacher()?'<div class="teacher-guide">'+icon('file')+'<span>처음 저장할 때 학급 비밀번호를 정하세요. 수정할 때는 <b>반 파일 열기</b>에서 비밀번호를 입력하세요.</span></div>':
     '<section class="card quick"><div class="apart"><h2>기본 배정 조건</h2>'+btn('tab:1','상세 설정'+icon('next'),'','text')+'</div>'+conditions()+'</section>')
   return
  }
@@ -643,21 +647,32 @@ function printPlan(){
  window.print()
 }
 window.onafterprint=()=>$('#printed').innerHTML=''
-function download(state,filename){
+function download(contents,filename){
  const link=document.createElement('a')
- link.href=URL.createObjectURL(new Blob([JSON.stringify({version:'class-1',state})],{type:'application/json'}))
+ link.href=URL.createObjectURL(new Blob([JSON.stringify(contents)],{type:'application/json'}))
  link.download=filename
  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
 }
-function save(){
+async function save(){
  if(teacher())return chooseRoom()
- if(!head())return
- download(s,'반배정_작업_'+new Date().toISOString().slice(0,10)+'.json')
- dirty=false;toast('작업 파일을 내려받습니다. 학생 정보가 포함되니 안전하게 보관하세요.')
+ if(!head()||!assignmentKey||!s.people.length)return
+ const token=session,copy=structuredClone(s)
+ const file=await seal(copy,assignmentPublicKey)
+ if(token!==session)return
+ download(file,'반배정_작업_'+new Date().toISOString().slice(0,10)+'.json')
+ if(JSON.stringify(s)===JSON.stringify(copy))dirty=false
+ toast('배정용 비밀번호로 열 수 있는 작업 파일을 저장했습니다.')
 }
-async function readWork(file){
-  if(file.size>24*1024*1024)throw Error()
-  const {version,state:d}=JSON.parse(await file.text())
+async function readDocument(file){
+ if(!file||file.size>36*1024*1024)throw Error('파일 크기를 확인하세요.')
+ return JSON.parse(await file.text())
+}
+async function readWork(doc,access){
+ if(doc.version==='class-1')return validateWork(doc)
+ const state=await unseal(doc,{privateKey:head()?assignmentKey:null,access})
+ return validateWork({version:'class-1',state})
+}
+function validateWork({version,state:d}){
   const ok=(v)=>{if(!v)throw Error()}
   ok(version==='class-1'&&Number.isInteger(d.k)&&d.k>=1&&d.k<=12&&Array.isArray(d.people)&&d.people.length<=3000)
   const ids=new Set()
@@ -690,20 +705,61 @@ async function readWork(file){
   }
   return d
 }
+function useFile(d,access=null){
+ if(teacher())d=teacherWork(d,s.room)
+ else d.room=null
+ if(s.people.length&&!confirm('현재 작업 대신 저장한 작업을 열까요?'))return false
+ roomAccess=access
+ s=d;history=[];future=[];syncIds();dirty=false
+ if(modal.open)modal.close()
+ go(plan()?2:0)
+ return true
+}
+const roomField=(id,label)=>'<label>'+label+'<input type="password" id="'+id+'" maxlength="64" autocomplete="off" placeholder="4~64자" '+(id==='classPin'?'autofocus':'')+'></label>'
 async function load(file){
- if(role==='home')return
+ if(role==='home'||modal.open)return
  const token=session
  try{
-  let d=await readWork(file)
+  const doc=await readDocument(file)
   if(token!==session)return
-  if(teacher())d=teacherWork(d,s.room)
-  else d.room=null
-  if(s.people.length&&!confirm('현재 작업 대신 저장한 작업을 열까요?'))return
-  s=d;history=[];future=[];syncIds();dirty=false
-  go(plan()?2:0)
+  if(teacher()&&doc.version==='class-lock-2'){
+   if(doc.kind!=='room'||!doc.teacher)throw Error()
+   pendingFile=doc
+   dialog('우리 반 파일 열기','<div class="pin-fields">'+roomField('classPin','학급 비밀번호')+'<p class="hint">'+esc(roomName(s.room))+' 파일을 저장할 때 정한 비밀번호를 입력하세요.</p></div>',finish('unlockRoom','잠금 해제'))
+   return
+  }
+  const d=await readWork(doc)
+  if(token===session&&useFile(d)&&doc.version==='class-1')toast('이전 형식의 파일입니다. 다시 저장하면 비밀번호로 보호됩니다.')
  }catch{
-  if(token===session)toast(teacher()?roomName(s.room)+'의 반 파일(.json)만 열 수 있습니다.':'올바른 반배정 노트 작업 파일(.json)을 선택해 주세요.')
+  if(token===session)toast(teacher()?roomName(s.room)+'의 반 파일(.json)만 열 수 있습니다.':'배정용 열쇠로 열 수 있는 반배정 노트 작업 파일을 선택해 주세요.')
  }
+}
+async function lockTask(action,fn){
+ const button=modal.querySelector('[data-act="'+action+'"]')
+ if(!button||button.disabled||!modal.open)return
+ const label=button.textContent
+ const controls=[...modal.querySelectorAll('input,button,select')]
+ const prior=controls.map(el=>el.disabled)
+ controls.forEach(el=>el.disabled=true)
+ modal.dataset.busy='true'
+ button.textContent='처리 중…'
+ $('#error').hidden=true
+ try{await fn()}
+ catch(e){if(modal.open&&button.isConnected)message(e.message||'비밀번호와 파일을 확인하세요.')}
+ finally{
+  delete modal.dataset.busy
+  controls.forEach((el,i)=>el.disabled=prior[i]);button.textContent=label
+  if(modal.open&&button.isConnected){const field=$('#classPin');field?.focus();field?.select()}
+ }
+}
+async function unlockRoom(){
+ const token=session,doc=pendingFile
+ if(!teacher()||!doc)return
+ await lockTask('unlockRoom',async()=>{
+  const access=await classAccess($('#classPin').value,doc.teacher.salt)
+  const d=await readWork(doc,access)
+  if(token===session&&doc===pendingFile)useFile(d,access)
+ })
 }
 function demo(n=72){
  remember(true);s=init();s.demo=true;s.balance.score=true;s.k=n===220?9:n/24;s.balance.cap=24
@@ -724,8 +780,9 @@ let collection,revision
 const pinField=(id,label)=>'<label>'+label+'<input type="password" id="'+id+'" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="숫자 4~12자리" '+(id==='pin'?'autofocus':'')+'></label>'
 function gate(change=false){
  if(role!==(change?'head':'home'))return
- const note=change?'새로 입장할 때 모든 기기에서 새 비밀번호를 확인합니다. 6자리 이상을 권장합니다.':'모든 기기에서 같은 비밀번호를 사용합니다. 학생 정보는 이 기기에서만 처리합니다.'
- dialog(change?'부장 비밀번호 변경':'부장 선생님 입장','<div class="pin-fields">'+pinField('pin',change?'현재 비밀번호':'부장 비밀번호')+(change?pinField('nextPin','새 비밀번호')+pinField('repeatPin','새 비밀번호 확인'):'')+'<p class="hint">'+note+'</p></div>',finish('checkPin',change?'변경':'입장'))
+ const note=change?'변경하면 새 열쇠 파일을 내려받습니다. 다른 기기에서 새 비밀번호로 입장할 때 이 파일을 등록하세요. 학급 비밀번호는 그대로 유지됩니다.':'등록한 기기에서는 배정용 비밀번호만 입력합니다. 입장하려면 인터넷 연결이 필요합니다.'
+ const help=change?'':'<details class="ring-import" '+(savedRing()?'':'open')+'><summary>'+(savedRing()?'새 배정 열쇠 등록':'첫 입장 · 배정 열쇠 등록')+'</summary><label>부장님 전용 열쇠 파일<input id="keyfile" type="file" accept=".json"></label><p>새 기기에서는 최신 열쇠 파일을 한 번 선택하세요. 이 브라우저에 암호화해 보관합니다.</p></details>'
+ dialog(change?'배정 비밀번호 변경':'부장 선생님 입장','<div class="pin-fields">'+pinField('pin',change?'현재 배정용 비밀번호':'배정용 비밀번호')+(change?pinField('nextPin','새 배정용 비밀번호')+pinField('repeatPin','새 비밀번호 확인'):'')+help+'<p class="hint">'+note+'</p></div>',finish('checkPin',change?'변경':'입장'))
 }
 async function checkPin(){
  const el=$('#pin'),value=el.value,next=$('#nextPin')?.value,changing=next!==undefined
@@ -742,23 +799,23 @@ async function checkPin(){
  submit.textContent=changing?'변경 중…':'확인 중…'
  $('#error').hidden=true
  try{
-  const ok=await sharedPin(firebase,value,next)
+  const key=await openAssignment(firebase,value,next)
   if(!modal.open||!el.isConnected)return
-  if(!ok){message('비밀번호가 맞지 않습니다.');return}
+  if(!key){message('배정용 비밀번호가 맞지 않습니다.');return}
   modal.close()
-  if(!changing)switchRole('head')
-  else toast('모든 기기에 새 부장 비밀번호가 적용되었습니다.')
+  if(!changing)switchRole('head',null,key)
+  else toast('배정용 비밀번호를 변경했습니다. 내려받은 새 열쇠 파일을 보관하세요.')
  }catch(e){
-  if(modal.open&&el.isConnected)message(e.message)
+  if(modal.open&&el.isConnected){if($('.ring-import'))$('.ring-import').open=true;message(e.message)}
  }finally{
   controls.forEach(c=>c.disabled=false)
   submit.textContent=label
   if(modal.open&&el.isConnected){el.focus();el.select()}
  }
 }
-modal.addEventListener('cancel',e=>{if($('[data-act="checkPin"]')?.disabled)e.preventDefault()})
+modal.addEventListener('cancel',e=>{if(modal.dataset.busy||$('[data-act="checkPin"]')?.disabled)e.preventDefault()})
 function startRoom(){
- dialog('우리 반 명단 작성','<div class="formgrid"><label>학년<select id="roomGrade">'+Array.from({length:6},(_,i)=>opt(i+1,(i+1)+'학년',5)).join('')+'</select></label><label>현재 반<select id="roomNo">'+Array.from({length:12},(_,i)=>opt(i+1,(i+1)+'반',1)).join('')+'</select></label></div><p class="hint">현재 담임을 맡은 학년과 반을 선택하세요. 이 반의 명단을 새로 작성하거나 저장한 반 파일을 열 수 있습니다.</p>',finish('beginRoom','우리 반 입장'))
+ dialog('우리 반 명단 작성','<div class="formgrid"><label>학년<select id="roomGrade">'+Array.from({length:6},(_,i)=>opt(i+1,(i+1)+'학년',5)).join('')+'</select></label><label>현재 반<select id="roomNo">'+Array.from({length:12},(_,i)=>opt(i+1,(i+1)+'반',1)).join('')+'</select></label></div><p class="hint">현재 담임을 맡은 학년과 반을 선택하세요. 명단을 작성한 뒤 학급 비밀번호를 설정하세요. 이어서 수정할 때는 저장한 반 파일과 학급 비밀번호가 필요합니다.</p>',finish('beginRoom','우리 반 입장'))
 }
 function nextRecord(id){
  const rows=[...s.people].sort(order)
@@ -770,19 +827,43 @@ function roomTools(){
  const label=rooms.size?rooms.size+'개 반 · '+s.people.length+'명':'반별 파일'
  return '<div class="room-tools apart"><b>'+label+'</b><div class="row">'+btn('roomSave','반 파일 저장','download','soft')+btn('join','반 파일 합치기','open')+'</div></div>'
 }
-function chooseRoom(){
+function chooseRoom(change=false){
  const rooms=[...new Set(s.people.filter(p=>p.grade&&p.prev).map(roomName))].sort((a,b)=>a.localeCompare(b,'ko',{numeric:true}))
  if(!rooms.length)return toast('학생 정보에 학년과 기존 반을 먼저 입력하세요.')
- const missing=s.people.filter(p=>!p.grade||!p.prev).length
- dialog('반 파일 저장','<label>담당자에게 보낼 반<select id="exportRoom">'+rooms.map(v=>opt(v,v+' · '+s.people.filter(p=>roomName(p)===v).length+'명',s.room?roomName(s.room):rooms[0])).join('')+'</select></label><p class="hint">선택한 반의 학생 정보와 반 안의 함께·분리 조건만 저장합니다. 학교에서 정한 안전한 방법으로 전달하세요.</p>'+(missing?'<p class="warnings">학년 또는 반이 없는 '+missing+'명은 제외됩니다.</p>':''),finish('downloadRoom','반 파일 저장'))
+ const option='<label>저장할 학급<select id="exportRoom" '+(teacher()?'disabled':'')+'>'+rooms.map(v=>opt(v,v+' · '+s.people.filter(p=>roomName(p)===v).length+'명',s.room?roomName(s.room):rooms[0])).join('')+'</select></label>'
+ const first=!roomAccess
+ const fields=first||change?(change?roomField('priorClassPin','기존 학급 비밀번호'):'')+roomField('classPin',change?'새 학급 비밀번호':'학급 비밀번호 설정')+roomField('classConfirm','비밀번호 확인'):''
+ const help=change?'새 파일에는 새 비밀번호가 적용됩니다. 이미 전달한 파일의 비밀번호는 바뀌지 않습니다.':first?'다시 수정할 때 사용할 비밀번호를 정하세요. 8자 이상을 권장합니다. 부장 선생님께는 파일만 전달하세요.':'기존 학급 비밀번호로 저장합니다. 수정한 파일을 부장 선생님께 다시 전달하세요.'
+ dialog(change?'학급 비밀번호 변경':'반 파일 저장','<div class="pin-fields">'+option+fields+'<p class="hint">'+help+'</p></div>',finish('downloadRoom',change?'변경하고 저장':'잠금 저장'))
 }
-function downloadRoom(){
- const name=$('#exportRoom').value
- const file=classFile(s,name)
- download(file,name.replace(/\s/g,'_')+'_반파일.json')
- modal.close()
- if(teacher()&&file.people.length===s.people.length&&!s.plans.length&&file.rules.length===s.rules.length)dirty=false
- toast(name+' '+file.people.length+'명과 반 안의 조건 '+file.rules.length+'건을 저장했습니다.')
+async function downloadRoom(){
+ const token=session
+ await lockTask('downloadRoom',async()=>{
+  const name=$('#exportRoom').value
+  const file=classFile(s,name)
+  let access=roomAccess
+  if($('#classPin')){
+   const value=$('#classPin').value
+   if(value!==$('#classConfirm').value)throw Error('새 비밀번호 두 칸이 일치하지 않습니다.')
+   if($('#priorClassPin')){
+    const old=$('#priorClassPin').value
+    if(old===value)throw Error('기존 비밀번호와 다른 값을 입력하세요.')
+    const probe=await classAccess(old,roomAccess.salt)
+    if(!await verifyAccess(roomAccess,probe))throw Error('기존 학급 비밀번호를 확인하세요.')
+   }
+   access=await classAccess(value)
+  }
+  const doc=await seal(file,assignmentPublicKey,access)
+  if(token!==session)return
+  download(doc,name.replace(/\s/g,'_')+'_반파일.json')
+  modal.close()
+  if(teacher()){
+   roomAccess=access
+   if(file.people.length===s.people.length&&file.rules.length===s.rules.length)dirty=false
+   render()
+  }
+  toast(name+' '+file.people.length+'명과 조건 '+file.rules.length+'건을 암호화해 저장했습니다.')
+ })
 }
 async function gather(files){
  if(!head())return
@@ -792,15 +873,20 @@ async function gather(files){
   if(files.length>12)throw Error('한 번에 최대 12개 반까지 선택할 수 있습니다.')
   const list=[]
   for(const file of files){
-   try{list.push(await readWork(file))}catch{throw Error(file.name+' 파일을 확인하세요. 반 파일(.json)만 선택하세요.')}
+   if(token!==session)return
+   try{
+    const doc=await readDocument(file)
+    if(doc.version==='class-lock-2'&&doc.kind!=='room')throw Error()
+    list.push(await readWork(doc))
+   }catch{throw Error(file.name+' 파일을 확인하세요. 반 파일(.json)만 선택하세요.')}
   }
   if(token!==session)return
   const base=s.demo?init():s
-  collection=collectRooms(base,list)
-  const {state,summary}=collection
+  collection=mergeSubmissions(base,list)
+  const {state,summary,revised,removed}=collection
   const present=[...new Set(state.people.map(p=>Number(p.prev.replace(/반$/,''))).filter(n=>Number.isInteger(n)&&n>=1&&n<=12))]
   const missing=Array.from({length:Math.max(0,...present)},(_,i)=>i+1).filter(v=>!present.includes(v))
-  dialog('반 파일 합치기','<p>기존 '+base.people.length+'명에 '+summary.length+'개 반을 더해 총 <b>'+state.people.length+'명</b>이 됩니다.</p><div class="room-summary">'+summary.map(t=>'<div class="apart"><b>'+esc(t.room)+'</b><span>'+t.n+'명 · 조건 '+t.rules+'건</span></div>').join('')+'</div>'+(missing.length?'<p class="warnings">명단에 없는 반이 있습니다. '+missing.map(v=>v+'반').join(', ')+'</p>':'')+'<p class="hint">학생 특성과 지정 반, 함께·분리 조건을 가져옵니다. 학년 전체 배정 기준은 이 기기의 설정을 따릅니다.</p>'+(s.plans.length||s.demo?'<p class="warnings">합치면 기존 배정표와 예시 명단이 사라집니다. 실행 취소로 되돌릴 수 있습니다.</p>':''),finish('combine',state.people.length+'명으로 합치기'))
+  dialog('반 파일 합치기','<p>'+summary.length+'개 반 수합 후 총 <b>'+state.people.length+'명</b>이 됩니다.</p><div class="room-summary">'+summary.map(t=>'<div class="apart"><b>'+esc(t.room)+'</b><span>'+t.n+'명 · 조건 '+t.rules+'건</span></div>').join('')+'</div>'+(revised.length?'<p class="warnings">'+esc(revised.join(', '))+'의 기존 명단과 반 안의 조건을 수정본으로 교체합니다.'+(removed?' 연결할 수 없는 반 사이 조건 또는 부장님 반 지정 '+removed+'건은 해제됩니다.':'')+'</p>':'')+(missing.length?'<p class="warnings">명단에 없는 반이 있습니다. '+missing.map(v=>v+'반').join(', ')+'</p>':'')+'<p class="hint">학생 특성과 지정 반, 함께·분리 조건을 가져옵니다. 학년 전체 배정 기준은 이 기기의 설정을 따릅니다.</p>'+(s.plans.length||s.demo?'<p class="warnings">합치면 기존 배정표와 예시 명단이 사라집니다. 실행 취소로 되돌릴 수 있습니다.</p>':''),finish('combine',state.people.length+'명으로 합치기'),summary.length>6?'merge-many':'')
  }catch(e){if(token===session)dialog('반 파일을 확인하세요','<p>'+esc(e.message)+'</p>',btn('cancel','닫기')+btn('join','다시 선택','open','primary'))}
 }
 function quickRules(id){
@@ -851,9 +937,9 @@ function applyRevision(){
 
 const acts={
  fast:manual.fast,lines:manual.lines,fillNames:manual.fillNames,applyGrid:manual.applyGrid,resolve:manual.resolve,
- checkPin,pinSettings:()=>gate(true),enterHead:()=>gate(),leave,
+ backup:()=>backup(),checkPin,pinSettings:()=>gate(true),enterHead:()=>gate(),leave,
  startRoom,beginRoom:()=>switchRole('teacher',{grade:$('#roomGrade').value,prev:$('#roomNo').value}),
- roomSave:chooseRoom,downloadRoom,join:()=>$('#rooms').click(),
+ roomSave:()=>chooseRoom(),changeClassPin:()=>chooseRoom(true),unlockRoom,downloadRoom,join:()=>$('#rooms').click(),
  combine:()=>{remember();s=collection.state;collection=null;syncIds();modal.close();go(0);toast(s.people.length+'명으로 명단을 합쳤습니다.')},
  quickRules,tryRule,applyRevision,
 
@@ -913,7 +999,7 @@ document.addEventListener('input',e=>{
 })
 document.addEventListener('change',e=>{
  const t=e.target,id=t.id
- if(role==='home'){if(t.type==='file')t.value='';return}
+ if(role==='home'){if(t.type==='file'&&t.id!=='keyfile')t.value='';return}
  if(!head()&&(t.dataset.balance||['classes','head','sport','cap','boardOrder','to','who','quickKind'].includes(id)))return
  if(id==='rooms'){const files=[...t.files];t.value='';gather(files)}
  else if(id==='who'||id==='quickKind')quickDetails()
@@ -957,7 +1043,22 @@ document.addEventListener('keydown',e=>{
  if(e.key==='Enter'&&manual.enter(e)){e.preventDefault();return}
  if(e.key==='Enter'&&e.target.id==='assigned'){e.preventDefault();massEdit(true);return}
  if(modal.open){
-  if(e.key==='Enter'&&$('#pin')){e.preventDefault();checkPin();return}
+  if(e.key==='Enter'&&e.target.type==='password'&&$('#classPin')){
+   e.preventDefault()
+   const fields=$$('#modal input[type=password]')
+   const next=fields[fields.indexOf(e.target)+1]
+   if(next)next.focus()
+   else if($('#classConfirm'))downloadRoom()
+   else unlockRoom()
+   return
+  }
+  if(e.key==='Enter'&&$('#pin')){
+   e.preventDefault()
+   const fields=$$('#modal input[type=password]'),next=fields[fields.indexOf(e.target)+1]
+   if(e.target.type==='password'&&next)next.focus()
+   else checkPin()
+   return
+  }
   if(e.key==='Enter'&&e.target.matches('input,select')&&$('#f-name')){
    const advance=!e.ctrlKey&&!e.metaKey&&$('[data-act="again"],[data-act^="nextStudent:"]')
    const button=advance||$('[data-act^="submit:"]')
@@ -972,7 +1073,7 @@ document.addEventListener('keydown',e=>{
   if(k==='z'||k==='y'){e.preventDefault();undo(k==='z'&&!e.shiftKey)}
  }
 })
-window.addEventListener('pagehide',e=>{if(e.persisted&&head())switchRole('home')})
+window.addEventListener('pagehide',e=>{if(e.persisted&&role!=='home')switchRole('home')})
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}})
 render()
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{})

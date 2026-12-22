@@ -214,3 +214,88 @@ test('부장 입장·변경은 항상 Firebase에서 재인증하며 저장한 P
  await assert.rejects(sharedPin(cfg,'0000',undefined,async()=>{throw Error()}),/인터넷/)
  await assert.rejects(sharedPin(cfg,'1234',undefined,async()=>Response.json({localId:'other',idToken:'other'})),/일치하지/)
 })
+
+import {mergeSubmissions} from '../public/class/workflow.js'
+import {generateKeys,importPrivate,protect,recover,classAccess,seal,unseal} from '../public/class/locked.js'
+test('다른 학급 비밀번호는 거부하고 배정용 열쇠는 여러 반과 변경 이전 파일까지 열기',async()=>{
+ const s=fixture()
+ for(const p of s.people)p.grade='5'
+ const {publicKey,secret}=await generateKeys()
+ const first=classFile(s,'5학년 1반'),second=classFile(s,'5학년 2반')
+ const a=await classAccess('teacher-one'),b=await classAccess('teacher-two')
+ const one=await seal(first,publicKey,a),two=await seal(second,publicKey,b)
+ assert.ok(!JSON.stringify(one).includes(first.people[0].name))
+ assert.ok(!JSON.stringify(two).includes('teacher-two'))
+ await assert.rejects(unseal(one,{access:await classAccess('teacher-two',one.teacher.salt)}))
+ const opened=await unseal(one,{access:await classAccess('teacher-one',one.teacher.salt)})
+ assert.deepEqual(opened,JSON.parse(JSON.stringify(first)))
+ const other=await seal(second,publicKey,b)
+ await assert.rejects(unseal({...one,payload:other.payload},{access:a}))
+ const old=await protect(secret,'test-old-pass')
+ const updated=await protect(await recover(old,'test-old-pass'),'test-new-pass')
+ await assert.rejects(recover(updated,'test-old-pass'))
+ const privateKey=await importPrivate(await recover(updated,'test-new-pass'))
+ const files=await Promise.all([one,two].map(f=>unseal(f,{privateKey})))
+ const joined=collectRooms({...s,people:[],rules:[]},files).state
+ assert.equal(joined.people.length,44)
+ const saved=await seal(joined,publicKey)
+ await assert.rejects(unseal(saved,{access:a}))
+ assert.deepEqual((await unseal(saved,{privateKey})).people,joined.people)
+})
+test('담임 수정본 재수합 시 인원 중복 없이 갱신하고 반 사이 조건 유지',()=>{
+ const s=fixture()
+ for(const p of s.people)p.grade='5'
+ s.head=3;s.people[0].lead=true;s.people[0].fixed=3
+ s.rules=[{a:1,b:2,same:false},{a:1,b:24,same:false}]
+ const file=classFile(s,'5학년 1반')
+ file.people[0].note='수정됨'
+ file.rules=[{a:1,b:2,same:true}]
+ const {state,revised,removed}=mergeSubmissions(s,[file])
+ assert.deepEqual(revised,['5학년 1반'])
+ assert.equal(removed,0)
+ assert.equal(state.people.length,s.people.length)
+ const changed=state.people.find(p=>p.note==='수정됨')
+ assert.ok(changed.lead)
+ assert.ok(state.rules.some(r=>r.a===changed.id&&r.b===24))
+ assert.equal(state.rules.filter(r=>r.same).length,1)
+ assert.throws(()=>mergeSubmissions(s,[file,file]),/겹칩니다/)
+ assert.equal(s.people[0].note,undefined)
+})
+
+import {openKeyring} from '../public/class/keyring.js'
+test('배정 비밀번호 변경 중 끊겨도 인증이 된 현재 비밀번호로 이전 자료 다시 열기',async()=>{
+ const config={email:'demo@school.invalid',uid:'test',apiKey:'mock'}
+ const {publicKey,secret}=await generateKeys()
+ const work=await seal({sample:true},publicKey)
+ let record={publicKey,active:await protect(secret,'4026')},revision=1,valid
+ const store={
+  read:async()=>({record,revision}),
+  write:async(token,next,rev)=>{
+   assert.equal(rev,revision)
+   record=next
+   return ++revision
+  }
+ }
+ let disconnect='before'
+ const send=async (url,{body})=>{
+  const {password}=JSON.parse(body)
+  if(url.includes('accounts:update')){
+   if(disconnect==='before')throw Error()
+   valid=password
+   if(disconnect==='after')throw Error()
+  }else{
+   valid??=password
+   if(password!==valid)return Response.json({error:{message:'INVALID_LOGIN_CREDENTIALS'}},{status:400})
+  }
+  return Response.json({localId:'test',idToken:'test-only'})
+ }
+ const open=(pin,next)=>openKeyring({config,pin,next,publicKey,store,send})
+ await assert.rejects(open('4026','6790'),/인터넷/)
+ assert.deepEqual(await unseal(work,{privateKey:await open('4026')}),{sample:true})
+ assert.equal(await open('6790'),null)
+ record.started=0;disconnect='after'
+ await assert.rejects(open('4026','6790'),/인터넷/)
+ assert.equal(await open('4026'),null)
+ assert.deepEqual(await unseal(work,{privateKey:await open('6790')}),{sample:true})
+ assert.ok(!record.pending)
+})
