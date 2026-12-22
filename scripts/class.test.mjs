@@ -690,3 +690,84 @@ test('전체 결과표에 출신 학년과 반이 표시되고 자동 통계 자
   assert.ok(cue.text.length>12)
  }
 })
+
+import {draftRoster} from '../public/class/draft-roster.js'
+import {draftSync,isSynced} from '../public/class/draft-sync.js'
+
+function draftClass(){
+ return {...practiceInit(),room:{year:'2026',grade:'5',prev:'1'}}
+}
+test('중간 저장만으로 빠른 입력표의 이름·특성·미확정 분리와 붙여넣은 이름을 수합한다',()=>{
+ const state=draftClass()
+ const editor={kind:'grid',rules:[],rows:['가상가','가상나',''].map((name,i)=>({
+  uid:i+1,fields:{num:[String(i+1)],name:[name],note:['메모'],apart:i===0?['2, 3반 4번','edit']:['']},tags:i?[]:['soccer']
+ })),namesOpen:true,names:'가상다\n가상라'}
+ const original=structuredClone({state,editor})
+ const {state:preview,notice}=draftRoster({state,editor})
+ assert.equal(preview.people.length,4)
+ assert.equal(preview.people[2].num,'3')
+ assert.deepEqual(preview.people[0].tags,['soccer'])
+ assert.deepEqual(preview.people[0].apartRefs,['3반 4번'])
+ assert.deepEqual(preview.rules,[{a:1,b:2,same:false}])
+ assert.match(notice,/이름 없는/)
+ assert.deepEqual({state,editor},original)
+})
+test('개별 카드의 미확정 입력과 미완성 순위 보존, 잘못된 조건 안내',()=>{
+ const state=draftClass()
+ const editor={kind:'record',id:0,values:{'f-name':'가상학생','f-num':'2','f-score':'94','f-apart':'3반 7번',fixed:'2'},flags:['out']}
+ const {state:preview}=draftRoster({state,editor})
+ const p=preview.people[0]
+ assert.equal(p.fixed,2);assert.equal(p.past,'1');assert.equal(p.score,94)
+ assert.deepEqual(p.apartRefs,['3반 7번'])
+ assert.equal(state.people.length,0)
+ const rank={kind:'ranking',order:[],ties:[],editing:{1:'99'},scores:{1:92}}
+ const ranked=draftRoster({state:preview,editor:rank})
+ assert.equal(ranked.state.people[0].score,99)
+ assert.equal(ranked.state.people[0].rank,undefined)
+ assert.match(ranked.notice,/순위 미확정/)
+ assert.match(draftRoster({state:preview,fields:{peerNames:'2, 3',kind:'apart'}}).notice,/조건 확인/)
+})
+test('마지막 학생을 삭제한 중간 저장은 해당 반만 교체한다',()=>{
+ const first=draftClass(),other=draftClass()
+ other.room.prev='2'
+ const firstList=draftRoster({state:first,editor:{kind:'grid',rows:[],rules:[],batch:'가상가,가상나'}}).state
+ const otherList=draftRoster({state:other,editor:{kind:'grid',rows:[],rules:[],batch:'가상다,가상라'}}).state
+ const current=mergeSubmissions(practiceInit(),[firstList,otherList]).state
+ const revised=mergeSubmissions(current,[first]).state
+ assert.deepEqual(revised.people.map(p=>p.name),['가상다','가상라'])
+ assert.equal(current.people.length,4)
+})
+test('저장 중 새 입력이 들어오면 최신 중간 저장까지 순서대로 전송하고 제출과 구분한다',async()=>{
+ const state=draftClass()
+ const draft=id=>({id,state,editor:{kind:'grid',rows:[],rules:[],batch:'가상'+id}})
+ const device={value:{draft:draft('a'),code:'학교'},async save(v){Object.assign(this.value,v)}}
+ const writes=[]
+ let unblock,start
+ const hold=new Promise(resolve=>unblock=resolve),writing=new Promise(resolve=>start=resolve)
+ const cloud={register:async()=>({revision:null,opened:Date.now()}),async submit(auth,work,value){
+  writes.push([auth.revision,work.people[0].name,value?.id])
+  if(value?.id==='a'){start();await hold}
+  return auth.revision='rev'+writes.length
+ }}
+ const sync=draftSync(cloud,device,state.room)
+ const task=sync.push(device.value.draft)
+ await writing
+ await device.save({draft:draft('b')})
+ const latest=sync.push(device.value.draft)
+ unblock()
+ await task
+ assert.equal(isSynced(device.value),false)
+ await latest
+ assert.equal(isSynced(device.value),true)
+ await sync.push(null,draftRoster(device.value.draft).state)
+ assert.deepEqual(writes,[[null,'가상a','a'],['rev1','가상b','b'],['rev2','가상b',undefined]])
+ assert.equal(device.value.draft,null)
+})
+test('다른 컴퓨터의 최신 저장본이 있으면 기존 작업을 덮어쓰지 않는다',async()=>{
+ const state=draftClass(),draft={id:'old',state}
+ const device={value:{connected:true,base:'old',draft}}
+ const cloud={teacher:async()=>({revision:'new'}),submit:()=>assert.fail('stale write')}
+ const sync=draftSync(cloud,device,state.room)
+ await assert.rejects(sync.push(draft),{conflict:true})
+ assert.equal(device.value.draft,draft)
+})

@@ -1,8 +1,9 @@
+import {isSynced} from './draft-sync.js'
 // Keep unfinished fields as plain values, including incomplete links and scores.
 // Authentication dialogs and passwords are deliberately outside this list.
 export function teacherDrafts({modal,manual,getState,getTab,onSave,school,record,ranking,go}){
  const $=q=>document.querySelector(q),all=q=>Array.from(document.querySelectorAll(q))
- let storage,timer,generation=0,saved='',busy=false
+ let storage,timer,generation=0,saved='',busy=false,problem='',restoring=false
  function editor(){
   if(!modal.open)return
   if($('#gridBody'))return manual.snapshot()
@@ -17,7 +18,8 @@ export function teacherDrafts({modal,manual,getState,getTab,onSave,school,record
   for(const el of all('[data-act=draft]')){
    el.textContent=text
    el.setAttribute('aria-label','중간 저장 · '+text)
-   el.title='이 브라우저에 중간 저장 (Ctrl+S)'+(saved?' · '+saved:'')
+   el.title=problem||'중간 저장 (Ctrl+S)'+(saved?' · '+saved:'')
+   el.classList.toggle('sync-failed',!!problem)
   }
  }
  function attach(device){
@@ -25,50 +27,63 @@ export function teacherDrafts({modal,manual,getState,getTab,onSave,school,record
   storage=device
   generation++
   busy=false
-  saved=device?.value.draft?.time||''
+  saved=device?.value.draft?.time||'';problem=''
  }
  function update(){
-  label(busy?'저장 중…':saved?'중간 저장 ✓':'중간 저장')
+  const info=storage?.value
+  label(busy?'저장 중…':problem?'기기만 저장 · 재시도':saved?isSynced(info)?'학교 저장 ✓':'기기 저장 ✓':'중간 저장')
+  const note=$('[data-save-note]')
+  if(note&&saved)note.textContent=problem?'기기에만 저장 · '+problem:(isSynced(info)?'학교에 중간 저장 · ':'이 기기에만 저장 · ')+saved
  }
  function schedule(){
-  if(!storage)return
+  if(!storage||restoring)return
   clearTimeout(timer)
   generation++
-  saved=''
+  saved='';problem=''
   busy=true
   label('저장 중…')
   timer=setTimeout(()=>save(),450)
  }
- async function save(explicit=false){
+ async function save(explicit=false,localOnly=false){
   if(!storage)return false
   clearTimeout(timer)
-  const id=++generation
-  busy=true
+  timer=null
+  const id=++generation,device=storage
+  busy=true;problem=''
   update()
+  let local=false
   try{
    const time=new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'})
    const fields=getTab()===1?Object.fromEntries(all('.rule-grid input[id],.rule-grid select[id]').map(el=>[el.id,el.value])):null
-   const draft={state:getState(),tab:getTab(),time,stamp:Date.now(),editor:editor(),fields}
-   const code=storage.value.code||school()
-   await storage.save({draft,code})
+   const draft=structuredClone({id:crypto.randomUUID(),state:getState(),tab:getTab(),time,stamp:Date.now(),editor:editor(),fields})
+   const code=device.value.code||school()
+   await device.save({draft,code})
    if(generation!==id)return false
-   busy=false;saved=time
-   onSave(draft,code,explicit)
-   update()
+   local=true;saved=time
+   if((code||device.value.connected)&&!localOnly)await onSave(draft)
+   if(generation!==id)return false
+   busy=false;update()
    if(explicit){
-    label('저장 완료 ✓')
+    label(isSynced(device.value)?'학교 저장 완료 ✓':'기기 저장 완료 ✓')
     setTimeout(()=>{if(generation===id)update()},1900)
    }
    return true
   }catch(e){
    if(generation===id){
-    label('저장 재시도')
-    if(explicit)alert(e.message||'중간 저장을 마치지 못했습니다. 이 탭을 닫지 마세요.')
+    busy=!local
+    problem=e.message||'중간 저장을 마치지 못했습니다.'
+    update()
+    if(!local)label('저장 재시도')
+    if(explicit)alert((local?'이 기기에만 저장했습니다. ':'')+problem)
    }
    return false
   }
  }
  function restore(draft){
+  restoring=true
+  try{restoreEditor(draft)}finally{restoring=false}
+ }
+ function restoreEditor(draft){
   go(draft.tab===1?1:0)
   const data=draft.editor
   if(draft.fields){
@@ -86,11 +101,15 @@ export function teacherDrafts({modal,manual,getState,getTab,onSave,school,record
   update()
  }
  function changed(e){
-  if(!storage||e.target.closest('[data-act=draft]'))return
+  if(!storage)return
+  // Focusing an empty field or reading help must not claim a class or
+  // change a completed submission back to an in-progress draft.
+  if(e.type==='click'&&!e.target.closest('[data-trait],[data-sex],[data-choose],[data-rank],[data-act=fillNames],#backToGrid'))return
   if(e.target.closest('.grid-dialog,.record,.ranking,.rule-grid')&&!e.target.closest('[data-act=cancel],[data-guide]'))schedule()
  }
  for(const event of ['input','change','click','paste','rank-changed'])document.addEventListener(event,changed)
- document.addEventListener('visibilitychange',()=>{if(document.hidden&&busy)save()})
+ document.addEventListener('visibilitychange',()=>{if(document.hidden&&busy&&timer)save()})
+ window.addEventListener('online',()=>{if(storage&&problem&&!busy&&(!modal.open||editor()))save()})
  function cancel(){clearTimeout(timer);generation++;busy=false}
- return {editor,cancel,attach,update,restore,save,schedule,get busy(){return busy},get storage(){return storage}}
+ return {editor,cancel,attach,update,restore,save,schedule,get problem(){return problem},get busy(){return busy},get storage(){return storage}}
 }

@@ -93,9 +93,11 @@ export function teacherWork(file,room){
 // A resubmission replaces only that class. Carry forward cross-class constraints
 // when both endpoints can still be matched unambiguously by room, number and name.
 export function mergeSubmissions(base,files){
- const incoming=new Set(files.filter(f=>f.people.length).map(f=>roomName(f.people[0])))
+ // An empty draft (last student removed) must also replace that class.
+ const incoming=new Set(files.map(f=>roomName(f.people[0]||f.room)))
  const revised=new Set(base.people.filter(p=>validRoom(p)&&incoming.has(roomName(p))).map(roomName))
- if(base.source&&files.some(f=>f.people.some(p=>p.grade.replace(/학년$/,'')!==base.source.grade)||f.room?.year&&f.room.year!==base.source.year))throw Error('학년도와 학년이 다른 제출본은 합칠 수 없습니다.')
+ if(base.source&&files.some(f=>f.room?.grade&&f.room.grade.replace(/학년$/,'')!==base.source.grade||f.people.some(p=>p.grade.replace(/학년$/,'')!==base.source.grade)||f.room?.year&&f.room.year!==base.source.year))throw Error('학년도와 학년이 다른 제출본은 합칠 수 없습니다.')
+ files=files.filter(f=>f.people.length)
  if(!revised.size)return {...collectRooms(base,files),revised:[],removed:0}
  const replaced=new Set(base.people.filter(p=>revised.has(roomName(p))).map(p=>p.id))
  const keep={...base,people:base.people.filter(p=>!replaced.has(p.id)),rules:base.rules.filter(r=>!replaced.has(r.a)&&!replaced.has(r.b))}

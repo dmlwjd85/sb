@@ -6,10 +6,10 @@ import {assignmentPublicKey} from './assignment-public.js'
 
 export const sharedSchool=address=>String(address).match(/#school=([A-Za-z0-9_-]{32})$/)?.[1]
 export const resetEnabled=true
-const newCode=()=>{
+const newCode=(length=10)=>{
  // No ambiguous characters when the temporary password is read out loud.
  const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
- return Array.from(crypto.getRandomValues(new Uint8Array(10)),v=>alphabet[v%32]).join('')
+ return Array.from(crypto.getRandomValues(new Uint8Array(length)),v=>alphabet[v%32]).join('')
 }
 const bytes=new TextEncoder()
 const decode=new TextDecoder()
@@ -58,7 +58,7 @@ export function classCloud(config,send=fetch){
   if(alias&&!/^[a-f0-9]{24}$/.test(alias))throw Error('학급 등록 정보를 확인하세요.')
   const email=emailFor(alias?'teacher-'+alias:'room',room)
   const login=await account(email,await pinPassword(email,pin),create)
-  if(!login)throw Error(create?'이미 등록한 반입니다. 처음 제출한 브라우저에서 열거나 부장님께 기기 연결 코드를 요청하세요.':'학급 비밀번호 또는 학년도·학년·반을 확인하세요.')
+  if(!login)throw Error(create?'이미 등록한 반입니다. 처음 저장한 브라우저에서 열거나 부장님께 기기 연결 코드를 요청하세요.':'학급 비밀번호 또는 학년도·학년·반을 확인하세요.')
   if(replacement&&!login.created)throw Error('임시 비밀번호를 다시 발급하세요.')
   const store=db.owner(login.uid,'classNoteTeacher')
   const saved=await store.read(login.token)
@@ -121,23 +121,38 @@ export function classCloud(config,send=fetch){
   return head.school=info
  }
  const registrations=(scope,user)=>db.owner(user.uid,'classNoteRoutes'+group(scope).replace('-','_'))
- // Only a sealed headcount and its time are shared before submission.
+ // Read count-only updates from older clients during the transition.
  const progressStore=(room,user)=>db.owner(user.uid,'classNoteProgress'+group(room).replace('-','_'))
- let progressAuth
- async function progress(room,code,count,stamp){
-  const slot=address(room)
-  if(!Number.isInteger(count)||count<0||count>3000)throw Error('진행 인원을 확인하세요.')
-  if(progressAuth?.code!==code||Date.now()-progressAuth.opened>3000000)progressAuth={...await registrar(code),code}
-  const user=progressAuth,store=progressStore(room,user)
-  const sealed=await seal({slot,count,stamp},assignmentPublicKey)
-  for(let i=0;i<10;i++){
-   const prior=await store.read(user.token)
-   try{await store.write(user.token,{...prior?.record,[room.prev]:sealed},prior?.revision);return}
-   catch(e){
-    if(!e.conflict||i===9)throw e
-    await new Promise(resolve=>setTimeout(resolve,75+Math.random()*300))
-   }
-  }
+ async function registered(room,code){
+  address(room)
+  const user=await registrar(code)
+  return !!(await registrations(room,user).read(user.token))?.record?.[room.prev]
+ }
+
+ // A school address alone cannot open a classroom. The teacher can send a
+ // short-lived encrypted device grant. Never transfer a user-chosen password.
+ const grantStore=(room,user)=>db.owner(user.uid,'classNoteGrant'+address(room).replaceAll('-','_'))
+ async function offerDevice(room,code,credential){
+  if(!/^[a-f0-9]{48}$/.test(credential))throw Error('이전 방식으로 등록한 반은 새 컴퓨터에서 기존 비밀번호로 연결하세요.')
+  const user=await registrar(code),store=grantStore(room,user)
+  const pin=newCode(16),expires=Date.now()+10*60*1000
+  const box=await protect(bytes.encode(JSON.stringify({slot:address(room),credential,expires})),pin)
+  const prior=await store.read(user.token)
+  await store.write(user.token,box,prior?.revision)
+  return 'SB-'+pin.match(/.{4}/g).join('-')
+ }
+ async function claimDevice(room,code,token){
+  const user=await registrar(code),store=grantStore(room,user)
+  const saved=await store.read(user.token)
+  let grant
+  try{
+   const pin=token.toUpperCase().replace(/^SB-/,'').replace(/[-\s]/g,'')
+   grant=JSON.parse(decode.decode(await recover(saved.record,pin)))
+   if(grant.slot!==address(room)||!(grant.expires>Date.now())||!/^[a-f0-9]{48}$/.test(grant.credential))throw Error()
+  }catch{throw Error('연결 코드와 반을 확인하세요. 이미 사용했거나 10분이 지난 코드는 다시 발급하세요.')}
+  // A second claimant cannot consume the same grant.
+  await store.write(user.token,{},saved.revision)
+  return grant.credential
  }
  async function progressList(scope,head){
   const info=await school(head)
@@ -207,7 +222,8 @@ export function classCloud(config,send=fetch){
   const access=privateKey?null:await classAccess(box.seed,stored.record.teacher.salt)
   const data=await unseal(stored.record,{access,privateKey})
   if(data.slot!==address(room)||!data.state?.room||String(data.state.room.grade).replace(/학년$/,'')!==room.grade||String(data.state.room.prev).replace(/반$/,'')!==room.prev)throw Error('저장된 학급이 일치하지 않습니다.')
-  return data.state
+  if(data.draft&&address(data.draft.state.room)!==data.slot)throw Error('중간 저장한 학급이 일치하지 않습니다.')
+  return data
  }
  async function teacher(room,pin,next,code){
   const user=code?await registrar(code):null
@@ -217,23 +233,26 @@ export function classCloud(config,send=fetch){
   const box=await mailbox(room,identity.seed)
   const stored=await box.store.read(box.token)
   if(stored&&(stored.record.alias||'')!==alias)throw Error('학교 공통 주소에서 기존 반 연결을 이용하세요.')
-  if(!stored&&identity.selfService)throw Error('첫 제출이 완료되지 않았습니다. 공통 주소에서 바로 입력을 선택하고 처음 정한 비밀번호로 다시 저장하세요.')
-  const session={identity,box,revision:stored?.revision||null,state:stored?await parseBox(box,stored):null,opened:Date.now()}
+  if(!stored&&identity.selfService)throw Error('첫 저장이 끝나지 않았습니다. 처음 입력한 기기에서 다시 저장하세요.')
+  const data=stored?await parseBox(box,stored):{}
+  const session={identity,box,revision:stored?.revision||null,state:data.state,draft:data.draft,opened:Date.now()}
   if(next!==undefined){
    if(stored&&!identity.temporary)throw Error('사용 중인 반입니다. 현재 학급 비밀번호로 입장하세요.')
    await changeClass(session,pin,next)
   }
   return session
  }
- async function submit(session,state){
+ async function submit(session,state,draft=null,notice=''){
   const {identity,box,revision}=session
   const check=await identity.store.read(identity.token)
   if(check?.revision!==identity.revision)throw Error('학급 비밀번호가 변경되었습니다. 새 비밀번호로 다시 입장하세요.')
-  const access=await classAccess(box.seed)
-  const data=await seal({slot:address(box.room),state},assignmentPublicKey,access)
+  const slot=address(box.room)
+  if(draft&&address(draft.state.room)!==slot)throw Error('다른 학급의 중간 저장본입니다.')
+  const access=session.access??=await classAccess(box.seed)
+  const data=await seal({slot,state,draft,notice},assignmentPublicKey,access)
   if(identity.alias)data.alias=identity.alias
   const updated=await box.store.write(box.token,data,revision)
-  session.revision=updated
+  Object.assign(session,{revision:updated,state,draft})
   return updated
  }
  async function changeClass(session,current,next){
@@ -289,7 +308,7 @@ export function classCloud(config,send=fetch){
   // actual Firestore revision for writes, the original one for inbox updates.
   for(let i=0;i<4;i++){
    const saved=await box.store.read(box.token)
-   if(!saved)throw Error('제출한 학급 명단이 없습니다.')
+   if(!saved)throw Error('저장한 학급 명단이 없습니다.')
    if(saved.record.alias===alias)break
    if((saved.record.alias||'')!==(entry.alias||''))throw Error('다른 기기에서 비밀번호를 변경했습니다.')
    await parseBox(box,saved,head.privateKey)
@@ -319,11 +338,11 @@ export function classCloud(config,send=fetch){
   if(!head)throw Error('배정용 비밀번호가 맞지 않습니다.')
   const {rooms,revision}=await readDirectory(room,head)
   const item=rooms.find(r=>r.prev===room.prev&&r.ready)
-  if(!item||item.reset)throw Error('제출 현황을 새로고침한 뒤 다시 시도하세요.')
+  if(!item||item.reset)throw Error('저장 현황을 새로고침한 뒤 다시 시도하세요.')
   const box=await mailbox(room,item.seed)
   if(box.uid!==item.uid)throw Error('초기화 대상 학급을 다시 확인하세요.')
   const saved=await box.store.read(box.token)
-  if(!saved)throw Error('제출한 학급 명단이 없습니다.')
+  if(!saved)throw Error('저장한 학급 명단이 없습니다.')
   await parseBox(box,saved,head.privateKey)
   if(!await school(head))throw Error('학교 공통 주소를 먼저 발급하세요.')
   const pin=newCode(),seed=random()
@@ -332,7 +351,7 @@ export function classCloud(config,send=fetch){
   item.reset={alias,seed}
   await writeDirectory(room,head,rooms,revision)
   try{await finishReset(room,head,item,box)}
-  catch{throw Error('초기화 도중 연결이 끊겼거나 다른 기기에서 변경했습니다. 창을 닫고 제출 현황을 새로고침한 뒤 임시 비밀번호를 다시 발급하세요.')}
+  catch{throw Error('초기화 도중 연결이 끊겼거나 다른 기기에서 변경했습니다. 창을 닫고 저장 현황을 새로고침한 뒤 임시 비밀번호를 다시 발급하세요.')}
   return pin
  }
  async function readGrade(grouping,head,cache){
@@ -367,10 +386,13 @@ export function classCloud(config,send=fetch){
      const stored=await slot.box.store.read(slot.box.token)
      if(!stored)continue
      if(stored.revision!==slot.revision){
-      slot.state=await parseBox(slot.box,stored,head.privateKey)
+      const data=await parseBox(slot.box,stored,head.privateKey)
+      slot.state=data.state
+      slot.draft=!!data.draft
+      slot.notice=data.notice||''
       slot.revision=stored.revision
      }
-     results.push({room,state:structuredClone(slot.state),revision:stored.record.submitted||slot.revision})
+     results.push({room,state:structuredClone(slot.state),draft:slot.draft,notice:slot.notice,revision:stored.record.submitted||slot.revision})
     }catch(e){cache.delete(id);failures.push({room,message:e.message})}
    }
   }
@@ -387,5 +409,5 @@ export function classCloud(config,send=fetch){
   try{progress=await progressList(grouping,head)}catch{discoveryError+=' 진행 현황을 불러오지 못했습니다.'}
   return {progress,message:discoveryError,rooms:combined.map(({prev,ready})=>({prev,ready})),items:results.sort((a,b)=>a.room.prev-b.room.prev),failures}
  }
- return {teacher,submit,changeClass,readGrade,register,school,resetTeacher,progress}
+ return {teacher,submit,changeClass,readGrade,register,school,resetTeacher,registered,offerDevice,claimDevice}
 }

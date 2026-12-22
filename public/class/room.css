@@ -838,3 +838,12 @@ body[data-role=head] .tablebox #roster td.peer-summary{white-space:normal;max-wi
  .class-choice .dfoot button{font-size:13px}
  .class-choice .ic{display:none}
 }
+
+/* Keep school sync and device-only saves distinct, including in editors. */
+[data-act=draft].sync-failed{background:#fff1da;color:#873708;border:1px solid #c99556}
+#devicePin{width:100%;font-size:clamp(17px,4.4vw,23px);font-weight:700;letter-spacing:.04em;text-align:center;background:#edf5ed;color:#174e39;padding:14px 4px;height:auto}
+#handoff .dfoot{display:flex;justify-content:flex-end;gap:8px}
+#handoff small{color:#4b5e51;line-height:1.6}
+.dhead [data-act=otherDevice]{padding-inline:4px;white-space:nowrap;font-size:13px;min-height:28px}
+.dhead [data-act=leave]{font-size:13px;min-height:28px;padding-inline:4px;white-space:nowrap}
+@media(max-width:1024px){.grid-dialog .dhead{flex-wrap:wrap}}

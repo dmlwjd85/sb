@@ -443,7 +443,7 @@ export function manualUI({practice=false,$, $$, btn, esc, dialog, finish, opt, g
   return {kind:'grid',names:$('#nameSource')?.value,namesOpen:$('.grid-dialog').classList.contains('names-open'),
    batch:$('#batchNames').value,scores:$('.grid-dialog').classList.contains('with-scores'),rules:peers().rules(),
    rows:[...grid().rows].map(r=>({
-    fields:Object.fromEntries([...r.querySelectorAll('[data-key]')].map(el=>[el.dataset.key,[el.value,el.dataset.pending]])),
+    uid:Number(r.dataset.uid),fields:Object.fromEntries([...r.querySelectorAll('[data-key]')].map(el=>[el.dataset.key,[el.value,el.dataset.pending]])),
     sex:r.querySelector('[data-sex][aria-pressed=true]')?.dataset.sex,
     tags:[...r.querySelectorAll('[data-trait][aria-pressed=true]')].map(el=>el.dataset.trait),
     refs:peers().refs(Number(r.dataset.uid))
