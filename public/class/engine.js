@@ -162,11 +162,15 @@ export function inspect(state,plan){
   const active=g.filter(p=>headCount(p,balance))
   return {...stats(active),total:g.length,out:g.filter(p=>p.tags?.includes('out')).length}
  })
- if(balance.cap&&summary.some(t=>t.n>balance.cap))issues.push('학급당 최대 '+balance.cap+'명을 초과했습니다.')
+ // Manual edits may exceed capacity, but never override a placement rule.
+ const conflicts=issues.slice()
+ if(balance.cap)summary.forEach((t,i)=>{
+  if(t.n>balance.cap)issues.push((i+1)+'반은 정원 '+balance.cap+'명을 '+(t.n-balance.cap)+'명 초과했습니다.')
+ })
  const gap=arr=>arr.length?Math.max(...arr)-Math.min(...arr):0
  const size=gap(summary.map(s=>s.n))
  if(size>1)issues.push('가장 큰 반과 작은 반의 인원 차이가 '+size+'명입니다.')
- return {issues,bad,groups,summary,size,gender:Math.max(gap(summary.map(s=>s.m)),gap(summary.map(s=>s.f))),score:gap(summary.map(s=>s.avg).filter(x=>x!==null))}
+ return {issues,conflicts,bad,groups,summary,size,gender:Math.max(gap(summary.map(s=>s.m)),gap(summary.map(s=>s.f))),score:gap(summary.map(s=>s.avg).filter(x=>x!==null))}
 }
 // Collapse together groups, then color the separation graph with capacity limits.
 export function allocate(state,prior=null){
@@ -316,4 +320,34 @@ export function numbered(group,balance,compare){
  const result=active.map((p,i)=>({p,no:i+1+(out.length&&i>=24?1:0)}))
  if(out.length)result.splice(24,0,{p:out[0],no:25})
  return result
+}
+
+export const originalOrder=(a,b)=>a.prev.localeCompare(b.prev,'ko',{numeric:true})||a.num.localeCompare(b.num,'ko',{numeric:true})||a.name.localeCompare(b.name,'ko')
+
+// Initial numbers follow the original roster. Keep the same numbering in both
+// views, saved plans, printed rosters and workbooks after a manual exchange.
+export function rosterNumbers(state,group){
+ const positions=state.seats?.[state.active]
+ return numbered(group,state.balance,(a,b)=>
+   ((positions?.[a.id]??Number.MAX_SAFE_INTEGER)-(positions?.[b.id]??Number.MAX_SAFE_INTEGER)) || originalOrder(a,b))
+}
+
+// Only the identities named by the drop can change classes. Never fall back
+// to the solver here, even if a class is full or the exchange is impossible.
+export function editPlacement(state,id,to,partner=null){
+ const prior=state.plans[state.active],from=prior[id]
+ if(!from||!Number.isInteger(to)||to<1||to>state.k||from===to)throw Error('다른 반을 선택해 주세요.')
+ if(partner!==null&&prior[partner]!==to)throw Error('교체할 학생의 반을 확인해 주세요.')
+ const next={...prior,[id]:to}
+ if(partner!==null)next[partner]=from
+ const {conflicts,summary}=inspect(state,next)
+ if(conflicts.length)throw Error(conflicts.join(' '))
+ const seats={...state.seats?.[state.active]}
+ for(const c of [from,to]){
+  const group=state.people.filter(p=>prior[p.id]===c)
+  rosterNumbers(state,group).forEach(({p,no})=>{seats[p.id]=no})
+ }
+ if(partner!==null)[seats[id],seats[partner]]=[seats[partner],seats[id]]
+ else seats[id]=summary[to-1].total
+ return {next,seats,summary}
 }

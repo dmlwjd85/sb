@@ -1,10 +1,14 @@
-// The compact roster uses pointer capture so a drop works anywhere in a class,
-// including its header, other students, and the space below the last student.
-export function enableBoard(root, move) {
+// Use the same pointer targets for mouse, pen and touch in both roster views.
+export function enableBoard(root, place, check) {
   let drag, suppressClick = false
-  const student = el => el.closest('.matrix .student')
-  const destination = (x,y) => document.elementFromPoint(x,y)?.closest('.matrix [data-target], .jump [data-target]')
-  const readout = text => {
+  const student = el => el.closest('.board .student')
+  const destination = (x,y) => {
+    const hit = document.elementFromPoint(x,y)?.closest('.board .student,[data-add]')
+    if (!hit) return null
+    const to = Number(hit.closest('[data-target]')?.dataset.target)
+    return to && to !== drag.from ? {hit,to,partner:hit.dataset.person ? Number(hit.dataset.person) : null} : null
+  }
+  function readout(text) {
     const output = root.querySelector('.board-readout')
     if(output) {
       output.textContent = text || output.dataset.default
@@ -20,14 +24,65 @@ export function enableBoard(root, move) {
 
   function cancel() {
     if (!drag) return
-    const {item,ghost,pointer,target} = drag
+    const {item,ghost,pointer,target,frame} = drag
     drag = null
+    cancelAnimationFrame(frame)
     ghost?.remove()
     document.body.classList.remove('carrying')
-    target?.classList.remove('receiving')
+    target?.classList.remove('receiving','blocked')
     item.classList.remove('lifting')
     if(item.hasPointerCapture(pointer))item.releasePointerCapture(pointer)
     readout()
+  }
+
+  function preview(){
+    const {item,from,x,y,ghost}=drag
+    const dest=destination(x,y)
+    if (drag.target!==dest?.hit || !ghost.textContent) {
+      drag.target?.classList.remove('receiving','blocked')
+      drag.target=dest?.hit
+      const name=item.dataset.name
+      let label=name+' · '+from+'반'
+      let mode='idle',reason=''
+      if(dest){
+        const {hit,to,partner}=dest
+        hit.classList.add('receiving')
+        mode=partner ? 'swap' : 'add'
+        try{
+          const over=check(drag.id,to,partner)
+          if(partner)label=from+'반 '+name+' ↔ '+to+'반 '+hit.dataset.name+' · 교체'
+          else label=name+' → '+to+'반에 추가'+(over?' · 정원 '+over+'명 초과':'')
+        }catch(error){
+          mode='blocked'
+          hit.classList.add('blocked')
+          reason=error.message
+          label=partner?hit.dataset.name+' · 교체 불가':to+'반 · 추가 불가'
+        }
+      }
+      ghost.textContent=label
+      ghost.dataset.mode=mode
+      readout(dest?reason||label:'반 위쪽 ＋ 칸에 추가하거나 다른 반 학생 위에 놓아 교체하세요.')
+    }
+    const left=Math.max(4,Math.min(innerWidth-ghost.offsetWidth-4,x+12))
+    const top=y>68?y-56:y+24
+    ghost.style.transform='translate('+left+'px,'+top+'px)'
+  }
+  // Reach rows outside the current viewport without releasing the student.
+  function scrollEdge(){
+    if(!drag?.ghost)return
+    const {scroller,x,y}=drag
+    const box=scroller===document.scrollingElement?
+      {left:0,right:innerWidth,top:0,bottom:innerHeight}:scroller.getBoundingClientRect()
+    const speed=(p,lo,hi)=>p<lo+24?-9:p>hi-24?9:0
+    const beforeX=scroller.scrollLeft,beforeY=scroller.scrollTop
+    if(drag.target?.matches('.jump button')){
+      drag.frame=requestAnimationFrame(scrollEdge)
+      return
+    }
+    if(scroller.scrollWidth>scroller.clientWidth)scroller.scrollLeft+=speed(x,box.left,box.right)
+    if(scroller.scrollHeight>scroller.clientHeight)scroller.scrollTop+=speed(y,box.top,box.bottom)
+    if(beforeX!==scroller.scrollLeft||beforeY!==scroller.scrollTop)preview()
+    drag.frame=requestAnimationFrame(scrollEdge)
   }
 
   document.addEventListener('pointerdown',()=>{suppressClick=false},true)
@@ -35,16 +90,16 @@ export function enableBoard(root, move) {
     if (drag || !e.isPrimary || e.button !== 0) return
     const item = student(e.target)
     if (!item || item.dataset.fixed === 'yes') return
-    // Use the name as the grab handle on small screens, leaving the number
-    // and tags available for scrolling the roster vertically.
-    if (e.pointerType==='touch' && matchMedia('(max-width:799px)').matches && !e.target.closest('.identity'))return
+    const matrix=item.closest('.matrix')
+    const scrollPage=!matrix||matchMedia('(max-width:799px)').matches
+    if(e.pointerType==='touch'&&scrollPage&&!e.target.closest('.identity'))return
     drag = {item, pointer:e.pointerId, startX:e.clientX, startY:e.clientY,
+      scroller:scrollPage?document.scrollingElement:matrix,
       from:Number(item.closest('[data-target]').dataset.target), id:Number(item.dataset.person)}
     item.setPointerCapture(e.pointerId)
   })
   root.addEventListener('pointermove',e=>{
     if (!drag || drag.pointer!==e.pointerId) return
-    const {item,from}=drag
     if (!drag.ghost) {
       if(Math.hypot(e.clientX-drag.startX,e.clientY-drag.startY)<5)return
       suppressClick=true
@@ -52,29 +107,19 @@ export function enableBoard(root, move) {
       drag.ghost.className='drag-label'
       document.body.append(drag.ghost)
       document.body.classList.add('carrying')
-      item.classList.add('lifting')
+      drag.item.classList.add('lifting')
+      drag.frame=requestAnimationFrame(scrollEdge)
     }
-    const target=destination(e.clientX,e.clientY)
-    const to=Number(target?.dataset.target)
-    const dest=to && to!==from ? target : null
-    if (drag.target!==dest || !drag.ghost.textContent) {
-      drag.target?.classList.remove('receiving')
-      drag.target=dest
-      dest?.classList.add('receiving')
-      const label=item.dataset.name+'　'+from+'반'+(dest?' → '+to+'반':'')
-      drag.ghost.textContent=label
-      readout(dest?label+' · 놓으면 자동 조정됩니다.':'다른 반 위에 놓으세요. 취소하려면 원래 반에 놓거나 Esc를 누르세요.')
-    }
-    const left=Math.max(5,Math.min(innerWidth-drag.ghost.offsetWidth-5,e.clientX+12))
-    const top=e.clientY>66?e.clientY-53:e.clientY+20
-    drag.ghost.style.transform='translate('+left+'px,'+top+'px)'
+    drag.x=e.clientX
+    drag.y=e.clientY
+    preview()
   })
   root.addEventListener('pointerup',e=>{
     if(!drag||drag.pointer!==e.pointerId)return
-    const {id,from,ghost}=drag
-    const to=Number(destination(e.clientX,e.clientY)?.dataset.target)
+    const {id,ghost}=drag
+    const dest=ghost && destination(e.clientX,e.clientY)
     cancel()
-    if(ghost && to && from!==to)move(id,to)
+    if(dest)place(id,dest.to,dest.partner)
   })
   root.addEventListener('lostpointercapture',e=>{if(drag?.pointer===e.pointerId)cancel()})
   root.addEventListener('pointercancel',cancel)

@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {allocate,inspect,numbered,rebalance,tables,parseRows} from '../public/class/engine.js'
+import {allocate,inspect,numbered,rebalance,editPlacement,rosterNumbers,tables,parseRows} from '../public/class/engine.js'
 
 const fixture=(k=9,n=220,out=4)=>({
   people:Array.from({length:n},(_,i)=>({id:i+1,name:'학생'+(i===43?0:i),num:String(i%22+1),
@@ -44,4 +44,62 @@ test('12반 지원과 모순 조건 검사',()=>{
  s.rules.push({a:1,b:44,same:true})
  assert.throws(()=>allocate(s),/동명이인/)
  assert.throws(()=>allocate(fixture(9,250,4)),/정원/)
+})
+
+function manualFixture(){
+ const s=fixture()
+ const plan=Object.fromEntries(s.people.map(({id})=>[id,id>216?id-216:Math.ceil(id/24)]))
+ s.rules=[{a:6,b:7,same:true},{a:8,b:26,same:false}]
+ s.people[2].fixed=1
+ s.active=0
+ s.plans=[plan]
+ s.seats={}
+ assert.deepEqual(inspect(s,plan).issues,[])
+ return s
+}
+function rows(s){
+ return inspect(s,s.plans[0]).groups.map(group=>rosterNumbers(s,group).map(({p,no})=>[p.id,no]))
+}
+function drop(s,...args){
+ const {next,seats}=editPlacement(s,...args)
+ s.plans[0]=next
+ s.seats[0]=seats
+}
+test('추가로 23명·25명 허용, 전출 25번 유지, 초과 표시와 해소',()=>{
+ const s=manualFixture(),prior=s.plans[0]
+ drop(s,11,2)
+ assert.deepEqual(s.plans[0],{...prior,11:2})
+ const {issues,summary}=inspect(s,s.plans[0])
+ assert.deepEqual(summary.map(t=>t.n),[23,25,24,24,24,24,24,24,24])
+ assert.match(issues.join(' '),/2반.*1명 초과/)
+ assert.deepEqual(rows(s)[1].slice(-2),[[218,25],[11,26]])
+ drop(s,11,1)
+ assert.deepEqual(inspect(s,s.plans[0]).issues,[])
+ assert.deepEqual(s.plans[0],prior)
+})
+test('교체는 두 자리만 변경하고 초과된 반에서도 다른 학생의 번호를 보존',()=>{
+ const s=manualFixture()
+ drop(s,11,2)
+ const expected=rows(s),prior=s.plans[0]
+ const a=expected[0][3],b=expected[1][16]
+ drop(s,a[0],2,b[0])
+ assert.deepEqual(s.plans[0],{...prior,[a[0]]:2,[b[0]]:1})
+ const id=a[0]
+ a[0]=b[0]
+ b[0]=id
+ assert.deepEqual(rows(s),expected)
+ assert.deepEqual(rows(JSON.parse(JSON.stringify(s))),expected)
+ drop(s,218,1,217)
+ assert.deepEqual(rows(s)[0].at(-1),[218,25])
+ assert.deepEqual(rows(s)[1][24],[217,25])
+})
+test('지정 반·함께·분리·동명이인·전출 조건에 어긋나는 추가와 교체는 원본 유지',()=>{
+ const s=manualFixture(),before=structuredClone(s)
+ assert.throws(()=>editPlacement(s,27,1,3),/지정 반/)
+ assert.throws(()=>editPlacement(s,6,2,40),/같은 반/)
+ assert.throws(()=>editPlacement(s,8,2),/서로 다른 반/)
+ assert.throws(()=>editPlacement(s,1,2,40),/동명이인/)
+ assert.throws(()=>editPlacement(s,217,2),/전출 예정/)
+ assert.throws(()=>editPlacement(s,12,2,54),/교체할 학생/)
+ assert.deepEqual(s,before)
 })

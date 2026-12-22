@@ -1,5 +1,5 @@
 import {enableBoard} from './board.js'
-import {fields,tags,headCount,numbered,scoreOf,stats,inspect,allocate,rebalance,tables,parseRows,infer,keyOf} from './engine.js'
+import {fields,tags,headCount,editPlacement,rosterNumbers,originalOrder as order,scoreOf,stats,inspect,allocate,rebalance,tables,parseRows,infer,keyOf} from './engine.js'
 import {icon} from './icons.js'
 
 const $=q=>document.querySelector(q), $$=q=>[...document.querySelectorAll(q)]
@@ -20,7 +20,6 @@ const fullname=p=>[p.grade?p.grade.replace(/학년$/,'')+'학년':'',p.prev?p.pr
 const manualFields=['name','sex','grade','prev','num','score','past','note']
 const counted=()=>s.people.filter(p=>headCount(p,s.balance))
 const showTags=p=>p.tags.map(k=>tags[k]).join(' · ')
-const order=(a,b)=>a.prev.localeCompare(b.prev,'ko',{numeric:true})||a.num.localeCompare(b.num,'ko',{numeric:true})||a.name.localeCompare(b.name,'ko')
 const rosterLabel=p=>fullname(p)+' · '+p.id
 const plan=()=>s.plans[s.active]
 const avg=x=>x===null?'—':x.toFixed(1)
@@ -42,7 +41,7 @@ function remember(invalidate=false){
  recent=[];lastChanges=[];history.push(structuredClone(s))
  if(history.length>30)history.shift()
  future=[];dirty=true
- if(invalidate){s.plans=[];s.locks=[];s.active=0;focusClass=0}
+ if(invalidate){s.plans=[];s.locks=[];s.seats={};s.active=0;focusClass=0}
 }
 function syncIds(){serial=Math.max(serial,...s.people.map(p=>p.id),0)}
 function historyBtn(){
@@ -191,8 +190,12 @@ function report(groups,summary){
  const detail=categories.map(([k,label,v])=>[label,...groups.map(g=>g.filter(p=>headCount(p,s.balance)&&(v?p[k]===v:p.tags.includes(k))).length)])
  return [['구분',...summary.map((_,i)=>(i+1)+'반')],...Object.entries({total:'전체 인원',out:'전출 예정',n:'배정 기준',m:'남',f:'여',u:'성별 미입력'}).map(([k,t])=>[t,...summary.map(o=>o[k])]),...detail]
 }
-let compact=true, recent=[]
+let compact=true, recent=[], manualCount=0, boardOrder='number', expanded=false
 const shortTag={multi:'다문화',special:'특수',high:'생활상',mid:'생활중',support:'학습',model:'모범',soccer:'축구',volley:'배구',out:'전출'}
+function narrowLabel(label){
+ const short={'생활상':'상','생활중':'중','다문화':'다'}
+ return short[label]?'<span class="full-label">'+label+'</span><span class="abbr">'+short[label]+'</span>':label
+}
 function shortFlags(p){
  if(!showTagsOnCards)return ''
  const flags=[]
@@ -203,11 +206,11 @@ function shortFlags(p){
   if(p.id===r.a||p.id===r.b)flags.push(r.same?['함께','']:['분리','tag-high'])
  }
  if(!flags.length)return ''
- const [name,color]=flags[0]
- return '<span class="short-tag '+color+'">'+name+(flags.length>1?'⁺':'')+'</span>'
+ return '<span class="short-tags">'+flags.slice(0,2).map(([label,color],i)=>'<span class="short-tag '+color+'">'+narrowLabel(label)+
+   (flags.length>i+1?'<sup>+</sup>':'')+'</span>').join('')+'</span>'
 }
 function cardDetail(p,no,c){
- const about=[c+'반 '+no+'번',p.name]
+ const about=[c+'반 '+no+'번',p.name,p.sex]
  if(p.prev||p.num)about.push('기존 '+[p.prev?fmtClass(p.prev):'',p.num?p.num+'번':''].filter(Boolean).join(' '))
  if(p.fixed)about.push('지정 반 · 이동 불가')
  if(s.locks[s.active][p.id])about.push('이동 고정')
@@ -215,38 +218,60 @@ function cardDetail(p,no,c){
   if(p.tags.length)about.push(showTags(p))
   for(const r of s.rules)if(p.id===r.a||p.id===r.b)about.push((r.same?'함께 ':'분리 ')+person(p.id===r.a?r.b:r.a).name)
  }
- return esc(about.join('  ·  '))
+ return esc(about.filter(Boolean).join('  ·  '))
 }
+function boardList(group){
+ const list=rosterNumbers(s,group)
+ if(boardOrder==='name')list.sort((a,b)=>a.p.name.localeCompare(b.p.name,'ko'))
+ if(boardOrder==='prev')list.sort((a,b)=>order(a.p,b.p))
+ return list
+}
+function orderPick(){
+ return '<select id="boardOrder" aria-label="카드 정렬">'+opt('number','새 번호순',boardOrder)+opt('prev','현 반·번호순',boardOrder)+opt('name','이름순',boardOrder)+'</select>'
+}
+function studentAttrs(p,bad){
+ const i=recent.indexOf(p.id)
+ return 'data-fixed="'+(p.fixed?'yes':'no')+'" data-name="'+esc(p.name)+'" data-person="'+p.id+'" data-act="move:'+p.id+'" class="student'+
+  (bad.has(p.id)?' bad':'')+(p.fixed?' fixed':'')+(i<0?'':i<manualCount?' relocated':' adjusted')+'"'
+}
+function excess(t){return s.balance.cap?Math.max(0,t.n-s.balance.cap):0}
+function addSpace(c,t){
+ const over=excess(t)
+ return btn('addTo:'+c,'<span>'+icon('plus')+'추가</span>'+(over?'<strong>'+over+'명 초과</strong>':''),'','add-space'+(over?' over-limit':''),'aria-label="'+c+'반에 학생 추가" title="여기에 학생을 놓거나 눌러서 '+c+'반에 추가하세요."')
+}
+const dropHint='반 상단 ＋ 칸에 놓으면 추가 · 다른 반 학생 위에 놓으면 두 학생만 교체'
 function fitBoard(data,tabs){
- const {issues,groups,summary,bad}=data
+ const {issues,bad,groups,summary}=data
  const count=Math.max(...summary.map(b=>b.total),1)
  const cards=groups.map((group,i)=>{
   const c=i+1, t=summary[i], lead=c===s.head
-  const list=numbered(group,s.balance,order)
-  if(!sortByClass)list.sort((a,b)=>a.p.name.localeCompare(b.p.name,'ko'))
-  const rows=list.map(({p,no})=>{
+  const rows=boardList(group).map(({p,no})=>{
    const detail=cardDetail(p,no,c)
    const sex=p.sex==='남'?'blue':p.sex==='여'?'rose':'gray'
-   const classes=[bad.has(p.id)?'bad':'',recent.includes(p.id)?'adjusted':'',recent[0]===p.id?'relocated':'',p.fixed?'fixed':''].join(' ')
-   return '<button type="button" data-fixed="'+(p.fixed?'yes':'no')+'" data-name="'+esc(p.name)+'" data-detail="'+detail+'" aria-label="'+detail+'" data-person="'+p.id+'" data-act="move:'+p.id+'" class="student '+classes+'"><span class="num">'+no+'</span><span class="identity"><i class="'+sex+'">'+(p.sex||'–')+'</i><b>'+esc(p.name)+'</b></span>'+shortFlags(p)+'</button>'
+   const origin=[p.prev.replace(/반$/,''),p.num.replace(/번$/,'')].filter(Boolean).join('-')
+   return '<button type="button" '+studentAttrs(p,bad)+' data-detail="'+detail+'" aria-label="'+detail+'">'+
+     '<span class="num '+sex+'">'+no+'<i>'+(p.sex||'–')+'</i></span><span class="identity'+(p.name.length>=4?' long-name':'')+'"><b>'+esc(p.name)+'</b></span>'+
+     (origin?'<small class="origin">'+esc(origin)+'</small>':'')+shortFlags(p)+'</button>'
   }).join('')
-  return '<section data-target="'+c+'" aria-label="'+c+'반" class="classcard '+(lead?'leaderClass':'')+'">'+
-   '<button class="apart class-head" data-act="focus:'+c+'" title="'+c+'반 크게 보기"><span class="class-title"><b>'+(lead?'★ ':'')+c+'반</b><strong>'+t.n+'명'+(t.out&&s.balance.ignoreOut?' +'+t.out:'')+'</strong></span>'+
-   '<span class="ratios">남 '+t.m+' · 여 '+t.f+(t.u?' · 기타 '+t.u:'')+'</span></button>'+
+  return '<section data-target="'+c+'" aria-label="'+c+'반" class="classcard '+(lead?'leaderClass ':'')+(excess(t)?'over-cap':'')+'">'+
+   '<div class="drop-header" data-add><button class="class-head" data-act="focus:'+c+'" title="'+c+'반 크게 보기"><span class="class-title"><b>'+(lead?'★ ':'')+c+'반</b><strong>'+t.n+'명'+(t.out&&s.balance.ignoreOut?' +'+t.out:'')+'</strong></span>'+
+   '<span class="ratios">남 '+t.m+' · 여 '+t.f+(t.u?' · 기타 '+t.u:'')+'</span></button>'+addSpace(c,t)+'</div>'+
    '<div class="kids">'+rows+'</div></section>'
  }).join('')
  const totals=stats(s.people),out=s.people.length-counted().length
- const info=issues.length?issues.join(' '):'학생을 끌어 다른 반에 놓으세요. 옮긴 학생은 고정되고 나머지는 자동 조정됩니다.'
- const jumps=summary.map((b,i)=>btn('jump:'+(i+1),(i+1)+'반','','','data-target="'+(i+1)+'"')).join('')
+ const info=issues.length?issues.join(' '):dropHint
+ const jumps=summary.map((b,i)=>btn('jump:'+(i+1),(i+1)+'반','','','data-add data-target="'+(i+1)+'"')).join('')
  const actions='<div class="plan-options"><div class="group">'+tabs+'</div>'+btn('run',s.plans.length<3?'다른 안 만들기':'현재 안 다시 배정','spark')+'</div>'
  const countLabel=out?'전체 '+totals.n+'명 · 배정 '+(totals.n-out)+'명 + 전출 '+out+'명':'전체 '+totals.n+'명'
- const status=lastChanges.length?btn('changes','이동 결과 '+lastChanges.length+'명','check','soft'):btn('report',issues.length?'조건 확인':'상세 통계','chart',issues.length?'danger':'')
- $('#pane').innerHTML='<div class="matrix-tools"><div class="board-label"><h1>반 배정표</h1>'+(s.demo?pill('예시','amber'):'')+'<span>'+countLabel+'</span></div>'+actions+
-   '<div class="board-actions"><div class="group">'+historyBtn()+'</div>'+btn('print','인쇄','print')+btn('export','엑셀 저장','download','primary')+'</div></div>'+
+ const status=btn('report',issues.length?'조건 확인':'상세 통계','chart',issues.length?'danger':'')
+ $('#pane').innerHTML='<div class="matrix-tools">'+
    '<div class="matrix-options"><div class="group"><button class="active" aria-pressed="true">'+icon('grid')+'한 화면</button>'+btn('layout','큰 카드')+'</div>'+
-   btn('order',sortByClass?'현 반·번호순':'이름순','','quiet')+btn('toggleTags',showTagsOnCards?'조건 숨기기':'조건 보기','','quiet')+
-   '<span class="board-readout" data-default="'+esc(info)+'">'+esc(info)+'</span>'+status+(lastChanges.length?btn('report','상세 통계','chart'):'')+'</div>'+
-   '<div class="jump">'+jumps+'</div><div class="board matrix" style="--cols:'+s.k+';--rows:'+count+'">'+cards+'</div>'
+   btn('expand',expanded?'메뉴 보기':'표만 보기','','soft','aria-pressed="'+expanded+'"')+orderPick()+btn('toggleTags',showTagsOnCards?'조건 숨기기':'조건 보기','','quiet')+'</div>'+
+   actions+'<div class="board-actions"><div class="group">'+historyBtn()+'</div>'+status+btn('print','인쇄','print')+btn('export','엑셀 저장','download','primary')+'</div></div>'+
+   '<div class="board-label">'+(s.demo?pill('예시','amber'):'')+'<b>'+countLabel+'</b>'+
+   '<span class="board-readout'+(issues.length?' danger':'')+'" data-default="'+esc(info)+'">'+esc(info)+'</span>'+
+   (lastChanges.length?btn('changes','이동 결과 '+lastChanges.length+'명','check','text'):'')+'</div>'+
+   '<div class="jump">'+jumps+'</div><div class="board matrix'+(expanded?' expanded':'')+'" style="--cols:'+s.k+';--rows:'+count+'">'+cards+'</div>'
 }
 function statistics(){
  const {groups,summary,issues,size,gender,score}=inspect(s,plan())
@@ -259,20 +284,19 @@ function results(){
  const {issues,bad,groups,summary,size,gender,score}=data
  const tabs=s.plans.map((p,i)=>btn('plan:'+i,(i+1)+'안','',i===s.active?'active':'')).join('')
  if(compact&&!focusClass)return fitBoard(data,tabs)
- const strip=summary.map((b,i)=>btn('focus:'+(i+1),'<b>'+(s.head===i+1?'★ ':'')+(i+1)+'반</b><strong>'+b.n+'명</strong><small>남 '+b.m+' · 여 '+b.f+'</small>'+(b.out?'<small>+ 전출 '+b.out+'명</small>':''),'',focusClass===i+1?'selected':'','data-target="'+(i+1)+'"')).join('')
+ const strip=summary.map((b,i)=>btn('focus:'+(i+1),'<b>'+(s.head===i+1?'★ ':'')+(i+1)+'반</b><strong>'+b.n+'명</strong><small>남 '+b.m+' · 여 '+b.f+'</small>'+(b.out?'<small>+ 전출 '+b.out+'명</small>':''),'',focusClass===i+1?'selected':'','data-add data-target="'+(i+1)+'"')).join('')
  const cards=groups.map((group,i)=>{
   const c=i+1
   if(focusClass&&focusClass!==c)return ''
   const t=summary[i]
-  const numberedGroup=numbered(group,s.balance,order)
-  if(!sortByClass)numberedGroup.sort((a,b)=>a.p.name.localeCompare(b.p.name,'ko'))
+  const numberedGroup=boardList(group)
   const items=numberedGroup.map(({p,no})=>{
    const labels=showTagsOnCards?chips(p):''
-   return '<button draggable="'+(!p.fixed)+'" data-person="'+p.id+'" data-act="move:'+p.id+'" class="student '+(bad.has(p.id)?'bad':'')+'"><span class="identity"><span class="num">'+no+'번</span>'+sexBadge(p)+'<b>'+esc(p.name)+'</b><small>'+esc([p.prev?fmtClass(p.prev):'',p.num?p.num+'번':''].filter(Boolean).join(' '))+'</small>'+icon('next')+'</span>'+(labels?'<span class="flags">'+labels+'</span>':'')+'</button>'
+   return '<button '+studentAttrs(p,bad)+'><span class="identity"><span class="num">'+no+'번</span>'+sexBadge(p)+'<b>'+esc(p.name)+'</b><small>'+esc([p.prev?fmtClass(p.prev):'',p.num?p.num+'번':''].filter(Boolean).join(' '))+'</small>'+icon('next')+'</span>'+(labels?'<span class="flags">'+labels+'</span>':'')+'</button>'
   }).join('')
-  return '<section class="classcard '+(c===s.head?'leaderClass':'')+'" data-target="'+c+'"><div class="apart"><h2>'+c+'반 '+(c===s.head?pill('부장님','amber'):'')+' <small>'+t.n+'명'+(t.out?' · 전출 '+t.out+'명':'')+'</small></h2><span>남 '+t.m+' · 여 '+t.f+(t.u?' · 미입력 '+t.u:'')+'</span></div>'+(t.avg===null?'':'<div class="average">평균 점수 '+avg(t.avg)+'</div>')+'<div class="kids">'+(items||'<p class="hint">이곳으로 학생을 옮기세요.</p>')+'</div></section>'
+  return '<section class="classcard '+(c===s.head?'leaderClass':'')+'" data-target="'+c+'"><div class="drop-header" data-add><div class="apart"><h2>'+c+'반 '+(c===s.head?pill('부장님','amber'):'')+' <small>'+t.n+'명'+(t.out?' · 전출 '+t.out+'명':'')+'</small></h2><span>남 '+t.m+' · 여 '+t.f+(t.u?' · 미입력 '+t.u:'')+'</span></div>'+addSpace(c,t)+'</div>'+(t.avg===null?'':'<div class="average">평균 점수 '+avg(t.avg)+'</div>')+'<div class="kids">'+(items||'<p class="hint">위의 ＋ 칸에 학생을 놓으세요.</p>')+'</div></section>'
  }).join('')
- $('#pane').innerHTML='<div class="apart result-tools"><div class="row"><div class="group">'+tabs+'</div>'+btn('run',s.plans.length<3?'다른 안 만들기':'현재 안 다시 배정','spark')+'</div><div class="row">'+btn('print','인쇄 · PDF','print')+btn('export','엑셀 저장','download','primary')+'</div></div><section class="card overview"><div class="apart"><h2>학급별 현황</h2><div class="row gaps">최대 차이 &nbsp; 인원 '+size+'명 &nbsp; 성별 '+gender+'명'+(s.people.some(p=>p.score!==null)?' &nbsp; 평균 '+avg(score)+'점':'')+btn('report',showReport?'통계 접기':'상세 통계','chart','soft')+'</div></div><div class="strip">'+strip+'</div>'+(showReport?'<div class="mini scroll"><table>'+report(groups,summary).map((r,i)=>'<tr>'+r.map(v=>i?'<td>'+esc(v)+'</td>':'<th>'+esc(v)+'</th>').join('')+'</tr>').join('')+'</table></div>':'')+(issues.length?'<div class="warnings">'+issues.map(esc).join('<br>')+'</div>':'<div class="ok">'+icon('check')+' 인원과 필수 배정 조건을 모두 충족했습니다.</div>')+'</section><div class="apart board-top"><div>'+btn('fit','한 화면','grid')+btn('focus:0','전체 큰 카드','users',focusClass?'':'soft')+btn('order',sortByClass?'현 반·번호순':'이름순','','quiet')+btn('toggleTags',showTagsOnCards?'학생 조건 숨기기':'학생 조건 보기','','quiet')+'</div><span>학생을 누르거나 다른 반으로 끌면 나머지 학생이 자동 조정됩니다.</span></div>'+changes()+'<div class="board '+(focusClass?'single':'')+'">'+cards+'</div>'
+ $('#pane').innerHTML='<div class="apart result-tools"><div class="row"><div class="group">'+tabs+'</div>'+btn('run',s.plans.length<3?'다른 안 만들기':'현재 안 다시 배정','spark')+'</div><div class="row">'+btn('print','인쇄 · PDF','print')+btn('export','엑셀 저장','download','primary')+'</div></div><section class="card overview"><div class="apart"><h2>학급별 현황</h2><div class="row gaps">최대 차이 &nbsp; 인원 '+size+'명 &nbsp; 성별 '+gender+'명'+(s.people.some(p=>p.score!==null)?' &nbsp; 평균 '+avg(score)+'점':'')+btn('report',showReport?'통계 접기':'상세 통계','chart','soft')+'</div></div><div class="strip">'+strip+'</div>'+(showReport?'<div class="mini scroll"><table>'+report(groups,summary).map((r,i)=>'<tr>'+r.map(v=>i?'<td>'+esc(v)+'</td>':'<th>'+esc(v)+'</th>').join('')+'</tr>').join('')+'</table></div>':'')+(issues.length?'<div class="warnings">'+issues.map(esc).join('<br>')+'</div>':'<div class="ok">'+icon('check')+' 인원과 필수 배정 조건을 모두 충족했습니다.</div>')+'</section><div class="apart board-top"><div>'+btn('fit','한 화면','grid')+btn('focus:0','전체 큰 카드','users',focusClass?'':'soft')+orderPick()+btn('toggleTags',showTagsOnCards?'학생 조건 숨기기':'학생 조건 보기','','quiet')+'</div><span>'+dropHint+'</span></div>'+changes()+'<div class="board '+(focusClass?'single':'')+'">'+cards+'</div>'
 }
 function run(){
  if(!s.people.length)return go(0)
@@ -281,11 +305,11 @@ function run(){
   const p=allocate(s)
   remember()
   if(s.plans.length<3){s.locks.push({});s.plans.push(p);s.active=s.plans.length-1}
-  else {s.plans[s.active]=p;s.locks[s.active]={}}
+  else {s.plans[s.active]=p;s.locks[s.active]={};if(s.seats)delete s.seats[s.active]}
   go(2)
  }catch(e){dialog('배정 조건을 확인해 주세요','<p>'+esc(e.message)+'</p>',btn('cancel','닫기')+btn('conditions','조건 수정','settings','primary'))}
 }
-function move(id,c){
+function moveWithRebalance(id,c){
  const p=person(id)
  if(!p||c===plan()[id]||!c)return
  if(p.fixed)return toast('지정 반을 바꾸려면 배정 조건에서 지정을 해제하세요.')
@@ -297,6 +321,8 @@ function move(id,c){
   s.locks[s.active][id]=c
   s.plans[s.active]=next
   recent=moved.map(q=>q.id)
+  manualCount=1
+  if(s.seats?.[s.active])for(const key of recent)delete s.seats[s.active][key]
   lastChanges=moved.map(q=>q.name+' '+prior[q.id]+'반 → '+next[q.id]+'반')
   if(focusClass)focusClass=c
   render()
@@ -305,35 +331,51 @@ function move(id,c){
   dialog('기존 배정을 유지했습니다','<p>'+esc(e.message)+'</p><p>지정 반, 이동 고정, 함께·분리 조건을 확인해 주세요.</p>',btn('cancel','확인','','primary'))
  }
 }
+function place(id,c,partner=null){
+ const p=person(id),q=person(partner)
+ try{
+  const prior=plan(),{next,seats,summary}=editPlacement(s,id,c,partner)
+  remember()
+  s.seats??={}
+  s.seats[s.active]=seats
+  s.plans[s.active]=next
+  recent=q?[id,partner]:[id]
+  manualCount=recent.length
+  lastChanges=recent.map(key=>{
+   s.locks[s.active][key]=next[key]
+   return person(key).name+' '+prior[key]+'반 → '+next[key]+'반'
+  })
+  if(focusClass)focusClass=c
+  render()
+  const over=excess(summary[c-1])
+  toast(q?p.name+' ↔ '+q.name+' 두 학생을 교체했습니다.':p.name+' 학생을 '+c+'반에 추가했습니다.'+(over?' 정원 '+over+'명 초과':''))
+ }catch(e){
+  dialog(q?'교체할 수 없습니다':'추가할 수 없습니다','<p>'+esc(e.message)+'</p><p>기존 배정을 유지했습니다.</p>',btn('cancel','확인','','primary'))
+ }
+}
+function addTo(c){
+ const others=s.people.filter(p=>plan()[p.id]!==c&&!p.fixed).sort((a,b)=>plan()[a.id]-plan()[b.id]||order(a,b))
+ if(!others.length)return toast('다른 반에서 추가할 수 있는 학생이 없습니다.')
+ dialog(c+'반에 학생 추가','<label>옮길 학생<select id="incoming">'+opt(0,'학생 선택',0)+others.map(p=>opt(p.id,plan()[p.id]+'반 · '+fullname(p))).join('')+'</select></label><p class="hint">선택한 학생만 이동합니다. 정원이 넘으면 반 위에 초과 인원을 표시합니다.</p>',finish('include:'+c,'추가'))
+}
 function moveDialog(id){
  const p=person(id),locked=s.locks[s.active]?.[id]
- dialog('학생 이동','<h3>'+esc(fullname(p))+'</h3><div class="row compact">'+chips(p)+'</div><p>현재 '+plan()[id]+'반'+(p.fixed?' · 배정 조건에서 지정을 해제한 뒤 이동할 수 있습니다.':' · 이동한 학생을 고정하고 다른 학생은 조건에 맞춰 자동 조정합니다.')+'</p>'+(p.fixed?'':'<label>이동할 반<select id="to">'+choices(plan()[id],'선택해 주세요')+'</select></label>')+(!p.fixed&&s.head&&s.head!==plan()[id]?btn('toHead:'+id,'부장님 반('+s.head+'반)으로 이동','right','soft leadtools'):''),
- (locked?btn('unlock:'+id,'이동 고정 해제','','text left'):'')+(p.fixed?btn('cancel','닫기'):finish('transfer:'+id,'이동')))
+ dialog('학생 이동','<h3>'+esc(fullname(p))+'</h3><div class="row compact">'+chips(p)+'</div><p>현재 '+plan()[id]+'반'+(p.fixed?' · 배정 조건에서 지정을 해제한 뒤 이동할 수 있습니다.':'')+'</p>'+
+ (p.fixed?'':'<div class="formgrid"><label>이동할 반<select id="to">'+choices(plan()[id],'선택해 주세요')+'</select></label><label>이동 방법<select id="partner"><option value="">이 학생만 추가</option></select></label></div><p class="hint">두 학생만 바꾸려면 이동할 반을 선택한 뒤 교체할 학생을 고르세요.</p>')+
+ (!p.fixed&&s.head&&s.head!==plan()[id]?btn('toHead:'+id,'부장님 반('+s.head+'반)에 추가','right','soft leadtools'):''),
+ (locked?btn('unlock:'+id,'이동 고정 해제','','text left'):'')+(p.fixed?btn('cancel','닫기'):finish('transfer:'+id,'적용')))
 }
-const cancelBoardDrag=enableBoard(view,move)
-let dragging=0
-view.ondragstart=e=>{
- const item=e.target.closest('[data-person]')
- if(!item||item.closest('.matrix'))return
- dragging=+item.dataset.person
- e.dataTransfer.setData('text/plain','move')
-}
+const cancelBoardDrag=enableBoard(view,place,(id,c,partner)=>excess(editPlacement(s,id,c,partner).summary[c-1]))
 function clearDrag(){for(const el of $$('.over'))el.classList.remove('over')}
-view.ondragend=()=>{dragging=0;clearDrag()}
 document.ondragover=e=>{
  if(modal.open)return
  e.preventDefault()
- const el=dragging?e.target.closest('[data-target]'):$('#drop')
- clearDrag();el?.classList.add('over')
+ $('#drop')?.classList.add('over')
 }
 document.ondragleave=e=>{if(!e.relatedTarget)clearDrag()}
 document.ondrop=e=>{
  e.preventDefault();clearDrag()
- if(modal.open)return
- const el=e.target.closest('[data-target]')
- if(dragging&&el)move(dragging,+el.dataset.target)
- else if(e.dataTransfer.files.length)readFiles([...e.dataTransfer.files])
- dragging=0
+ if(!modal.open&&e.dataTransfer.files.length)readFiles([...e.dataTransfer.files])
 }
 const colName=n=>n>=26?colName(Math.floor(n/26)-1)+String.fromCharCode(65+n%26):String.fromCharCode(65+n)
 function readFiles(files){
@@ -445,7 +487,7 @@ async function workbook(template){
   const details=$('#includeDetails')?.checked
   const cols=details?keys:keys.slice(0,5)
   const head=['배정 반','새 번호',...cols.map(k=>fields[k])]
-  const rows=groups.map((g,i)=>numbered(g,s.balance,order).map(({p,no})=>[i+1,no,...cols.map(k=>Object.hasOwn(tags,k)?(p.tags.includes(k)?'O':''):p[k])]))
+  const rows=groups.map((g,i)=>rosterNumbers(s,g).map(({p,no})=>[i+1,no,...cols.map(k=>Object.hasOwn(tags,k)?(p.tags.includes(k)?'O':''):p[k])]))
   add('전체 배정표',[head,...rows.flat()])
   add('반별 현황',[['반','전체 인원','전출 예정','배정 기준','남','여','미입력',...(details?['평균 점수']:[])],...summary.map((v,i)=>[i+1,v.total,v.out,v.n,v.m,v.f,v.u,...(details?[v.avg]:[])])])
   if(details)add('분산 현황',report(groups,summary))
@@ -458,7 +500,7 @@ async function workbook(template){
 function printPlan(){
  const {groups,issues}=inspect(s,plan())
  if(issues.length&&!confirm('조건 경고가 있습니다. 검토용으로 인쇄할까요?'))return
- $('#printed').innerHTML=groups.map((g,i)=>'<section><h2>'+(i+1)+'반 학생 명단 · '+g.length+'명</h2><table><thead><tr><th>번호</th><th>이름</th><th>성별</th><th>기존 학년</th><th>기존 반</th><th>기존 번호</th></tr></thead><tbody>'+numbered(g,s.balance,order).map(({p,no})=>'<tr>'+[no,p.name,p.sex,p.grade,p.prev,p.num].map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></section>').join('')
+ $('#printed').innerHTML=groups.map((g,i)=>'<section><h2>'+(i+1)+'반 학생 명단 · '+g.length+'명</h2><table><thead><tr><th>번호</th><th>이름</th><th>성별</th><th>기존 학년</th><th>기존 반</th><th>기존 번호</th></tr></thead><tbody>'+rosterNumbers(s,g).map(({p,no})=>'<tr>'+[no,p.name,p.sex,p.grade,p.prev,p.num].map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></section>').join('')
  window.print()
 }
 window.onafterprint=()=>$('#printed').innerHTML=''
@@ -489,6 +531,13 @@ async function load(file){
   d.locks.forEach((l,i)=>ok(l&&typeof l==='object'&&Object.entries(l).every(([id,c])=>ids.has(+id)&&c===d.plans[i][id])))
   ok(Array.isArray(d.rules)&&d.rules.every(r=>ids.has(r.a)&&ids.has(r.b)&&r.a!==r.b&&typeof r.same==='boolean'))
   ok(Array.isArray(d.plans)&&d.plans.length<=3&&Number.isInteger(d.active)&&d.active>=0&&d.active<Math.max(d.plans.length,1))
+  if(d.seats!==undefined){
+   ok(d.seats&&typeof d.seats==='object'&&!Array.isArray(d.seats))
+   for(const [index,ranks] of Object.entries(d.seats)){
+    ok(/^[012]$/.test(index)&&d.plans[index]&&ranks&&typeof ranks==='object'&&!Array.isArray(ranks))
+    ok(Object.entries(ranks).every(([id,n])=>ids.has(+id)&&Number.isInteger(n)&&n>0&&n<=Math.max(d.people.length+1,25)))
+   }
+  }
   for(const p of d.plans)ok(d.people.every(v=>Number.isInteger(p[v.id])&&p[v.id]>=1&&p[v.id]<=d.k))
   ok(Number.isInteger(d.balance.cap)&&d.balance.cap>=0&&d.balance.cap<=60&&['split','team','even','none'].includes(d.balance.sport))
   ok(balanceOpts.every(([k])=>typeof d.balance[k]==='boolean'))
@@ -520,7 +569,9 @@ const acts={
  reverseMove:()=>{modal.close();undo(true)},
  headerRow:i=>{const sh=imports[which];Object.assign(sh,infer(sh.data,i));mapUI()},
  leader:chooseLeader,applyLead,toggleTags:()=>{showTagsOnCards=!showTagsOnCards;results()},
- toHead:id=>{modal.close();move(id,s.head)},
+ expand:()=>{expanded=!expanded;results();window.scrollTo(0,0)},
+ addTo,include:c=>{const id=+$('#incoming').value;if(!id)return message('학생을 선택하세요.');modal.close();place(id,c)},
+ toHead:id=>{modal.close();place(id,s.head)},
  unlock:id=>{remember();delete s.locks[s.active][id];modal.close();render();toast('이동 고정을 해제했습니다.')},
 
  order:()=>{sortByClass=!sortByClass;render()},report:()=>{if(compact&&!focusClass)return statistics();showReport=!showReport;results()},
@@ -537,7 +588,12 @@ const acts={
  reset:()=>{if(confirm('새 작업을 시작할까요? 저장하지 않은 작업과 실행 취소 기록이 지워집니다.')){s=init();history=[];future=[];dirty=false;go(0)}},
  cancel:()=>modal.close(),sheet:i=>{which=i;mapUI()},
  allSheets:()=>{for(const sh of imports)sh.use=!sh.hidden;mapUI()},
- import:applyImport,move:moveDialog,transfer:id=>{const c=+$('#to').value;if(!c)return message('반을 선택하세요.');modal.close();move(id,c)},
+ import:applyImport,move:moveDialog,transfer:id=>{const c=+$('#to').value;if(!c)return message('반을 선택하세요.');if(c===plan()[id])return message('다른 반을 선택하세요.')
+  const how=$('#partner').value
+  modal.close()
+  if(how==='auto')moveWithRebalance(id,c)
+  else place(id,c,how?Number(how):null)
+ },
  focus:c=>{focusClass=focusClass===c?0:c;results();window.scrollTo(0,0)},
  plan:i=>{recent=[];lastChanges=[];s.active=i;focusClass=0;results()},
  print:printPlan,export:()=>dialog('엑셀로 저장','<p>현재 '+(s.active+1)+'안의 전체 배정표, 반별 현황, 각 반 명단을 시트로 나눠 저장합니다.</p><label class="row"><input type="checkbox" id="includeDetails"> 점수·학생 특성·메모와 상세 통계 포함하기</label>',finish('xlsx','엑셀 저장')),
@@ -558,6 +614,13 @@ document.addEventListener('change',e=>{
  if(id==='excel'){readFiles([...t.files]);t.value=''}
  else if(id==='load'){if(t.files[0])load(t.files[0]);t.value=''}
  else if(id==='filter'){filter=t.value;roster()}
+ else if(id==='boardOrder'){boardOrder=t.value;results()}
+ else if(id==='to'){
+  const c=+t.value
+  const list=boardList(s.people.filter(p=>plan()[p.id]===c)).filter(({p})=>!p.fixed)
+  $('#partner').innerHTML=opt('','이 학생만 추가','')+opt('auto','다른 학생 자동 조정')+
+   list.map(({p,no})=>opt(p.id,'교체 · '+no+'번 '+p.name)).join('')
+ }
  else if(id==='classes')changeK(+t.value)
  else if(id==='head'){
   const next=+t.value
