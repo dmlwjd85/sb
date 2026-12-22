@@ -48,14 +48,6 @@ button:hover{border-color:#a4b7a6;background:#f3f4eb}
 .hero .links button{color:#e6e7d9;font-weight:500}
 .hero .links button:hover{background:transparent;color:white;text-decoration:underline}
 .hero.over{outline:5px solid #eab960}
-.roles{display:grid;grid-template-columns:1fr 1fr;padding:13px 0;background:#fffdf7;border:1px solid #dcd8ca;margin-top:15px;border-radius:9px}
-.roles button{display:flex;justify-content:start;gap:18px;background:transparent;border:none;border-radius:0;padding:7px 6%;text-align:left;white-space:normal}
-.roles button:first-child{border-right:1px solid #e0dccc}
-.roles button:hover{background:#f4f2e8}
-.roles .ic:first-child{color:#996e37;font-size:23px;stroke-width:1.5}
-.roles .ic:last-child{margin-left:auto;color:#6a7c70}
-.roles b{font-size:20px;display:block;line-height:1.45}
-.roles small{display:block;color:#62695f;margin-top:4px;font-weight:480;word-break:keep-all}
 .quick{padding:20px 26px;margin-top:15px}
 .quick h2,.room-tools b{font-size:18px;color:#243e35}
 .conditions{margin-top:14px}
@@ -116,8 +108,6 @@ body:has(.matrix) #music span{display:none}
  #files button{padding:0 7px}
  .hero .lead{width:45%;margin:25px 3%}
  .hero .art{width:47%}
- .roles button{gap:9px}
- .roles small{font-size:13px}
 }
 @media(max-width:685px){
  #files .ic{display:none}
@@ -128,12 +118,6 @@ body:has(.matrix) #music span{display:none}
  .hero .lead .row{margin-top:13px}
  .hero .links{margin-top:5px}
  .hero .big{font-size:14px;min-height:40px;padding:0 9px}
- .roles{grid-template-columns:1fr;padding:1px 10px;margin-top:10px}
- .roles button:first-child{border-right:none;border-bottom:1px solid var(--line)}
- .roles button{padding:11px 5px}
- .roles b{font:650 16px Pre,sans-serif}
- .roles small{font-size:12px;margin-top:1px}
- .roles .ic:first-child{font-size:19px}
  .quick{padding:14px}
  .brand{font-size:17px}
  .room-tools{gap:6px}
@@ -169,4 +153,86 @@ body:has(.matrix) #music span{display:none}
  body:has(.matrix) .bar:has(nav){grid-template-columns:auto 1fr auto;height:38px;padding:0}
  body:has(.matrix) nav{grid-area:1/2}
  body:has(.matrix) .bar button{font-size:12px}
+}
+
+/* Separate entrance, with no active roster or file tools. */
+body[data-role=home]{display:flex;flex-direction:column;min-height:100dvh;padding-bottom:0}
+[data-role=home] .bar{display:flex;height:68px;padding:0}
+[data-role=home] #steps,[data-role=home] #files{display:none}
+[data-role=home] #music{border:0;margin:0}
+[data-role=home] #music span{display:inline}
+[data-role=home] #view{width:min(1080px,91%);margin:auto;padding:clamp(22px,5vh,62px) 0}
+[data-role=home] #foot{justify-content:center;margin:0 auto;padding:0 0 4vh}
+.entry{display:grid;grid-template-columns:1.06fr 1fr;overflow:hidden;border-radius:14px;border:1px solid #dad6c6;background:#fffef9;box-shadow:0 12px 38px #4e3f2010}
+.entry-art{position:relative;background:#294e42 url(classroom.webp) 60% 56% / cover no-repeat;border-right:4px solid #be955d}
+.entry-art:before{content:"";position:absolute;inset:11px;border:1px solid #fff6d766;border-radius:6px}
+.entry-content{padding:clamp(32px,4.6vw,68px) clamp(32px,4vw,56px)}
+.entry h1{font-size:clamp(26px,2.4vw,34px);margin:0 0 31px;line-height:1.35}
+.entry h1:before{display:block;content:"";width:34px;height:3px;background:#b18a51;margin-bottom:18px}
+.doors{display:grid;gap:15px}
+.door{width:100%;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:clamp(12px,1.4vw,21px);padding:clamp(19px,1.9vw,27px) clamp(16px,1.7vw,23px);text-align:left;white-space:normal;background:#f0f5ee;border:1px solid #ccdace;border-radius:10px;color:#1b4b38;word-break:keep-all}
+.door:last-child{color:#674720;background:#fbf6ea;border-color:#e7d9be}
+.door:hover,.door:focus-visible{border-color:currentColor;box-shadow:0 3px 9px #5a481a0c}
+.door b{display:block;font-family:Register,Pre,serif;letter-spacing:-.04em;font-size:clamp(20px,1.7vw,24px);line-height:1.45}
+.door small{display:block;margin-top:6px;font-weight:480;color:#4d5e53;line-height:1.6;font-size:15px}
+.door:last-child small{color:#695f50}
+.door-icon{display:grid;place-items:center;width:46px;height:46px;background:#245342;color:white;border-radius:50%}
+.door:last-child .door-icon{background:#916b38}
+.door-icon .ic{width:23px;height:23px;stroke-width:1.7}
+.door>.ic{width:22px;height:22px}
+#files [data-act=leave]{gap:4px;padding:0 6px}
+input[readonly]{color:#626e66;background:#f1f2ec}
+.teacher-guide{display:flex;gap:8px;align-items:center;margin-top:20px;color:#4b6355;font-size:15px;line-height:1.6}
+body:not([data-role=home]) .bar{grid-template-columns:auto 1fr auto}
+body:not([data-role=home]) nav{justify-content:center}
+body:not([data-role=home]) #files button{padding-inline:9px}
+[data-role=head] .hero .links{flex-wrap:wrap}
+@media(max-width:1060px){
+ body:not([data-role=home]) #files .ic{display:none}
+ body:not([data-role=home]) #files button{font-size:13px;padding:0 6px}
+ .entry{grid-template-columns: .9fr 1fr}
+ .entry-content{padding-inline:25px}
+ .door small{font-size:14px}
+}
+@media(max-width:885px){
+ .entry{grid-template-columns: .8fr 1fr}
+ .door{padding:17px 13px;gap:10px}
+ .door-icon{width:38px;height:38px}
+ .door-icon .ic{width:19px;height:19px}
+ .door small{font-size:13px}
+ body:not([data-role=home]) .bar{gap:5px}
+ body:not([data-role=home]) nav{gap:10px}
+ body:not([data-role=home]) nav button{gap:4px;font-size:13px}
+ body:not([data-role=home]) #files button{font-size:12px;padding:0 4px}
+ body:not([data-role=home]) .brand{font-size:16px;gap:4px}
+}
+@media(max-width:830px){
+ body:not([data-role=home]):not(:has(.matrix)) .bar{grid-template-columns:1fr auto}
+}
+@media(max-width:730px){
+ [data-role=home] .bar{height:58px}
+ [data-role=home] #view{padding:18px 0;width:min(94%,520px)}
+ .entry{grid-template-columns:1fr}
+ .entry-art{height:clamp(136px,25dvh,225px);border-right:0;border-bottom:3px solid #be955d}
+ .entry-content{padding:24px 19px}
+ .entry h1{font-size:24px;margin-bottom:19px}
+ .entry h1:before{display:none}
+ .doors{gap:11px}
+ .door{padding:16px 13px}
+ .door b{font-size:19px}
+ .door small{margin-top:3px}
+ .door>.ic{width:16px}
+ [data-role=home] #foot span{font-size:13px}
+}
+@media(max-width:470px){
+ body:not([data-role=home]) .brand{font-size:15px}
+ body:not([data-role=home]) .brand img{width:23px}
+ body:not([data-role=home]) .actions{gap:2px}
+ body:not([data-role=home]) #music{padding-inline:3px}
+ body:not([data-role=home]) #files button{padding-inline:3px}
+}
+@media(max-width:370px){
+ body:not([data-role=home]) .brand img{display:none}
+ .door small br{display:none}
+ .entry-content{padding-inline:12px}
 }

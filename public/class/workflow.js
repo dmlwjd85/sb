@@ -89,3 +89,14 @@ export async function setPin(pin){
  const salt=Array.from(crypto.getRandomValues(new Uint8Array(16)))
  localStorage.setItem(key,JSON.stringify({salt,hash:await derive(pin,salt)}))
 }
+
+// Reopen only the selected classroom. Rebuild its file so that unrelated
+// plans, school settings and movement history cannot become teacher state.
+export function teacherWork(file,room){
+ const key=roomName(room)
+ if(!file.room||roomName(file.room)!==key||file.plans.length||file.head||
+    !file.people.length||file.people.some(p=>!validRoom(p)||roomName(p)!==key)){
+  throw Error('선택한 학급의 반 파일만 열 수 있습니다.')
+ }
+ return {...classFile(file,key),room:{...room},demo:false}
+}

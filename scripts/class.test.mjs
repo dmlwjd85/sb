@@ -104,7 +104,27 @@ test('지정 반·함께·분리·동명이인·전출 조건에 어긋나는 �
  assert.deepEqual(s,before)
 })
 
-import {collectRooms,classFile,revise} from '../public/class/workflow.js'
+import {collectRooms,classFile,revise,teacherWork} from '../public/class/workflow.js'
+test('담임은 선택한 학급과 일치하는 반 파일만 이어서 작성',()=>{
+ const s=manualFixture()
+ for(const p of s.people)p.grade='5'
+ const file=classFile(s,'5학년 1반')
+ const room={grade:'5',prev:'1'}
+ const before=structuredClone(file)
+ const own=teacherWork(file,room)
+ assert.equal(own.people.length,22)
+ assert.deepEqual(own.room,room)
+ assert.deepEqual(own.plans,[])
+ assert.deepEqual(own.rules,file.rules)
+ for(const other of [{grade:'5',prev:'2'},{grade:'4',prev:'1'}]){
+  assert.throws(()=>teacherWork(file,other),/선택한 학급/)
+ }
+ for(const patch of [{room:null},{plans:s.plans},{head:1},{people:[]},
+   {people:[...file.people,{...file.people[0],prev:'2'}]}]){
+  assert.throws(()=>teacherWork({...file,...patch},room),/선택한 학급/)
+ }
+ assert.deepEqual(file,before)
+})
 test('담임 파일은 해당 반만 포함, 수합 시 충돌하는 ID와 관계 연결을 함께 변환',()=>{
  const s=manualFixture()
  for(const p of s.people)p.grade='5'
