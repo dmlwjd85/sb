@@ -286,3 +286,129 @@ summary{font-size:14px;cursor:pointer;color:var(--green);font-weight:650;line-he
 .leadtools select{min-width:165px}
 .quick .hint{line-height:1.65}
 @media(max-width:430px){.strip{gap:5px}.board-top>div button{padding:0 7px;font-size:13px}.flags{padding-left:5px}.title>.row:first-child{gap:6px}}
+
+/* Roster-wide view: a single drop lane per class and a common row height. */
+body:has(.matrix){padding:0;--board-gutter:clamp(9px,1.2vw,24px)}
+body:has(.matrix) .wrap{width:calc(100% - 2 * var(--board-gutter))}
+body:has(.matrix) .bar{height:clamp(48px,6.4dvh,64px)}
+body:has(.matrix) .brand{font-size:20px}
+body:has(.matrix) .brand img{width:33px}
+body:has(.matrix) #foot,body:has(.matrix) .title{display:none}
+body:has(.matrix) header{flex-shrink:0}
+body:has(.matrix) #view{margin:0 auto;min-height:0;flex:1}
+body:has(.matrix) #pane{display:flex;flex-direction:column;gap:clamp(5px,1dvh,12px);height:100%;padding:clamp(7px,1.2dvh,15px) 0}
+.matrix-tools,.matrix-options,.board-actions,.board-label,.plan-options{display:flex;align-items:center;gap:8px;flex:none}
+.matrix-tools{justify-content:space-between}
+.matrix-tools h1{font-size:clamp(20px,1.75vw,26px);white-space:nowrap}
+.matrix-tools button,.matrix-options button{min-height:34px;font-size:14px;padding:0 12px;border-radius:8px}
+.matrix-tools .group button,.matrix-options .group button{min-height:30px}
+.matrix-tools .pill{padding:4px 6px}
+.board-label>span:last-child,.board-readout{font-size:14px;color:#556a77}
+.board-readout{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;margin:0 auto 0 8px}
+.board-readout.reading-student{color:#006e5a;font-weight:650}
+.matrix-options .quiet{font-size:13px;padding:0 6px;min-height:30px}
+.matrix-options .group{flex:none}
+.matrix-options .active{cursor:default}
+.jump{display:none}
+.matrix{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));align-items:stretch;gap:clamp(4px,.52vw,10px);margin:0;min-height:0;flex:1}
+.matrix .classcard{min-width:0;display:flex;flex-direction:column;border-radius:12px;position:relative;isolation:isolate;container-type:inline-size;--tone:#155f54;--light:#d7f2e9}
+.matrix .classcard:nth-child(3n+2){--tone:#285e97;--light:#deecfe}
+.matrix .classcard:nth-child(3n){--tone:#64478e;--light:#eee7fb}
+.matrix .classcard.leaderClass{--tone:#845314;--light:#ffe9b9}
+.matrix .class-head{padding:6px 9px;gap:2px;border:0;border-radius:0;background:var(--light);color:var(--tone);width:100%;display:flex;flex-direction:column;flex:none;align-items:stretch;min-height:0}
+.matrix .class-head:hover{filter:brightness(.96)}
+.class-title{display:flex;align-items:center;justify-content:space-between;font-size:clamp(14px,11cqw,18px);line-height:1.3}
+.class-title b{font-weight:780}
+.class-title strong{font-size:clamp(11px,9cqw,14px);font-weight:650}
+.ratios{font-size:clamp(11px,8.8cqw,14px);text-align:left;font-weight:540}
+.matrix .kids{display:grid;grid-template-rows:repeat(var(--rows),minmax(0,1fr));grid-template-columns:minmax(0,1fr);padding:2px 3px;flex:1;min-height:0}
+.matrix .student{display:flex;gap:clamp(2px,2.4cqw,6px);justify-content:flex-start;align-items:center;min-width:0;min-height:0;border-radius:3px;padding:0 3px;border-bottom:1px solid #ebeff1;line-height:1;user-select:none;touch-action:none;-webkit-touch-callout:none;overflow:hidden;transition:none}
+.matrix .student.fixed{cursor:pointer;box-shadow:inset 3px 0 #e7ad49}
+.matrix .student:hover,.matrix .student:focus-visible{background:#e4f5ef}
+.matrix .student:active{transform:none}
+.matrix .student .num{font-size:clamp(10px,8.6cqw,13px);width:1.2em;min-width:1.2em;font-weight:500;color:#75848c}
+.matrix .student .identity{min-width:0;gap:clamp(3px,2.5cqw,6px);overflow:hidden;flex:auto}
+.matrix .student .identity b{font-size:clamp(12px,min(11cqw,1.86dvh),17px);font-weight:630;color:#193440;letter-spacing:-.035em;line-height:1.24}
+.matrix .student .identity i{border-radius:4px;font-size:clamp(10px,8cqw,12px);font-style:normal;font-weight:680;display:grid;place-items:center;width:1.52em;height:1.52em;flex-shrink:0}
+.short-tag{border-radius:4px;line-height:1.2;text-align:center;letter-spacing:-.04em;flex:none;font-size:clamp(10px,8cqw,12px);font-weight:650;padding:2px 4px;max-width:35%;overflow:hidden;text-overflow:ellipsis}
+.short-tag:not([class*="tag-"],.amber,.pin){background:#e3f5ee;color:#056e5d}
+.matrix .student.adjusted{background:#fff1d2;box-shadow:inset 3px 0 #e7ad49}
+.matrix .student.relocated{background:#c4f1df;box-shadow:inset 3px 0 #0a8770}
+.matrix .student.lifting{opacity:.36}
+.matrix .classcard.receiving,.jump .receiving{outline:3px solid #04866d;outline-offset:-2px;background:#d9f9ed}
+.matrix .receiving .class-head,.jump .receiving{background:#067763;color:white}
+.matrix .receiving .student{background:transparent;border-color:#c1eddd}
+body.carrying,body.carrying *{cursor:grabbing!important;user-select:none}
+.drag-label{position:fixed;top:0;left:0;z-index:1000;background:#133c36;color:white;padding:10px 16px;border-radius:10px;font-weight:670;box-shadow:0 4px 12px #102c3444;pointer-events:none}
+body:has(.matrix) #msg{bottom:auto;top:6px;pointer-events:none;max-width:75%;padding:10px 15px;font-size:14px}
+.statistics{max-height:54dvh}
+.statistics td,.statistics th{padding:8px 11px}
+.statistics td:first-child{position:sticky;left:0;background:#f0f5f7}
+@container (max-width:135px){
+ .matrix .student{padding:0 1px;gap:2px}
+ .matrix .class-head{padding:6px}
+ .matrix .kids{padding:2px}
+ .matrix .short-tag{font-size:10px;padding:2px}
+ .matrix .student .identity{gap:2px}
+}
+@container (max-width:110px){
+ .matrix .student .identity b{font-size:12px}
+ .matrix .student .identity i{width:1.15em;background:none}
+ .matrix .class-head{padding:6px 4px}
+ .matrix .student .num{font-size:10px}
+ .matrix .short-tag{font-size:10px;max-width:35%;padding:2px 1px;letter-spacing:-.07em}
+}
+@media screen and (min-width:800px){
+ body:has(.matrix){display:flex;flex-direction:column;height:100dvh;min-height:0}
+ .matrix{overflow:auto;overscroll-behavior:contain}
+ .matrix .classcard{min-height:calc(56px + var(--rows) * 19px);overflow:visible}
+ .matrix .class-head{position:sticky;top:0;z-index:1;border-radius:11px 11px 0 0}
+ .matrix .classcard{min-width:86px}
+ .matrix{grid-template-columns:repeat(var(--cols),minmax(86px,1fr))}
+}
+@media screen and (max-width:1130px){
+ .matrix-tools button,.matrix-options button{font-size:13px;padding-inline:8px;gap:5px}
+ .board-readout,.board-label>span:last-child{font-size:12px}
+ .matrix-options,.board-label,.board-actions,.plan-options{gap:5px}
+ .matrix-tools .group button{padding:0 6px}
+ .matrix-tools .group .square{width:28px}
+}
+@media screen and (min-width:800px) and (max-width:960px){
+ body:has(.matrix) .bar{grid-template-columns:1fr auto 1fr;padding:0}
+ body:has(.matrix) nav{grid-area:1/2;height:100%;gap:9px}
+ body:has(.matrix) .brand{font-size:17px}
+ .matrix-tools .board-label .pill,.matrix-tools h1{display:none}
+ .matrix-tools button{padding:0 7px}
+ .matrix{gap:3px;grid-template-columns:repeat(var(--cols),minmax(78px,1fr))}
+ .matrix .classcard{min-width:78px}
+}
+@media screen and (min-width:800px) and (max-height:690px){
+ body:has(.matrix) .bar{height:42px}
+ body:has(.matrix) #pane{padding:4px 0;gap:4px}
+ .matrix-tools button,.matrix-options button,.matrix-tools .group button,.matrix-options .group button{min-height:26px;font-size:13px;padding-block:2px}
+ .matrix .classcard{min-height:calc(45px + var(--rows) * 17px)}
+ .matrix .class-head{padding-block:3px;gap:0}
+ .matrix .class-title{font-size:14px}
+ .matrix .ratios,.matrix .class-title strong{font-size:11px}
+ .matrix .student .identity i{font-size:10px;height:1.4em}
+ .matrix .short-tag{font-size:10px;padding-block:1px}
+}
+@media screen and (max-width:799px){
+ body:has(.matrix) .bar{height:auto}
+ .matrix-tools,.matrix-options{flex-wrap:wrap;justify-content:space-between;gap:5px}
+ .board-label,.board-actions{width:100%;justify-content:space-between}
+ .plan-options{width:100%;justify-content:space-between}
+ .matrix-options{justify-content:flex-start;gap:2px}
+ .matrix-options .quiet,.matrix-options button{font-size:12px;padding-inline:5px}
+ .matrix-options .group button{padding:0 7px}
+ .board-readout{order:10;width:100%;margin:4px 0;font-size:12px}
+ .matrix{display:block}
+ .matrix .classcard{scroll-margin-top:58px;margin-bottom:13px}
+ .matrix .kids{display:flex;flex-direction:column}
+ .matrix .student{min-height:39px;touch-action:pan-y;padding:0 8px}
+ .matrix .student .identity{touch-action:none;flex:0 1 auto;min-width:42%;padding:10px 0}
+ .matrix .student .identity b{font-size:15px}
+ .matrix .short-tag{margin-left:auto}
+ .jump{display:grid;grid-template-columns:repeat(auto-fit,minmax(32px,1fr));gap:2px;background:#f6f8fa;position:sticky;top:0;z-index:3;padding:4px 0}
+ .jump button{padding:0;font-size:12px;border-radius:6px;min-height:35px}
+}
