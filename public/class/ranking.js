@@ -9,11 +9,12 @@ export function byScore(people){
  const scored=people.filter(p=>Number.isFinite(p.score)).sort((a,b)=>b.score-a.score)
  return {order:scored.map(p=>p.id),ties:new Set(scored.filter((p,i)=>p.score===scored[i-1]?.score).map(p=>p.score))}
 }
-export function rankEditor({people,dialog,modal,esc,message,save}){
+export function rankEditor({people,dialog,modal,esc,message,save,draft}){
  const list=structuredClone(people).sort(originalOrder)
  const lookup=new Map(list.map(p=>[p.id,p]))
  let order=list.filter(p=>p.rank).sort((a,b)=>a.rank-b.rank).map(p=>p.id)
  let ties=new Set(),drag,undo=[]
+ if(draft){order=draft.order;ties=new Set(draft.ties);for(const p of list)p.score=draft.scores[p.id]??null}
  const tool=(a,label,cls='')=>'<button type="button" class="'+cls+'" data-rank="'+a+'">'+label+'</button>'
  dialog('성적 순위 정하기','<div class="rank-toolbar"><span id="rankAdvice">왼쪽 카드를 오른쪽에 놓으세요. 이름을 누르면 맨 아래에 붙습니다.</span><div class="row">'+tool('sort','점수순 정렬','soft')+tool('undo','되돌리기')+tool('clear','비우기')+'</div></div>'+
  '<div class="rank-panes"><section><div class="rank-caption"><b>우리 반</b><span id="leftCount"></span><span>번호순 · 점수 입력</span></div><div id="waiting" class="rank-scroll"></div></section>'+
@@ -21,6 +22,8 @@ export function rankEditor({people,dialog,modal,esc,message,save}){
  '<span id="rankingStatus" role="status"></span>'+tool('approve','동점 순서 확인','soft')+tool('save','순위 확정','primary'),'ranking')
  const find=q=>modal.querySelector(q)
  const waiting=find('#waiting'),ranked=find('#ranked'),status=find('#rankingStatus')
+ ranked.snapshot=()=>({kind:'ranking',order,ties:[...ties],scores:Object.fromEntries(list.map(p=>[p.id,p.score])),
+  editing:Object.fromEntries([...modal.querySelectorAll('[data-rank-id] input')].map(el=>[el.closest('[data-rank-id]').dataset.rankId,el.value]))})
  const error=find('#error')
  const number=n=>String(n).padStart(2,'0')
  const max=list.length
@@ -45,6 +48,13 @@ export function rankEditor({people,dialog,modal,esc,message,save}){
   ranked.innerHTML=order.map(card).join('')||'<div class="rank-empty"><b>＋</b>첫 학생을 여기에 놓으세요.<small>학생 사이에도 끼워 넣을 수 있습니다.</small></div>'
   waiting.scrollTop=scroll[0];ranked.scrollTop=scroll[1]
   error.hidden=true;info()
+  if(draft){
+   for(const el of modal.querySelectorAll('[data-rank-id] input')){
+    const id=el.closest('[data-rank-id]').dataset.rankId
+    if(id in draft.editing)el.value=draft.editing[id]
+   }
+   draft=null
+  }else ranked.dispatchEvent(new Event('rank-changed',{bubbles:true}))
   if(focus){
    const node=find('[data-rank-id="'+focus+'"]')
    node?.scrollIntoView({block:'nearest'})

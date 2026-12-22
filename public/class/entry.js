@@ -10,6 +10,8 @@ export function identify(people,term){
  if(/^#\d+$/.test(key))return people.filter(p=>p.id===Number(key.slice(1)))
  const pair=key.match(/^(\d+)(?:반|-)(\d+)번?$/)
  if(pair)return people.filter(p=>room(p.prev)===room(pair[1])&&no(p.num)===no(pair[2]))
+ const named=key.match(/^(\d+)반(.+)$/)
+ if(named)return people.filter(p=>room(p.prev)===room(named[1])&&(compact(p.name)===named[2]||compact(shortName(p))===key))
  if(/^\d+번?$/.test(key))return people.filter(p=>no(p.num)===no(key))
  return people.filter(p=>compact(p.name)===key||compact(shortName(p))===key)
 }
@@ -105,9 +107,46 @@ export function importClassRows(existing,rules,rows,serial,k,autoNumbers=false){
    if(!value)continue
    const list=all.filter(q=>room(q.prev)===room(p.prev)&&q.grade===p.grade)
    try{
-    for(const id of parseList(list,value,p.id))added.push({a:p.id,b:id,same:key==='together'})
+    const {local,refs}=splitApart(value,key==='apart'?p.prev:null)
+    if(refs.length)p.apartRefs=refs
+    for(const id of parseList(list,local,p.id))added.push({a:p.id,b:id,same:key==='together'})
    }catch(e){throw Error(shortName(p)+' · '+(key==='apart'?'분리':'함께')+' · '+e.message)}
   }
  }
  return {people:all,rules:mergeRules(all,rules,added)}
+}
+
+// A teacher can name a different class without reading its roster. Keep these
+// references on the submitting student until the head has both classrooms.
+export function splitApart(text,prev){
+ const local=[],refs=new Set()
+ for(const term of parts(text)){
+  const match=term.match(/^(\d{1,2})\s*(?:반\s*|-)\s*(.+)$/)
+  if(!prev||!match||+match[1]===+room(prev)){local.push(term);continue}
+  const key=match[2].trim(),number=key.match(/^(\d+)번?$/)
+  if(+match[1]<1||+match[1]>12||!key||key.startsWith('#')||number&&!+number[1])throw Error('다른 반 학생은 2반 3번 또는 2반 김봄처럼 적어 주세요.')
+  refs.add(Number(match[1])+'반 '+(number?Number(number[1])+'번':key))
+ }
+ return {local:local.join(', '),refs:[...refs]}
+}
+
+export function resolveApart(state,apply=true){
+ const pending=[],extra=[]
+ const rooms=new Map()
+ for(const p of state.people){
+  const key=room(p.prev)
+  if(!rooms.has(key))rooms.set(key,[])
+  rooms.get(key).push(p)
+ }
+ for(const p of state.people)for(const ref of p.apartRefs||[]){
+  const key=ref.match(/^(\d+)반 (.+)$/)
+  if(!key)throw Error('다른 반 분리 조건의 학급과 번호를 확인하세요.')
+  const matches=identify(rooms.get(key[1])||[],key[2])
+  if(matches.length===1)extra.push({a:p.id,b:matches[0].id,same:false,fromClass:true})
+  else pending.push({id:p.id,ref})
+ }
+ if(!apply)return pending
+ const manual=state.rules.filter(r=>!r.fromClass)
+ state.rules=extra.length?mergeRules(state.people,manual,extra):manual
+ return pending
 }

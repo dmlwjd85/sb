@@ -84,8 +84,8 @@ export function printReport(s,type){
  const numbered=groups.map(g=>rosterNumbers(s,g))
  if(type==='all'){
   const nos=[...new Set(numbered.flat().map(v=>v.no))].sort((a,b)=>a-b)
-  const columns=numbered.map(g=>new Map(g.map(({p,no})=>[no,p.name])))
-  return page('학년 전체 배정표','전체 '+s.people.length+'명 · '+s.k+'개 반　 |　 번호별 이름만 표시합니다.',table(['번호',...titles(s.k)],nos.map(n=>[n,...columns.map(m=>m.get(n)||'')]),'wall-list'))
+  const columns=numbered.map(g=>new Map(g.map(({p,no})=>[no,p.name+(p.prev?' ('+(p.grade?p.grade.replace(/학년$/,'')+'-'+clean(p.prev):label(clean(p.prev)))+')':'')])))
+  return page('학년 전체 배정표','전체 '+s.people.length+'명 · '+s.k+'개 반　 |　 괄호 안은 출신 학년-반입니다.',table(['번호',...titles(s.k)],nos.map(n=>[n,...columns.map(m=>m.get(n)||'')]),'wall-list'))
  }
  if(type==='stats'){
   let html=page('반별 배정 통계',caption(s),table(overview[0],overview.slice(1))+'<h3>학생 특성별 인원</h3>'+table(header,sections[0].rows))
@@ -105,5 +105,5 @@ export function printReport(s,type){
   flush()
   return html
  }
- return numbered.map((g,i)=>type==='rooms'||type===String(i+1)?page(label(i+1)+' 학생 명단','명단 '+g.length+'명 · 배정 '+summary[i].n+'명 · 남 '+summary[i].m+'명 · 여 '+summary[i].f+'명 · 전출 예정 '+summary[i].out+'명',table(['번호','이름','성별','기존 학년','기존 반','기존 번호'],g.map(({p,no})=>[no,p.name,p.sex,p.grade,p.prev,p.num]))):'').join('')
+ return numbered.map((g,i)=>type==='rooms'||type===String(i+1)?page(label(i+1)+' 학생 명단','명단 '+g.length+'명 · 배정 '+summary[i].n+'명 · 남 '+summary[i].m+'명 · 여 '+summary[i].f+'명 · 전출 예정 '+summary[i].out+'명',table(['번호','이름','성별','기존 학년','출신 반','기존 번호'],g.map(({p,no})=>[no,p.name,p.sex,p.grade,p.prev,p.num]))):'').join('')
 }

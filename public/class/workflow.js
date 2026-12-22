@@ -1,4 +1,4 @@
-import {mergeRules,fifthRoom} from './entry.js'
+import {mergeRules,fifthRoom,resolveApart} from './entry.js'
 import {allocate,inspect} from './engine.js'
 
 export const roomName=p=>[p.grade.trim().replace(/학년$/,''),p.prev.trim().replace(/반$/,'')].map((v,i)=>v?(/^[0-9]+$/.test(v)?Number(v):v)+(i?'반':'학년'):'').filter(Boolean).join(' ')
@@ -36,6 +36,7 @@ export function collectRooms(base,files){
   for(const r of file.rules)merged.rules.push({a:map.get(r.a),b:map.get(r.b),same:r.same})
   summary.push({room,n:file.people.length,rules:file.rules.length})
  }
+ resolveApart(merged)
  return {state:{...merged,plans:[],locks:[],seats:{},active:0,room:null},summary}
 }
 
@@ -94,6 +95,7 @@ export function teacherWork(file,room){
 export function mergeSubmissions(base,files){
  const incoming=new Set(files.filter(f=>f.people.length).map(f=>roomName(f.people[0])))
  const revised=new Set(base.people.filter(p=>validRoom(p)&&incoming.has(roomName(p))).map(roomName))
+ if(base.source&&files.some(f=>f.people.some(p=>p.grade.replace(/학년$/,'')!==base.source.grade)||f.room?.year&&f.room.year!==base.source.year))throw Error('학년도와 학년이 다른 제출본은 합칠 수 없습니다.')
  if(!revised.size)return {...collectRooms(base,files),revised:[],removed:0}
  const replaced=new Set(base.people.filter(p=>revised.has(roomName(p))).map(p=>p.id))
  const keep={...base,people:base.people.filter(p=>!replaced.has(p.id)),rules:base.rules.filter(r=>!replaced.has(r.a)&&!replaced.has(r.b))}
@@ -122,12 +124,14 @@ export function mergeSubmissions(base,files){
  const original=new Map(base.people.map(p=>[p.id,p]))
  const lookup=id=>replaced.has(id)?newIds.get(id):id
  for(const r of base.rules){
+  if(r.fromClass)continue
   if(!replaced.has(r.a)&&!replaced.has(r.b))continue
   if(roomName(original.get(r.a))===roomName(original.get(r.b)))continue
   const a=lookup(r.a),b=lookup(r.b)
   if(a&&b)merged.state.rules.push({...r,a,b})
   else removed++
  }
+ resolveApart(merged.state)
  return {...merged,revised:[...revised],removed}
 }
 

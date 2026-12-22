@@ -51,14 +51,14 @@ export function classCloud(config,send=fetch){
  async function mailbox(room,seed,create=false){
   const email=emailFor('box',room)
   const login=await account(email,await boxPassword(seed),create)
-  if(!login)throw Object.assign(Error('학급 비밀번호가 변경되었거나 만료됐습니다. 학교 공통 주소에서 새 비밀번호로 다시 열어 주세요.'),{notCurrent:true})
+  if(!login)throw Object.assign(Error('기기 연결이 변경되었습니다. 학교 공통 주소에서 기존 반 연결을 이용하세요.'),{notCurrent:true})
   return {...login,seed,room:{...room},store:db.owner(login.uid,'classNoteSubmission')}
  }
  async function unlockTeacher(room,pin,create=false,alias='',replacement=null){
   if(alias&&!/^[a-f0-9]{24}$/.test(alias))throw Error('학급 등록 정보를 확인하세요.')
   const email=emailFor(alias?'teacher-'+alias:'room',room)
   const login=await account(email,await pinPassword(email,pin),create)
-  if(!login)throw Error(create?'이미 등록한 반입니다. 저장한 학급 비밀번호로 다시 열어 주세요.':'학급 비밀번호 또는 학년도·학년·반을 확인하세요.')
+  if(!login)throw Error(create?'이미 등록한 반입니다. 처음 제출한 브라우저에서 열거나 부장님께 기기 연결 코드를 요청하세요.':'학급 비밀번호 또는 학년도·학년·반을 확인하세요.')
   if(replacement&&!login.created)throw Error('임시 비밀번호를 다시 발급하세요.')
   const store=db.owner(login.uid,'classNoteTeacher')
   const saved=await store.read(login.token)
@@ -121,6 +121,39 @@ export function classCloud(config,send=fetch){
   return head.school=info
  }
  const registrations=(scope,user)=>db.owner(user.uid,'classNoteRoutes'+group(scope).replace('-','_'))
+ // Only a sealed headcount and its time are shared before submission.
+ const progressStore=(room,user)=>db.owner(user.uid,'classNoteProgress'+group(room).replace('-','_'))
+ let progressAuth
+ async function progress(room,code,count,stamp){
+  const slot=address(room)
+  if(!Number.isInteger(count)||count<0||count>3000)throw Error('진행 인원을 확인하세요.')
+  if(progressAuth?.code!==code||Date.now()-progressAuth.opened>3000000)progressAuth={...await registrar(code),code}
+  const user=progressAuth,store=progressStore(room,user)
+  const sealed=await seal({slot,count,stamp},assignmentPublicKey)
+  for(let i=0;i<10;i++){
+   const prior=await store.read(user.token)
+   try{await store.write(user.token,{...prior?.record,[room.prev]:sealed},prior?.revision);return}
+   catch(e){
+    if(!e.conflict||i===9)throw e
+    await new Promise(resolve=>setTimeout(resolve,75+Math.random()*300))
+   }
+  }
+ }
+ async function progressList(scope,head){
+  const info=await school(head)
+  if(!info)return {}
+  if(!head.registrar||Date.now()-head.registrar.opened>3000000)head.registrar=await registrar(info.code)
+  if(head.registrar.uid!==info.uid)throw Error('학교 등록 정보를 확인하세요.')
+  const saved=await progressStore(scope,head.registrar).read(head.registrar.token)
+  const list={}
+  for(const [prev,record] of Object.entries(saved?.record||{})){
+   try{
+    const value=await unseal(record,{privateKey:head.privateKey})
+    if(value.slot===address({...scope,prev})&&Number.isInteger(value.count)&&value.count>=0&&value.count<=3000&&Number.isFinite(value.stamp))list[prev]={count:value.count,stamp:value.stamp}
+   }catch{continue}
+  }
+  return list
+ }
  async function registerRoute(session,user){
   const {room,seed,uid}=session.box
   const store=registrations(room,user)
@@ -131,7 +164,7 @@ export function classCloud(config,send=fetch){
    const prior=await store.read(user.token)
    const routes=prior?.record||{}
    if(routes[room.prev]?.uid===uid)return
-   if(routes[room.prev])throw Error('이미 등록한 반입니다. 저장한 반 열기에서 학급 비밀번호를 입력하세요.')
+   if(routes[room.prev])throw Error('이미 등록한 반입니다. 기존 반 연결을 이용하세요.')
    try{
     await store.write(user.token,{...routes,[room.prev]:{uid,ticket}},prior?.revision)
     return
@@ -183,7 +216,7 @@ export function classCloud(config,send=fetch){
   if(identity.temporary&&next===undefined)return {temporary:true}
   const box=await mailbox(room,identity.seed)
   const stored=await box.store.read(box.token)
-  if(stored&&(stored.record.alias||'')!==alias)throw Error('학교 공통 주소에서 변경된 비밀번호로 다시 입장하세요.')
+  if(stored&&(stored.record.alias||'')!==alias)throw Error('학교 공통 주소에서 기존 반 연결을 이용하세요.')
   if(!stored&&identity.selfService)throw Error('첫 제출이 완료되지 않았습니다. 공통 주소에서 바로 입력을 선택하고 처음 정한 비밀번호로 다시 저장하세요.')
   const session={identity,box,revision:stored?.revision||null,state:stored?await parseBox(box,stored):null,opened:Date.now()}
   if(next!==undefined){
@@ -350,7 +383,9 @@ export function classCloud(config,send=fetch){
    try{await directory(grouping).write(head.token,sealed,revision)}
    catch(e){if(!e.conflict)throw e}
   }
-  return {message:discoveryError,rooms:combined.map(({prev,ready})=>({prev,ready})),items:results.sort((a,b)=>a.room.prev-b.room.prev),failures}
+  let progress={}
+  try{progress=await progressList(grouping,head)}catch{discoveryError+=' 진행 현황을 불러오지 못했습니다.'}
+  return {progress,message:discoveryError,rooms:combined.map(({prev,ready})=>({prev,ready})),items:results.sort((a,b)=>a.room.prev-b.room.prev),failures}
  }
- return {teacher,submit,changeClass,readGrade,register,school,resetTeacher}
+ return {teacher,submit,changeClass,readGrade,register,school,resetTeacher,progress}
 }

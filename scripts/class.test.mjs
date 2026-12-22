@@ -645,3 +645,48 @@ test('반배정 첫 화면과 연습 화면은 이전 캐시와 다른 경로에
  write('manual.js','export const version=2')
  assert.notEqual(build(),first)
 })
+
+import {splitApart,resolveApart} from '../public/class/entry.js'
+import {statCue} from '../public/class/presenter.js'
+test('다른 반과의 분리는 한쪽에서만 입력해도 수합 순서와 관계없이 한 쌍에 한 번 적용된다',()=>{
+ const school=simulatedYear(practiceInit)
+ const first=classFile(school,'5학년 1반'),second=classFile(school,'5학년 2반')
+ const {local,refs}=splitApart('3, 4, 2반 7번, 2-7, 2반 '+second.people[8].name,'1')
+ assert.equal(local,'3, 4')
+ assert.equal(refs.length,2)
+ first.people[0].apartRefs=refs
+ const waiting=mergeSubmissions(practiceInit(),[first]).state
+ assert.equal(resolveApart(waiting,false).length,2)
+ const merged=mergeSubmissions(waiting,[second]).state
+ assert.equal(resolveApart(merged,false).length,0)
+ assert.equal(merged.rules.length,2)
+ second.people[6].apartRefs=['1반 1번']
+ const again=mergeSubmissions(merged,[second]).state
+ assert.equal(again.rules.length,2)
+ for(const r of again.rules)assert.equal(r.same,false)
+ first.people[0].apartRefs=[]
+ const updated=mergeSubmissions(again,[first]).state
+ assert.equal(updated.rules.length,1)
+ assert.equal(mergeSubmissions(practiceInit(),[second,first]).state.rules.length,1)
+ assert.throws(()=>splitApart('13반 2번','1'),/다른 반/)
+})
+test('학년도와 학년이 다른 제출본은 현재 작업에 반영하지 않는다',()=>{
+ const one=classFile(simulatedYear(practiceInit),'5학년 1반')
+ const base=practiceInit()
+ base.source={year:'2026',grade:'4'}
+ assert.throws(()=>mergeSubmissions(base,[one]),/학년/)
+ base.source.grade='5';one.room.year='2025'
+ assert.throws(()=>mergeSubmissions(base,[one]),/학년도/)
+ assert.equal(base.people.length,0)
+})
+test('전체 결과표에 출신 학년과 반이 표시되고 자동 통계 자막은 10초씩 보인다',()=>{
+ const state=practiceSession(practiceInit,220,true).head()
+ state.plans=[allocate(state)];state.locks=[{}]
+ const html=printReport(state,'all')
+ assert.equal((html.match(/\(5-\d+\)/g)||[]).length,220)
+ for(const title of ['남녀 비율','학생 특성','지정·함께·분리','기존 반별 분산']){
+  const cue=statCue(title,1)
+  assert.equal(cue.ms,10000)
+  assert.ok(cue.text.length>12)
+ }
+})

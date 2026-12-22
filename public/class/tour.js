@@ -1,8 +1,8 @@
 // Only the isolated practice document loads this presenter. Both the buttons
 // and automatic playback operate on the same form, inbox and allocation.
-export function createTour({lab,btn,esc,manual,modal,getState,isTeacher,getTab,actions}){
+export function createTour({lab,btn,esc,manual,modal,presenter,getState,isTeacher,getTab,actions}){
  const $=q=>document.querySelector(q)
- let playing=false,timer
+ let playing=false
  const playButton=()=>btn('tourPlay',playing?'일시 정지':'자동 시연','','tour-play','aria-pressed="'+playing+'"')
  const labels=['학생 입력','담임 제출','학년 수합','반배정','통계 확인']
  const trail=step=>'<ol class="tour-path" aria-label="시연 순서">'+labels.map((text,i)=>
@@ -58,7 +58,7 @@ export function createTour({lab,btn,esc,manual,modal,getState,isTeacher,getTab,a
   $('#gridBody [data-key=name]').focus({preventScroll:true})
  }
  function update(on){
-  clearTimeout(timer)
+  presenter.stop()
   playing=on
   for(const el of document.querySelectorAll('.tour-play')){
    el.textContent=on?'일시 정지':'자동 시연'
@@ -72,6 +72,7 @@ export function createTour({lab,btn,esc,manual,modal,getState,isTeacher,getTab,a
    if(!$('#error')?.hidden)return
    if(modal.classList.contains('lab-submit'))return 'submit'
    if(!$('#gridBody')||modal.classList.contains('names-open'))return
+   if(!manual.hasEdits()&&$('#batchNames').value&&$('#batchNames').dataset.example===$('#batchNames').value)return 'insert'
    if(!manual.hasEdits()&&!$('#batchNames').value.trim()){
     if($('#gridBody').dataset.namesExample)return 'traits'
     if(!getState().people.length&&!$('#gridBody [data-key=name]').value)return 'names'
@@ -82,21 +83,53 @@ export function createTour({lab,btn,esc,manual,modal,getState,isTeacher,getTab,a
   if(lab.pending)return 'collect'
   return ['roster','assign','report'][getTab()]
  }
+ function cue(key){
+  const s=getState(),n=s.people.length,k=s.k
+  const out=s.people.filter(p=>p.tags.includes('out')).length
+  const op=action=>'[data-act="'+action+'"]'
+  const bar=action=>'.tour-tools '+op(action)
+  const pages={
+   start:[1,4600,'5학년 1반 담임이 학생 명단을 작성합니다.',null,'.tour-start '+op('fast')],
+   names:[1,3800,'한글에서 복사한 이름을 한 번에 붙여넣을 수 있습니다.',null,'#batchNames'],
+   insert:[1,3900,'명단에 추가하면 입력한 순서대로 번호가 붙습니다.','#batchNames',op('fillNames')],
+   traits:[1,6200,'학생별로 성별과 특성을 표시합니다. 여기서는 22명의 예시를 채웁니다.','#gridBody [data-key=name]',bar('tourSample')],
+   apply:[1,7800,'함께 둘 친구와 떨어뜨릴 친구는 이름이나 번호를 쉼표로 구분해 적습니다.','#gridBody [data-key=apart]',op('applyGrid')],
+   review:[2,6800,'우리 반 '+n+'명의 정보와 함께·분리 조건 '+s.rules.length+'건을 확인하고 제출합니다.','#roster .peer-summary',bar('roomSave')],
+   submit:[2,6100,'제출할 인원과 전출 예정을 확인합니다. 이제 부장 선생님 화면으로 넘어갑니다.','.save-summary',op('practiceReceive')],
+   collect:[3,7200,lab.submitted?'다시 제출한 1반만 바꾸고, 다른 반 명단은 유지합니다.':'부장 선생님이 1반을 포함해 열 개 반의 제출 현황을 확인하고 명단을 합칩니다.','.tour-rooms article',op('tourCollect')],
+   roster:[3,6600,'수합한 '+n+'명의 명단을 확인하고 새 학급 수와 배정 조건을 정합니다.','.title .counts',bar('tab:1')],
+   assign:[4,7800,(s.balance.ignoreOut&&out?'전출 예정 '+out+'명을 제외한 '+(n-out)+'명':n+'명')+'을 설정한 조건에 맞춰 '+k+'개 반에 배정합니다.','#classes',bar('run')],
+   report:[4,9000,'카드의 5-3은 5학년 3반 출신입니다. 출신 반을 고르면 같은 반이었던 학생들이 강조됩니다.','#originFocus',op('report')]
+  }
+  const [step,ms,text,look,click]=pages[key]
+  return {label:step+' / 5　'+labels[step-1],text,ms,look,click}
+ }
  function advance(){
   if(!playing)return
   const key=stage()
   if(!key)return stop()
-  if(key==='report'){
-   stop()
-   actions.report(true)
-   return
-  }
-  if(key==='names'||key==='traits')sample(key==='names')
-  else actions[key]()
-  const next=stage()
-  if(!next||next===key)return stop()
-  const delays={names:1800,traits:2600,apply:4800,review:4200,submit:3700,collect:5000,roster:4200,assign:5000,report:6500}
-  timer=setTimeout(advance,delays[next])
+  presenter.show(cue(key),ready=>{
+   if(!ready||!playing||stage()!==key)return stop()
+   if(key==='report'){
+    stop()
+    actions.report(true)
+    return
+   }
+   if(key==='names'){
+    const field=$('#batchNames')
+    field.focus({preventScroll:true})
+    field.value=field.dataset.example=lab.example().people.map(p=>p.name).join(', ')
+   }else if(key==='insert'){
+    if(!manual.fillNames())return stop()
+    delete $('#gridBody').dataset.edited
+    $('.grid-dialog .tour-tools').remove()
+    grid(true,true)
+    $('.grid-scroll').scrollTop=0
+   }else if(key==='traits')sample()
+   else actions[key]()
+   if(stage()===key)return stop()
+   advance()
+  })
  }
  function play(){
   if(playing)return stop()
