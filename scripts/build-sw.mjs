@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { versionClassAssets } from './class-assets.mjs'
+
+const unversionedClassFiles = versionClassAssets('dist/class')
 
 // Include Vite's hashed entry points, artwork, audio and both 3D scenes.
 const worker = readFileSync('scripts/worker.js', 'utf8')
@@ -24,4 +27,7 @@ function buildWorker(directory, prefix, entries) {
 }
 buildWorker('dist/', 'sb-exhibit-', files.filter(file => !file.startsWith('class/') && !file.startsWith('energy/') && !file.endsWith('.txt')))
 buildWorker('dist/energy/', 'sb-energy-', files.filter(file => file.startsWith('energy/')).map(file => file.slice('energy/'.length)))
-buildWorker('dist/class/', 'sb-class-', files.filter(file => file.startsWith('class/')).map(file => file.slice('class/'.length)))
+const classFiles = files.filter(file => file.startsWith('class/'))
+  .map(file => file.slice('class/'.length))
+  .filter(file => !unversionedClassFiles.has(file))
+buildWorker('dist/class/', 'sb-class-', classFiles)

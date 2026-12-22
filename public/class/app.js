@@ -1504,6 +1504,6 @@ if(practice){
  else labPortal()
 }else{
  render()
- if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{})
+ if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'}).catch(()=>{})
  readInvite()
 }

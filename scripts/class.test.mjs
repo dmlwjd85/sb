@@ -547,3 +547,38 @@ test('5학년은 현재 반을 자동 사용하고 다른 학년의 과거 반�
  assert.equal(file.people[0].past,'3')
  assert.equal(rows[0].past,'')
 })
+
+import {mkdtempSync, readFileSync, writeFileSync, rmSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {versionClassAssets} from './class-assets.mjs'
+
+test('반배정 첫 화면과 연습 화면은 이전 캐시와 다른 경로에서 같은 버전의 모듈을 읽는다',t=>{
+ const folder=mkdtempSync(join(tmpdir(),'class-build-'))
+ t.after(()=>rmSync(folder,{recursive:true,force:true}))
+ const read=file=>readFileSync(join(folder,file),'utf8')
+ const write=(file,contents)=>writeFileSync(join(folder,file),contents)
+ const pages=['index.html','practice.html']
+ for(const page of pages)write(page,readFileSync(new URL('../public/class/'+page,import.meta.url),'utf8'))
+ for(const name of ['audio.js','app.js','style.css','room.css','practice.css','reader.js','launch-note.js'])write(name,'')
+ write('manual.js','export const version=1')
+ write('style.css','body{background:url(classroom.webp)}')
+ const build=()=>{
+  const original=versionClassAssets(folder)
+  assert.ok(!original.has('launch-note.js')&&!original.has('reader.js'))
+  const release=read('index.html').match(/data-note="\.\/(ui-[a-f0-9]+)\/app.js"/)[1]
+  for(const page of pages){
+   const html=read(page)
+   for(const name of ['audio.js','app.js','style.css','room.css'])assert.ok(html.includes('./'+release+'/'+name))
+   assert.ok(html.includes('src="launch-note.js"'))
+  }
+  assert.ok(read('practice.html').includes('./'+release+'/practice.css'))
+  assert.equal(read(release+'/manual.js'),read('manual.js'))
+  assert.ok(read(release+'/style.css').includes('url(../classroom.webp)'))
+  return release
+ }
+ const first=build()
+ assert.equal(build(),first)
+ write('manual.js','export const version=2')
+ assert.notEqual(build(),first)
+})
