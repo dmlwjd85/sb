@@ -30,7 +30,7 @@ async function send(url,options){
  const local='http://127.0.0.1:'+(auth?'9099/identitytoolkit.googleapis.com':'8755')+u.pathname+u.search
  if(!auth&&options.body){
   assert.doesNotMatch(options.body,/학교별확인/)
-  if(!options.body.includes('/rooms/sb-classnote-'))assert.doesNotMatch(options.body,/가상초등학교/)
+  if(!options.body.includes('classNoteIndex')&&!options.body.includes('classNoteLink'))assert.doesNotMatch(options.body,/가상초등학교/)
   else assert.doesNotMatch(options.body,/classNoteSubmission|classNoteTeacher|가상학생|signer|publicKey/)
  }
  counts[auth?'auth':options.body?'write':'read']++

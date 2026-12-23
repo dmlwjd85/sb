@@ -38,17 +38,13 @@ export function firestore(config,send=fetch){
    async read(token){
     return readRecord(await request(token,path+'?'+mask),field)
    },
-   async write(token,record,revision,{existing=false,terms}={}){
+   async write(token,record,revision,{existing=false}={}){
     const value=JSON.stringify(record)
     if(new TextEncoder().encode(value).length>950000)throw Error('한 반의 저장 크기를 초과했습니다. 메모 길이와 명단을 확인하세요.')
     const currentDocument=existing?{exists:true}:revision?{updateTime:revision}:{exists:false}
     const name='projects/'+config.projectId+'/databases/(default)/documents/'+path
     const update={name,fields:{[field]:{stringValue:value}}}
     const updateMask={fieldPaths:[field]}
-    if(terms){
-     update.fields.classNoteTerms={arrayValue:{values:terms.map(stringValue=>({stringValue}))}}
-     updateMask.fieldPaths.push('classNoteTerms')
-    }
     const doc=await request(token,':commit',{data:{writes:[{update,updateMask,currentDocument}]}})
     return doc.writeResults[0].updateTime
    }
@@ -60,20 +56,5 @@ export function firestore(config,send=fetch){
   const doc=await request(token,'users/'+encodeURIComponent(uid)+'?'+mask)
   return Object.keys(doc?.fields||{}).filter(key=>fields.includes(key))
  }
- // The signed-in school directory is separate from private owner documents.
- // Only use the two application-specific namespaces and a bounded name query.
- const listing=(kind,id)=>{
-  if(!['directory','access','card'].includes(kind)||!/^[a-f0-9]{32}$/.test(id))throw Error('학교 검색 정보를 확인하세요.')
-  return at('rooms/sb-classnote-'+kind+(kind==='directory'?'-v1/actions/':'-v1-')+id,'classNoteListing')
- }
- async function findSchools(token,term){
-  const structuredQuery={from:[{collectionId:'actions'}],limit:50,
-   where:{fieldFilter:{field:{fieldPath:'classNoteTerms'},op:'ARRAY_CONTAINS',value:{stringValue:term}}}}
-  const results=await request(token,'rooms/sb-classnote-directory-v1:runQuery',{data:{structuredQuery}})
-  return results.flatMap(({document})=>{
-   if(!document)return []
-   try{return [readRecord(document,'classNoteListing').record]}catch{return []}
-  })
- }
- return {owner:(uid,field)=>at('users/'+encodeURIComponent(uid),field),populated,listing,findSchools}
+ return {owner:(uid,field)=>at('users/'+encodeURIComponent(uid),field),populated}
 }

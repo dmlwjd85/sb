@@ -1,7 +1,6 @@
 import issuer from './school-issuer.js'
 import {hashId,login,makeSigner,newCode,normalizeCode,pack,randomId,sign,unpack,valid} from './authority.js'
 import {passwordFor} from './firebase-auth.js'
-import {openDevice,newCredential} from './device.js'
 import {firestore} from './store.js'
 
 const error=()=>Error('학교 개설 코드가 맞지 않거나 이미 사용했습니다. 마스터에게 확인하세요.')
@@ -10,11 +9,6 @@ const certData=cert=>['school-cert-v1',cert.id,cert.name,cert.verify]
 const cardData=card=>['school-card-v1',...certData(card.cert),card.groups,card.gate,card.tenant,card.uid]
 const verifyCert=cert=>valid(issuer.verify,certData(cert),cert.sig)
 const clean=name=>name.normalize('NFKC').toLowerCase().replace(/\s/g,'')
-const terms=name=>{
- const text=clean(name),keys=new Set()
- for(let n=2;n<=Math.min(text.length,6);n++)for(let i=0;i+n<=text.length;i++)keys.add(text.slice(i,i+n))
- return [...keys]
-}
 const invitation=async (base,code,create,send)=>{
  const secret=normalizeCode(code)
  if(!/^[A-HJ-NP-Z2-9]{24}$/.test(secret))throw error()
@@ -82,33 +76,44 @@ export async function openGate(base,card,pin,send=fetch){
  return data.code
 }
 
-// The shared Firestore collection is an untrusted index. Never put a
-// staff URL, roster, password verifier or private signing key in it.
-export async function publish(config,token,info,send){
+// SiSort permits owner documents only. Public lookup partitions have no
+// private privileges. Treat their entire contents as attacker-controlled:
+// accept only issuer-certified, school-signed cards and sealed room links.
+// Losing an index never changes a school's private account or roster.
+const partitions=new Map()
+async function bulletin(base,id,create,send){
+ const slot=await hashId('class-note-public-v1/'+issuer.verify+'/'+id)
+ const key=base.projectId+'/'+slot
+ const cached=partitions.get(key)
+ if(cached?.until>Date.now())return cached
+ const email='sb-info-'+slot+'@school.invalid'
+ const password='Sb1!'+await hashId('public-index/'+slot)
+ const user=await login(base,email,password,false,send)||
+  (create&&(await login(base,email,password,true,send)||await login(base,email,password,false,send)))
+ if(!user){
+  if(!create)return null
+  throw Error('학교 검색 연결을 확인해 주세요.')
+ }
+ const db=firestore(base,send)
+ const result={field:name=>db.owner(user.localId,name),token:user.idToken,until:Date.now()+3000000}
+ partitions.set(key,result)
+ return result
+}
+async function updateIndex(user,field,merge){
+ const store=user.field(field)
+ for(let i=0;i<6;i++){
+  const saved=await store.read(user.token)
+  try{return await store.write(user.token,merge(saved?.record),saved?.revision)}
+  catch(e){if(!e.conflict||i===5)throw e}
+ }
+}
+export async function publish(config,info,send){
  const {grant,profile,gate}=info
  if(!await approved(config,profile.name,grant))throw error()
  const card={cert:grant.cert,groups:profile.groups,gate:gate.id,tenant:config.tenant||'',uid:config.uid}
  card.sig=await sign(grant.signer,cardData(card))
- const db=firestore(config,send)
- const store=db.listing('card',card.cert.id)
- const prior=await store.read(token)
- await store.write(token,card,prior?.revision)
- const index=db.listing('directory',card.cert.id)
- if(!(await index.read(token))?.record){
-  await index.write(token,{id:card.cert.id},null,{terms:terms(profile.name)})
- }
-}
-let visitor
-async function reader(base,send){
- if(visitor?.until>Date.now()&&visitor.project===base.projectId)return visitor.token
- const device=await openDevice({year:'directory',grade:'v1',prev:base.projectId})
- const secret=device.value.secret||newCredential()
- if(!device.value.secret)await device.save({secret})
- const email='sb-find-'+secret.slice(0,16)+'@school.invalid',password='Sb1!'+secret.slice(16)
- const user=await login(base,email,password,false,send)||await login(base,email,password,true,send)
- if(!user)throw Error('학교 검색을 다시 시도해 주세요.')
- visitor={token:user.idToken,until:Date.now()+3000000,project:base.projectId}
- return visitor.token
+ const user=await bulletin(config,'schools',true,send)
+ await updateIndex(user,'classNoteIndex',prior=>({...prior,[card.cert.id]:card}))
 }
 export async function verifiedCard(base,card,id){
  try{
@@ -121,24 +126,24 @@ export async function verifiedCard(base,card,id){
 export async function findSchools(base,query,send=fetch){
  const key=clean(query)
  if(key.length<2)throw Error('학교 이름을 두 글자 이상 입력하세요.')
- const db=firestore(base,send),token=await reader(base,send)
- const index=await db.findSchools(token,key.slice(0,6))
- const ids=new Set(index.map(item=>item?.id).filter(id=>/^[a-f0-9]{32}$/.test(id)))
- const result=await Promise.all([...ids].map(async id=>{
-  const card=(await db.listing('card',id).read(token))?.record
-  if(await verifiedCard(base,card,id)&&clean(card.cert.name).includes(key))return card
- }))
+ const user=await bulletin(base,'schools',false,send)
+ if(!user)return []
+ const list=(await user.field('classNoteIndex').read(user.token))?.record
+ const matches=Object.entries(list||{}).filter(([id,card])=>/^[a-f0-9]{32}$/.test(id)&&
+  typeof card?.cert?.name==='string'&&clean(card.cert.name).includes(key))
+ const result=await Promise.all(matches.map(async ([id,card])=>await verifiedCard(base,card,id)?card:null))
  return result.filter(Boolean).sort((a,b)=>a.cert.name.localeCompare(b.cert.name,'ko'))
 }
-const locator=(id,slot)=>hashId('room-access-v1/'+id+'/'+slot)
-export async function publishAccess(config,token,slot,code,seed,alias,send){
+const locator=async(id,slot)=>'classNoteLink'+await hashId('room-access-v1/'+id+'/'+slot)
+export async function publishAccess(config,slot,code,seed,alias,send){
  const id=await schoolId(config)
- const store=firestore(config,send).listing('access',await locator(id,slot))
- const prior=await store.read(token)
+ const user=await bulletin(config,id,true,send)
  const door=await pack({code,id,slot},seed)
- await store.write(token,{alias:alias||'',door},prior?.revision)
+ await updateIndex(user,await locator(id,slot),()=>({alias:alias||'',door}))
 }
 export async function findAccess(base,card,slot,send=fetch){
- const token=await reader(base,send)
- return (await firestore(base,send).listing('access',await locator(card.cert.id,slot)).read(token))?.record
+ const id=card.cert.id
+ const user=await bulletin(base,id,false,send)
+ if(!user)return null
+ return (await user.field(await locator(id,slot)).read(user.token))?.record
 }

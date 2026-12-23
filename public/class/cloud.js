@@ -199,9 +199,9 @@ export function classCloud(config,send=fetch){
      const [year,grade]=slot.split('-'),scope={year,grade}
      const {rooms}=await readDirectory(scope,head)
      const entries=[...rooms,...await discover(scope,head,rooms)]
-     for(const item of entries)if(item.ready&&!item.reset)await publishAccess(config,head.token,slot+'-'+item.prev,info.code,item.seed,item.alias,send)
+     for(const item of entries)if(item.ready&&!item.reset)await publishAccess(config,slot+'-'+item.prev,info.code,item.seed,item.alias,send)
     }
-    await publish(config,head.token,update,send)
+    await publish(config,update,send)
    }catch{throw Error('학교 설정은 저장했습니다. 검색 반영을 위해 다시 저장하세요.')}
   }
   return profile
@@ -301,7 +301,7 @@ export function classCloud(config,send=fetch){
   const box=await mailbox(room,identity.seed,true)
   if(await box.store.read(box.token))throw Error('이미 저장된 명단이 있습니다. 덮어쓰지 않았습니다. 저장한 반을 열어 수정하세요.')
   const session={identity,box,registrar:user,revision:null,state:null,opened:Date.now()}
-  if(config.profile?.gate)await publishAccess(config,user.token,address(room),code,box.seed,identity.alias,send)
+  if(config.profile?.gate)await publishAccess(config,address(room),code,box.seed,identity.alias,send)
   await registerRoute(session,user)
   admitted=null
   return session
@@ -493,7 +493,7 @@ export function classCloud(config,send=fetch){
    catch(e){if(!e.conflict||i===3)throw e}
   }
   await publishAlias(room,head,alias)
-  if(head.school?.gate)await publishAccess(config,head.token,address(room),head.school.code,seed,alias,send)
+  if(head.school?.gate)await publishAccess(config,address(room),head.school.code,seed,alias,send)
   for(let i=0;i<5;i++){
    const {rooms,revision}=await readDirectory(room,head)
    const item=rooms.find(r=>r.prev===room.prev)

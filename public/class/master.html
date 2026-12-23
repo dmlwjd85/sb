@@ -14,18 +14,10 @@
 <section id="auth">
 <p class="eyebrow">운영자 전용</p>
 <h1>마스터 인증</h1>
-<div class="tabs"><button id="initial" aria-pressed="true">최초 인증</button><button id="returning" aria-pressed="false">다시 로그인</button></div>
-<form id="setup">
-<p>처음 한 번만 발급받은 코드를 입력하세요. 비밀번호를 설정하면 이 코드는 만료됩니다.</p>
-<label>최초 인증 코드<input id="proof" type="password" required maxlength="48" autocomplete="off" placeholder="발급받은 코드 붙여넣기" autofocus></label>
-<label>새 마스터 비밀번호<input id="next" type="password" autocomplete="new-password" minlength="10" maxlength="64" placeholder="10자 이상" required></label>
-<label>비밀번호 확인<input id="again" type="password" autocomplete="new-password" required maxlength="64"></label>
-<button class="primary">인증하고 시작하기</button>
-</form>
-<form id="login" hidden>
-<p>최초 인증에서 정한 마스터 비밀번호를 입력하세요.</p>
-<label>마스터 비밀번호<input id="password" type="password" required autocomplete="current-password" maxlength="64"></label>
-<button class="primary">로그인</button>
+<form id="login">
+<p>학교 개설을 승인하려면 마스터 인증 번호를 입력하세요.</p>
+<label>마스터 인증 번호<input id="password" type="password" inputmode="numeric" pattern="[0-9]{8}" minlength="8" maxlength="8" required autocomplete="off" placeholder="숫자 8자리" autofocus></label>
+<button class="primary">인증하고 입장하기</button>
 </form>
 </section>
 <section id="manage" hidden>

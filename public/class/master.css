@@ -13,10 +13,7 @@ label{display:block;font-size:14px;font-weight:680;margin:16px 0 0}
 input,select,button{font:inherit;font-size:16px;border:1px solid #ccd8d3;border-radius:8px;padding:12px;color:inherit;background:white;min-height:46px;width:100%;margin-top:6px}
 input,select{font-weight:450}
 button{font-weight:700;cursor:pointer}
-.tabs,.top{display:flex;align-items:center;justify-content:space-between;gap:6px}
-.tabs{padding:4px;background:#eef1eb;border-radius:10px}
-.tabs button{margin:0;border:1px solid transparent;color:#5e6c65;background:transparent;font-size:15px;min-height:40px;padding:6px}
-.tabs button[aria-pressed=true]{background:white;border-color:#dee5de;color:#12594b;box-shadow:0 2px 3px #1c32250c}
+.top{display:flex;align-items:center;justify-content:space-between;gap:6px}
 .top button{width:auto;padding:4px 10px;min-height:32px;font-size:13px;margin:0}
 .primary{margin-top:20px;background:#166a58;color:white;border-color:#166a58}
 .primary:hover{background:#105045}

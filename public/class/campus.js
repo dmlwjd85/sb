@@ -84,7 +84,7 @@ export async function createCampus(base,label,pin,groups,{invitation,entrance}={
  await db.owner(user.localId,'classNoteCampus').write(user.idToken,card,null)
  await publishProfile(db,{uid:user.localId,token:user.idToken},code,info.uid,profile)
  const campus={...config,profile}
- try{await publish(config,account.idToken,school,send)}
+ try{await publish(config,school,send)}
  catch{campus.pending=true}
  return campus
 }

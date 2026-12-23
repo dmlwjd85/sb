@@ -20,18 +20,7 @@ window.addEventListener('pagehide',()=>{
  for(const input of document.querySelectorAll('input'))input.value=''
 })
 window.addEventListener('pageshow',e=>{if(e.persisted)logout()})
-function mode(first){
- $('feedback').textContent=''
- $('initial').setAttribute('aria-pressed',String(first))
- $('returning').setAttribute('aria-pressed',String(!first))
- $('setup').hidden=!first
- $('login').hidden=first
- $(first?'proof':'password').focus()
-}
-$('initial').onclick=()=>mode(true)
-$('returning').onclick=()=>mode(false)
 $('logout').onclick=logout
-try{if(localStorage.getItem('class-master-activated'))mode(false)}catch{}
 function task(id,fn){
  $(id).onsubmit=async e=>{
   e.preventDefault()
@@ -48,18 +37,14 @@ function task(id,fn){
   finally{buttons.forEach(el=>el.disabled=false);delete form.dataset.busy}
  }
 }
-async function enter(first){
- if(first&&$('next').value!==$('again').value)throw Error('새 비밀번호가 일치하지 않습니다.')
- master=await masterLogin(base,issuer,$(first?'proof':'password').value,first?$('next').value:undefined)
- touch()
- $('setup').reset()
+task('login',async()=>{
+ const pin=$('password').value
  $('login').reset()
- try{localStorage.setItem('class-master-activated','1')}catch{}
+ master=await masterLogin(base,issuer,pin)
+ touch()
  $('auth').hidden=true
  $('manage').hidden=false
-}
-task('setup',()=>enter(true))
-task('login',()=>enter(false))
+})
 function purpose(){
  const kind=$('kind').value
  $('idField').hidden=kind!=='existing'
