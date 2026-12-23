@@ -7,7 +7,7 @@ const row=(height,cells)=>({height,cells})
 const number=value=>Number(String(value??'').trim().replace(/(?:학년|반|번)$/,''))
 const isNumber=n=>Number.isInteger(n)&&n>0
 const count=(rows,sex)=>rows.filter(v=>v.p.sex===sex).length
-const textFor=(s,p,opts)=>{
+export const textFor=(s,p,opts)=>{
  const notes=departing(p)?[tags.out]:[]
  if(opts.traits){
   notes.push(...p.tags.filter(key=>key!=='out').map(key=>tags[key]),...captions(s.criteria,p))
