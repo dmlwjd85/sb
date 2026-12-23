@@ -4,44 +4,69 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://identitytoolkit.googleapis.com https://firestore.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>학교 개설 관리 · 반배정 노트</title>
+<title>학교 관리 · 반배정 노트</title>
 <link rel="icon" href="mark.svg"><link rel="stylesheet" href="master.css">
 <script type="module" src="master.js"></script>
 </head>
 <body>
-<header><a href="./"><img src="mark.svg" alt="">반배정 노트</a><span>학교 개설 관리</span></header>
+<header><a href="./"><img src="mark.svg" alt="">반배정 노트</a><span>학교 관리</span></header>
 <main>
 <section id="auth">
 <p class="eyebrow">운영자 전용</p>
 <h1>마스터 인증</h1>
 <form id="login">
-<p>학교 개설을 승인하려면 마스터 인증 번호를 입력하세요.</p>
+<p>학교 개설과 검색 목록을 관리하려면 인증 번호를 입력하세요.</p>
 <label>마스터 인증 번호<input id="password" type="password" inputmode="numeric" pattern="[0-9]{8}" minlength="8" maxlength="8" required autocomplete="off" placeholder="숫자 8자리" autofocus></label>
 <button class="primary">인증하고 입장하기</button>
 </form>
 </section>
 <section id="manage" hidden>
-<div class="top"><p class="eyebrow">마스터 인증 완료</p><button id="logout">로그아웃</button></div>
-<h1>학교 개설 승인</h1>
-<p>담당 부장을 확인한 뒤 학교별로 코드 하나를 발급하세요. 마스터는 학생 명단을 열람할 수 없습니다.</p>
+<div class="top"><p class="eyebrow">마스터 · 10분간 활동이 없으면 자동 로그아웃</p><button id="logout">로그아웃</button></div>
+<div class="top"><h1>개설 학교 현황</h1><div class="actions"><button id="templates">공통 분류 항목</button><button id="newSchool" class="primary">＋ 학교 추가</button></div></div>
+<div id="counts"></div>
+<div id="toolbar"><input id="query" type="search" placeholder="학교명 또는 식별번호 검색" aria-label="학교 검색"><select id="filter" aria-label="상태 필터"><option value="">전체 상태</option><option value="active">개설 완료</option><option value="waiting">코드 발급</option><option value="unlinked">연결 전</option><option value="removed">휴지통</option></select><button id="reload">새로고침</button></div>
+<div id="schools"></div>
+<p>검색에 연결된 학교와 이 버전에서 발급한 코드를 표시합니다. 학생 명단과 학교별 비밀번호는 열람할 수 없습니다. 이전에 개설하고 연결하지 않은 학교는 식별번호로 연결하세요.</p>
+</section>
+<p id="feedback" role="alert"></p>
+</main>
+<dialog id="panel">
+<div class="top"><h2 id="title">학교 추가</h2><button id="close" aria-label="닫기">닫기</button></div>
 <form id="issue">
-<label>승인 대상<select id="kind">
-<option value="new">새 학교 개설</option>
+<label>방법<select id="kind">
+<option value="new">새 학교 · 부장에게 개설 코드 발급</option>
+<option value="direct">새 학교 · 지금 직접 개설</option>
 <option value="legacy">기존 작업 학교 연결 · 처음 쓰던 학교</option>
 <option value="existing">이미 개설한 다른 학교 연결</option>
 </select></label>
 <label>학교명<input id="name" maxlength="40" required autocomplete="off" placeholder="정확한 학교 이름"></label>
 <label hidden id="idField">기존 학교 식별번호<input id="existingId" maxlength="32" autocomplete="off" placeholder="부장 화면의 학교 설정에서 복사"></label>
+<fieldset id="direct" hidden disabled>
+<div class="pair"><label>학년도<input type="number" id="year" min="2000" max="2099" required></label><label>학년<select id="grade"></select></label></div>
+<label>부장 배정용 비밀번호<input id="headPin" type="password" inputmode="numeric" pattern="[0-9]{6,12}" autocomplete="new-password" placeholder="숫자 6~12자리" required></label>
+<label>학교 첫 입장 비밀번호<input id="firstPin" type="password" inputmode="numeric" pattern="[0-9]{6,12}" autocomplete="new-password" placeholder="부장 번호와 다른 숫자 6~12자리" required></label>
+</fieldset>
 <p id="note"></p>
-<button class="primary">1회용 개설 코드 발급</button>
+<button class="primary" id="issueButton">1회용 개설 코드 발급</button>
 </form>
 <div hidden id="issued">
 <label><span id="recipient"></span><input id="result" readonly></label>
 <p id="guide"></p>
-<button id="copy" class="primary">코드 복사</button><button id="another">다른 학교 승인</button>
+<button id="copy" class="primary">코드 복사</button><button id="another">다른 학교 추가</button>
 </div>
-</section>
-<p id="feedback" role="alert"></p>
-</main>
+<form id="library" hidden>
+<p>부장이 선택해 가져갈 수 있는 항목입니다. 이미 사용 중인 학교의 설정은 바뀌지 않습니다.</p>
+<label>항목명 · 한 줄에 하나씩<textarea id="presets" rows="8" placeholder="수업 집중&#10;과제 수행&#10;자기 관리"></textarea></label>
+<p>줄을 추가하거나 수정하세요. 줄을 지우면 목록에서 삭제됩니다. 모든 학교에 공개되므로 학생 정보는 적지 마세요.</p>
+<button class="primary">공통 항목 저장</button>
+</form>
+<form id="change" hidden>
+<p id="context"></p>
+<label id="rename">학교 표시명<input id="newName" required maxlength="40" autocomplete="off"></label>
+<p id="detail"></p>
+<button id="apply" class="primary">변경 저장</button>
+</form>
+<p id="warning" role="alert"></p>
+</dialog>
 <footer><a href="./">반배정 노트로 돌아가기</a></footer>
 </body></html>

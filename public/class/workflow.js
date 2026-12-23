@@ -8,7 +8,7 @@ export function classFile(s,room){
  if(!people.length)throw Error('학년과 반을 확인해 주세요.')
  const ids=new Set(people.map(p=>p.id))
  const rules=s.rules.filter(r=>ids.has(r.a)&&ids.has(r.b))
- return {k:s.k,balance:s.balance,demo:s.demo,people:people.map(p=>({...p,past:fifthRoom(p)||p.past,lead:false})),rules,plans:[],active:0,seats:{},locks:[],head:0,room:{grade:people[0].grade,prev:people[0].prev}}
+ return {k:s.k,balance:s.balance,demo:s.demo,...(s.criteria?{criteria:s.criteria}:{}),people:people.map(p=>({...p,past:fifthRoom(p)||p.past,lead:false})),rules,plans:[],active:0,seats:{},locks:[],head:0,room:{grade:people[0].grade,prev:people[0].prev}}
 }
 
 // Each submission has its own ID space. Only merge people and their local rules.
@@ -67,7 +67,7 @@ export function revise(state,change){
  draft.plans=draft.plans.map((plan,i)=>{
   const locked={...draft,people:draft.people.map(v=>({...v,fixed:v.fixed||draft.locks[i][v.id]||0}))}
   const {conflicts,issues}=inspect(locked,plan)
-  const adjustTags=(change.kind==='tags'||change.updates?.some(v=>v.tags))&&draft.people.length>=draft.k
+  const adjustTags=(change.kind==='tags'||change.updates?.some(v=>v.tags||v.marks))&&draft.people.length>=draft.k
   if(!conflicts.length&&(!adjustTags||issues.length))return plan
   const next=allocate(locked,plan,adjustTags?4:120)
   for(const v of draft.people)if(plan[v.id]!==next[v.id]){

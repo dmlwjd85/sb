@@ -97,7 +97,7 @@ export function importClassRows(existing,rules,rows,serial,k,autoNumbers=false){
   }
   const fixed=String(destination||'0').replace(/반$/,'')
   if(!/^\d+$/.test(fixed)||Number(fixed)>k)throw Error(row.name+' 학생의 지정 반을 1~'+k+'반 중에서 선택하세요.')
-  if(row.tags.includes('high')&&row.tags.includes('mid'))throw Error(row.name+' 학생의 생활지도 상·중을 하나만 선택하세요.')
+  if(row.tags.includes('high')&&row.tags.includes('mid'))throw Error(row.name+' 학생의 생활지도 지원(집중·일반)을 하나만 선택하세요.')
   return {...row,past:fifthRoom(row)||row.past||'',fixed:Number(fixed),id:++serial}
  })
  const all=[...existing,...additions],added=[]

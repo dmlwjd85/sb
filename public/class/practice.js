@@ -1,3 +1,4 @@
+import {criteria} from './criteria.js'
 import {separationNotices,resolveApart} from './entry.js'
 import {tags,headCount} from './engine.js'
 import {classFile,mergeSubmissions} from './workflow.js'
@@ -48,8 +49,19 @@ export function statisticsYear(init){
  return s
 }
 
-export function practiceSession(init,size=220,showcase=false,apartExample=false){
+export function practiceSession(init,size=220,showcase=false,apartExample=false,levels=false){
  let year=showcase?statisticsYear(init):simulatedYear(init,size)
+ if(levels){
+  year.criteria=criteria({advanced:true})
+  let seed=42103
+  const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
+  const value=()=>1+Math.floor(random()*5)
+  for(const p of year.people){
+   p.marks={rlife:value(),rstudy:value(),...(random()<.84?{rsocial:value()}:{})}
+  }
+  year.rules=[{a:1,b:3,same:false},{a:5,b:6,same:true}]
+  year.people[0].fixed=2
+ }
  if(apartExample){
   year.people[2].name='이서준'
   year.people.find(p=>p.prev==='2'&&p.num==='1').apartRefs=['1반 1번']
@@ -58,7 +70,7 @@ export function practiceSession(init,size=220,showcase=false,apartExample=false)
  let draft=classFile(year,'5학년 1반')
  let submitted=null
  const room={grade:'5',prev:'1'}
- const copyTeacher=()=>({...structuredClone(draft),room:{...room},demo:true})
+ const copyTeacher=()=>({...structuredClone(draft),criteria:structuredClone(year.criteria),room:{...room},demo:true})
  return {
   size,
   teacher:copyTeacher,

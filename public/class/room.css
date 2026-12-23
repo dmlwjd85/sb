@@ -956,3 +956,67 @@ body[data-role=head] .bar #files .square{min-width:30px;padding:0 4px}
 .search-note{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;background:#eff6ef;padding:8px 12px;border-radius:9px;color:#265f50;margin:8px 0;font-size:14px}
 #modal.campus-form .dfoot{flex-wrap:wrap}
 @media(max-width:500px){#modal.campus-form .dfoot button{padding:8px;font-size:14px}}
+/* Grade-specific classification, separate from the compact roster. */
+#modal.criteria-editor{width:min(620px,96vw)}
+.criteria-mode{background:#ecf4ed;border-radius:10px;padding:12px 14px;color:#184f42;margin-bottom:12px}
+.criteria-mode label,.check-item,.mark-top label{display:flex;align-items:center;gap:10px;cursor:pointer}
+.criteria-mode small,.criteria-note{display:block;line-height:1.6;color:#50675e;font-size:13px}
+.criteria-mode input,.mark-fields input,.mark-grid input[type=checkbox]{width:18px;min-height:0;height:18px;accent-color:#137360}
+.criteria-editor p,.mark-help,.level-summary p{font-size:14px;color:#556960;line-height:1.55;word-break:keep-all;margin:8px 0 14px}
+.level-key,.mark-top,.criteria-add,.criterion-line{display:flex;align-items:center;gap:8px}
+.level-key{flex-wrap:wrap;gap:6px}
+.level-key span{font-size:13px;font-weight:600;padding:5px 8px;border-radius:5px;background:#e5f2ea;color:#215444}
+.level-key span:nth-child(3){background:#efeee8;color:#5b584b}
+.level-key span:nth-child(n+4){background:#faf0d9;color:#784714}
+.level-key b{margin-right:3px}
+.criteria-add{margin:12px 0}
+.criteria-add input,.criterion-line input{min-width:0;flex:1}
+.criterion-line{margin:6px 0}
+.criterion-line input,.criteria-add input{height:38px;min-height:34px;font-size:15px}
+.criterion-line small{min-width:34px}
+.criterion-line.muted input{color:#6e746d;text-decoration:line-through;background:#f4f3ec}
+.criteria-note{margin-top:16px}
+.mark-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:9px;margin:8px 0 15px}
+.mark-fields label{font-size:14px;color:#245a4b;overflow-wrap:anywhere}
+.mark-fields select{width:100%;font-size:14px;margin-top:5px;min-height:38px}
+#modal.mark-grid{width:min(1060px,97vw);max-height:96dvh}
+#modal.mark-grid .dbody{display:flex;flex-direction:column;min-height:0;overflow:hidden;padding:12px 19px}
+.mark-top{margin-bottom:10px;flex-wrap:wrap}
+.mark-top input,.mark-top select,.mark-top button{width:auto;font-size:14px;min-height:35px;padding-block:5px}
+.mark-top #markQuery{max-width:165px}
+#undoMarks{margin-left:auto}
+.mark-scroll{overflow:auto;min-height:120px;max-height:59dvh;border:1px solid #dbe3dc;border-radius:8px}
+#markTable{border-spacing:0;min-width:100%;width:max-content;table-layout:auto}
+#markTable td,#markTable th{text-align:center;padding:2px 6px;font-size:14px;min-width:110px;height:30px}
+#markTable th{position:sticky;top:0;z-index:1;background:#e6efe7;color:#184a3d;white-space:normal;max-width:180px;overflow-wrap:anywhere}
+#markTable th[scope=row]{top:auto;left:0;background:#fbfbf6}
+#markTable tbody tr:focus-within>*{background-color:#f7f4e3}
+#markTable select{font:600 14px Pre,sans-serif;padding:1px 6px;min-height:26px;height:26px;border:1px solid #e1e4de;border-radius:5px;width:100%;text-align:center;background-color:#fafaf7}
+#markTable [data-level="1"],#markTable [data-level="2"]{background-color:#def1e6;color:#135837}
+#markTable [data-level="4"],#markTable [data-level="5"]{background-color:#faedce;color:#6b4312}
+#markStatus{margin-right:auto;color:#325e50;font-size:14px}
+.level-summary{margin:18px 0}
+.level-summary table{min-width:100%}
+.level-card{background-color:#dcedda;color:#234c32}
+@media(max-width:620px){
+ #modal.mark-grid .dbody{padding:10px}
+ .mark-grid .level-key span,.mark-help{font-size:12px}
+ .mark-grid .level-key span{padding:2px}
+ #markTable th,#markTable td{min-width:72px;padding:2px}
+ .mark-grid .dfoot{flex-wrap:wrap}
+ .mark-top #markQuery{max-width:130px}
+}
+#suggested{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+#suggested button{font-size:13px;min-height:30px}
+@media(min-width:900px) and (pointer:fine){
+ #modal.mark-grid{max-height:98dvh}
+ #modal.mark-grid .dhead,#modal.mark-grid .dfoot{min-height:0;padding:7px 16px}
+ #modal.mark-grid .dbody{padding:5px 16px}
+ .mark-grid .mark-top{margin-bottom:4px}
+ .mark-grid .mark-help{margin:1px 0 5px;font-size:13px}
+ .mark-grid .level-key span{padding:2px 6px}
+ .mark-scroll{max-height:calc(98dvh - 215px)}
+ #markTable td,#markTable th{height:22px;padding:1px 5px;font-size:13px}
+ #markTable select{height:20px;min-height:20px;font-size:13px;line-height:1;padding:0 6px}
+}
+.try-levels{display:inline-block;margin-top:12px;color:#165e50;font-weight:650;font-size:14px;text-underline-offset:3px}

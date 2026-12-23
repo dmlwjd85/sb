@@ -16,7 +16,7 @@ const invitation=async (base,code,create,send)=>{
  if(!user)throw error()
  return {store:firestore(base,send).owner(user.localId,'classNoteInvitation'),token:user.idToken,secret}
 }
-export async function issue(base,master,name,existing='',send=fetch){
+export async function issue(base,master,name,existing='',send=fetch,record){
  const tenant=existing?null:randomId(12)
  const id=existing||await schoolId({tenant})
  if(!/^[a-f0-9]{32}$/.test(id)||clean(name).length<2||name.length>40||/[\p{Cc}\p{Cf}]/u.test(name))throw Error('학교명과 기존 학교 식별번호를 확인하세요.')
@@ -27,6 +27,7 @@ export async function issue(base,master,name,existing='',send=fetch){
  const code=newCode()
  const {store,token,secret}=await invitation(base,code,true,send)
  await store.write(token,await pack({tenant,grant:{cert,signer}},secret),null)
+ if(record)await record({id,name,code,existing:!!existing,created:Date.now()})
  return code
 }
 // Validate the recipient and purpose before claiming an invitation. A
@@ -123,16 +124,47 @@ export async function verifiedCard(base,card,id){
   return await verifyCert(card.cert)&&await valid(card.cert.verify,cardData(card),card.sig)
  }catch{return false}
 }
+// Master changes are signed overlays. No school profile, certificate,
+// grade list or private roster is rewritten by a directory edit.
+const policyData=(id,policy)=>['school-display-v1',id,policy.name,policy.removed,policy.updated]
+export async function directoryCards(base,send=fetch){
+ const user=await bulletin(base,'schools',false,send)
+ if(!user)return []
+ const [list,settings]=await Promise.all(['classNoteIndex','classNoteDisplay'].map(k=>user.field(k).read(user.token)))
+ const result=await Promise.all(Object.entries(list?.record||{}).map(async ([id,card])=>{
+  if(!await verifiedCard(base,card,id))return null
+  const policy=settings?.record?.[id]
+  if(policy&&typeof policy.name==='string'&&typeof policy.removed==='boolean'&&
+   await valid(issuer.verify,policyData(id,policy),policy.sig)){
+   return {...card,displayName:policy.name,removed:policy.removed,updated:policy.updated}
+  }
+  return {...card,displayName:card.cert.name,removed:false,updated:0}
+ }))
+ return result.filter(Boolean).sort((a,b)=>a.displayName.localeCompare(b.displayName,'ko'))
+}
+export async function changeListing(base,master,card,name,removed,send=fetch){
+ const id=card.cert.id
+ if(!await verifiedCard(base,card,id))throw Error('승인 정보를 확인할 수 없습니다.')
+ if(clean(name).length<2||name.length>40||/[\p{Cc}\p{Cf}]/u.test(name))throw Error('학교 표시명을 2~40자로 입력하세요.')
+ const policy={name,removed,updated:Date.now()}
+ policy.sig=await sign(master.signer,policyData(id,policy))
+ if(!await valid(issuer.verify,policyData(id,policy),policy.sig))throw Error('마스터 인증을 확인하세요.')
+ const user=await bulletin(base,'schools',false,send)
+ await updateIndex(user,'classNoteDisplay',prior=>{
+  if((prior?.[id]?.updated||0)!==card.updated)throw Error('다른 기기에서 먼저 수정했습니다. 새로고침하세요.')
+  return {...prior,[id]:policy}
+ })
+}
 export async function findSchools(base,query,send=fetch){
  const key=clean(query)
  if(key.length<2)throw Error('학교 이름을 두 글자 이상 입력하세요.')
- const user=await bulletin(base,'schools',false,send)
- if(!user)return []
- const list=(await user.field('classNoteIndex').read(user.token))?.record
- const matches=Object.entries(list||{}).filter(([id,card])=>/^[a-f0-9]{32}$/.test(id)&&
-  typeof card?.cert?.name==='string'&&clean(card.cert.name).includes(key))
- const result=await Promise.all(matches.map(async ([id,card])=>await verifiedCard(base,card,id)?card:null))
- return result.filter(Boolean).sort((a,b)=>a.cert.name.localeCompare(b.cert.name,'ko'))
+ return (await directoryCards(base,send)).filter(card=>!card.removed&&clean(card.displayName).includes(key))
+}
+export async function revokeInvitation(base,code,send=fetch){
+ const {store,token}=await invitation(base,code,false,send)
+ const saved=await store.read(token)
+ if(!saved?.record||saved.record.used&&!saved.record.revoked)throw Error('이미 사용한 코드입니다. 개설 현황을 새로고침하세요.')
+ if(!saved.record.revoked)await store.write(token,{used:true,revoked:true},saved.revision)
 }
 const locator=async(id,slot)=>'classNoteLink'+await hashId('room-access-v1/'+id+'/'+slot)
 export async function publishAccess(config,slot,code,seed,alias,send){
@@ -146,4 +178,26 @@ export async function findAccess(base,card,slot,send=fetch){
  const user=await bulletin(base,id,false,send)
  if(!user)return null
  return (await user.field(await locator(id,slot)).read(user.token))?.record
+}
+
+// A public, signed suggestion list. Schools copy names explicitly, so a
+// template edit can never alter marks already entered at another school.
+export async function suggestions(base,send=fetch){
+ const user=await bulletin(base,'schools',false,send)
+ if(!user)return {names:[],version:''}
+ const box=(await user.field('classNoteSuggestions').read(user.token))?.record
+ if(!box)return {names:[],version:''}
+ if(!await valid(issuer.verify,['suggestions-v1',box.version,box.names],box.sig))throw Error('공통 항목 인증을 확인할 수 없습니다.')
+ return {names:box.names,version:box.version}
+}
+export async function saveSuggestions(base,master,names,version,send=fetch){
+ const {criteria}=await import('./criteria.js')
+ const clean=criteria({items:names.map((name,i)=>({name,id:'x'+i.toString(16).padStart(16,'0')}))}).items.map(c=>c.name)
+ const next=crypto.randomUUID(),body=['suggestions-v1',next,clean],sig=await sign(master.signer,body)
+ if(!await valid(issuer.verify,body,sig))throw Error('마스터 인증을 확인하세요.')
+ const user=await bulletin(base,'schools',true,send)
+ await updateIndex(user,'classNoteSuggestions',before=>{
+  if((before?.version||'')!==version)throw Error('다른 기기에서 수정했습니다. 공통 항목을 다시 여세요.')
+  return {names:clean,version:next,sig}
+ })
 }

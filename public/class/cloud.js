@@ -1,3 +1,5 @@
+import {criteria} from './criteria.js'
+import {pack} from './authority.js'
 import {separationNotices} from './entry.js'
 import {duplicateNames,normName} from './engine.js'
 import {applyDelta,alignDraft,roomDelta} from './shared-room.js'
@@ -206,6 +208,51 @@ export function classCloud(config,send=fetch){
   }
   return profile
  }
+ // Keep a private authoritative rubric and an encrypted staff copy per
+ // academic year and grade. Saving a rubric never rewrites any classroom.
+ const rubricStore=(id,scope)=>db.owner(id,'classNoteCriteria'+group(scope).replace('-','_'))
+ async function headCriteria(scope,head){
+  const saved=await rubricStore(config.uid,scope).read(head.token)
+  if(!saved?.record)return criteria()
+  const data=await unseal(saved.record,{privateKey:head.privateKey})
+  if(data.group!==group(scope)||data.uid!==config.uid)throw Error('분류 항목의 학년을 확인하세요.')
+  return criteria(data.criteria)
+ }
+ async function teacherCriteria(scope,user,code){
+  if(!user||!code)return criteria()
+  const saved=await rubricStore(user.uid,scope).read(user.token)
+  if(!saved?.record)return criteria()
+  const data=await unpack(saved.record,code)
+  if(data.group!==group(scope)||data.uid!==config.uid)throw Error('공유된 분류 설정을 확인하세요.')
+  return criteria(data.criteria)
+ }
+ async function setCriteria(scope,head,input){
+  const info=await school(head)
+  assertGrade(scope,info.profile)
+  const user=await registrar(info.code)
+  if(user.uid!==info.uid)throw Error('등록된 학교를 확인하세요.')
+  const setting=criteria(input),store=rubricStore(config.uid,scope)
+  const saved=await store.read(head.token)
+  const before=saved?.record&&await unseal(saved.record,{privateKey:head.privateKey})
+  if((before?.criteria?.version||'')!==setting.version)throw Error('다른 기기에서 분류 항목을 변경했습니다. 다시 입장해 확인하세요.')
+  setting.version=crypto.randomUUID()
+  const data={criteria:setting,group:group(scope),uid:config.uid}
+  const shared=rubricStore(user.uid,scope)
+  const encrypted=await pack(data,info.code)
+  await store.write(head.token,await seal(data,assignmentPublicKey),saved?.revision)
+  // The shared owner also receives teacher submissions. Retry unrelated
+  // concurrent changes but never publish a superseded revision.
+  for(let n=0;n<4;n++){
+   try{
+    const prior=await shared.read(user.token)
+    if((await headCriteria(scope,head)).version!==setting.version)throw Error('분류 설정이 바뀌었습니다.')
+    await shared.write(user.token,encrypted,prior?.revision)
+    return setting
+   }catch(e){
+    if(!e.conflict||n===3)throw Object.assign(Error('부장 설정은 저장했습니다. 담임에게 공유하려면 분류 설정에서 다시 저장하세요.'),{setting})
+   }
+  }
+ }
  function assertGrade(scope,profile){
   if((config.tenant||profile?.name)&&!profile?.groups?.includes(group(scope)))throw Error('부장 선생님이 먼저 해당 학년을 개설해야 합니다. 학교 공통 주소를 다시 열어 주세요.')
  }
@@ -304,6 +351,7 @@ export function classCloud(config,send=fetch){
   if(config.profile?.gate)await publishAccess(config,address(room),code,box.seed,identity.alias,send)
   await registerRoute(session,user)
   admitted=null
+  session.criteria=await teacherCriteria(room,user,code)
   return session
  }
  async function discover(scope,head,rooms){
@@ -346,6 +394,7 @@ export function classCloud(config,send=fetch){
    if(stored&&!identity.temporary)throw Error('사용 중인 반입니다. 현재 학급 비밀번호로 입장하세요.')
    await changeClass(session,pin,next)
   }
+  session.criteria=await teacherCriteria(room,user,code)
   return session
  }
  // The browser retains only a school- and class-specific credential in
@@ -621,5 +670,5 @@ export function classCloud(config,send=fetch){
   try{if(!config.tenant)progress=await progressList(grouping,head)}catch{discoveryError+=' 진행 현황을 불러오지 못했습니다.'}
   return {progress,message:discoveryError,rooms:combined.map(({prev,ready})=>({prev,ready})),items:results.sort((a,b)=>a.room.prev-b.room.prev),failures}
  }
- return {admit,searchPassword,credentialFor,passwordLogin,configureSchool,headProfile,watchTargets,teacher,submit,readTeacher,editRoom,gradeTick,changeClass,readGrade,register,school,resetTeacher,registered}
+ return {headCriteria,setCriteria,teacherCriteria,admit,searchPassword,credentialFor,passwordLogin,configureSchool,headProfile,watchTargets,teacher,submit,readTeacher,editRoom,gradeTick,changeClass,readGrade,register,school,resetTeacher,registered}
 }

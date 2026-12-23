@@ -1,3 +1,4 @@
+import {axes,scale} from './criteria.js'
 import {duplicateNames,normName,stats,headCount,tags,inspect,rosterNumbers} from './engine.js'
 import {resolveApart} from './entry.js'
 
@@ -33,6 +34,10 @@ export function breakdown(s,data=inspect(s,s.plans[s.active])){
  const byClass=(key,title)=>section(title,[...new Set(active.flat().map(p=>clean(p[key])).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko',{numeric:true})).map(v=>[label(v),p=>clean(p[key])===v]),key)
  const sections=[
   section('학생 특성',Object.entries(tags).filter(([k])=>k!=='out').map(([k,name])=>[name,p=>p.tags.includes(k)])),
+  ...(axes(s.criteria).length?[section(s.criteria.advanced?'세부분류 등급별 분포':'추가 분류 항목',
+    axes(s.criteria).flatMap(({key,name})=>s.criteria.advanced?
+     [...scale.map((text,i)=>[name+' · '+(i+1)+'등급',p=>p.marks?.[key]===i+1]),[name+' · 미입력',p=>!p.marks?.[key]]]:
+     [[name,p=>!!p.marks?.[key]]]))]:[]),
   ...(s.people.some(p=>p.rank)?[section('학급 성적 순위',[
    ['1~5위',p=>p.rank&&p.rank<=5],['6~10위',p=>p.rank>=6&&p.rank<=10],['11~15위',p=>p.rank>=11&&p.rank<=15],['16~20위',p=>p.rank>=16&&p.rank<=20],['21위 이하',p=>p.rank>=21],['순위 미입력',p=>!p.rank]
   ])]:[]),
@@ -42,20 +47,30 @@ export function breakdown(s,data=inspect(s,s.plans[s.active])){
   ]),byClass('prev','기존 반별 분산'),byClass('past','5학년 때 반별 분산')
  ].filter(g=>g.rows.length)
  const header=['인원',...titles(s.k),'합계','최대차']
- return {overview,sections,header,all}
+ const columns=axes(s.criteria)
+ const averages=s.criteria?.advanced&&columns.length?{
+  header:['항목별 평균',...titles(s.k),'학년 평균','입력 인원'],
+  rows:columns.map(({name,key})=>{
+   const ratings=list=>list.map(p=>p.marks?.[key]).filter(Boolean)
+   const mean=ns=>ns.length?Number((ns.reduce((a,b)=>a+b,0)/ns.length).toFixed(2)):'—'
+   const all=ratings(active.flat())
+   return [name,...active.map(g=>mean(ratings(g))),mean(all),all.length]
+  })
+ }:null
+ return {overview,sections,header,all,averages}
 }
 
 export function ratioBar(b){
  return '<span class="sexbar" aria-hidden="true"><i style="width:'+100*b.m/(b.n||1)+'%"></i><i style="width:'+100*b.f/(b.n||1)+'%"></i></span>'
 }
-const caption=s=>(s.balance.ignoreOut?'전출 예정은 배정 인원과 비율, 평균, 분산에서 제외합니다. ':'')+'비율은 성별 미입력을 포함한 배정 인원 기준입니다. 평균은 입력한 원점수 기준입니다.'
+const caption=s=>(s.criteria?.advanced?'세부분류는 1등급이 가장 긍정적이고 5등급은 매우 부정입니다. 미입력은 등급 계산에서 제외합니다. ':'')+(s.balance.ignoreOut?'전출 예정은 배정 인원과 비율, 평균, 분산에서 제외합니다. ':'')+'비율은 성별 미입력을 포함한 배정 인원 기준입니다. 평균은 입력한 원점수 기준입니다.'
 const grade=s=>{
  const grades=[...new Set(s.people.map(p=>p.grade.replace(/학년$/,'')).filter(Boolean))]
  const next=grades.length===1&&/^[1-5]$/.test(grades[0])?Number(grades[0])+1:0
  return (resolveApart(s,false).length?'[임시 배정] ':'')+(next?next+'학년 ':'')+'반 배정 결과 · '+(s.active+1)+'안'
 }
 export function dashboard(s,showcase=false){
- const data=inspectResult(s,s.plans[s.active]),{overview,all,sections,header}=breakdown(s,data)
+ const data=inspectResult(s,s.plans[s.active]),{overview,all,sections,header,averages}=breakdown(s,data)
  const {summary,size,gender,issues}=data
  const cards=[['배정 인원',all.n+'명','명단 '+s.people.length+'명 · 전출 예정 '+overview.at(-1)[2]+'명'],['남녀 비율',pct(all.m,all.n)+' / '+pct(all.f,all.n),'남 '+all.m+'명 · 여 '+all.f+'명'+(all.u?' · 미입력 '+all.u+'명':'')],['반별 최대 차이',size+'명','성별 인원 차이 최대 '+gender+'명'],['배정 점검',issues.length?issues.length+'건 확인':'통과','함께·분리 '+s.rules.length+'건 · 정원 '+(s.balance.cap?s.balance.cap+'명':'제한 없음')]]
  const summaryCards='<div class="metric-row">'+cards.map(([t,n,h])=>'<div><small>'+t+'</small><strong>'+n+'</strong><span>'+h+'</span></div>').join('')+'</div>'
@@ -66,7 +81,8 @@ export function dashboard(s,showcase=false){
   const highest=Math.max(...counts.slice(0,s.k))
   return '<tr><th scope="row">'+esc(name)+'</th>'+counts.map((v,i)=>'<td'+(i<s.k&&v?' style="background:rgba(32,135,109,'+(0.07+v/highest*0.23)+')"':'')+'>'+v+'</td>').join('')+'</tr>'
  }).join('')+'</tbody></table></div>')
- const summaryTop=summaryCards+(issues.length?'<div class="warnings">'+issues.map(esc).join('<br>')+'</div>':'')
+ const ratingSummary=averages?'<section class="level-summary"><h3>세부분류 균형</h3><p>1등급은 매우 긍정, 5등급은 매우 부정입니다. 미입력과 배정 제외 학생은 평균에 포함하지 않습니다.</p><div class="scroll">'+table(averages.header,averages.rows.map(([name,...numbers])=>[name,...numbers.slice(0,-1).map(v=>typeof v==='number'?v.toFixed(2):v),numbers.at(-1)+'명']))+'</div></section>':''
+ const summaryTop=summaryCards+ratingSummary+(issues.length?'<div class="warnings">'+issues.map(esc).join('<br>')+'</div>':'')
  if(showcase){
   const pages=[{title:'남녀 비율',body:bands,tip:(s.balance.ignoreOut?'전출 예정은 배정 인원과 남녀 비율에서 제외합니다. ':'')+(s.head?'★ 표시는 부장님 반입니다. ':'')+'배정표에서 학생을 옮긴 뒤 배정 통계를 다시 열어 보세요.'}]
   sections.forEach(({title,key},i)=>{
@@ -85,7 +101,7 @@ export function dashboard(s,showcase=false){
 }
 export function printReport(s,type){
  const data=inspectResult(s,s.plans[s.active]),{groups,summary}=data
- const {overview,sections,header}=breakdown(s,data)
+ const {overview,sections,header,averages}=breakdown(s,data)
  const page=(title,desc,body)=>'<section class="result-page"><div><h2>'+esc(title)+'</h2><span>'+esc(grade(s))+'</span></div><p>'+esc(desc)+'</p>'+body+'</section>'
  const numbered=groups.map(g=>rosterNumbers(s,g))
  if(type==='all'){
@@ -99,6 +115,11 @@ export function printReport(s,type){
   function flush(){
    if(chunk)html+=page('조건별 배정 현황','단위는 명입니다. 최대차는 가장 많은 반과 적은 반의 인원 차이입니다.',chunk)
    chunk='';lines=0
+  }
+  if(averages)for(let i=0;i<averages.rows.length;i+=24){
+   chunk='<h3>세부분류 평균 · 미입력 제외</h3>'+table(averages.header,averages.rows.slice(i,i+24))
+   lines=averages.rows.slice(i,i+24).length+3
+   if(lines>24)flush()
   }
   for(const section of sections.slice(1)){
    for(let i=0;i<section.rows.length;i+=24){

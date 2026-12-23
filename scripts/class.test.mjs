@@ -1177,3 +1177,62 @@ test('개설 코드가 없거나 임의로 서명한 학교는 등록 및 검색
  card.sig=await sign(signer,['school-card-v1','school-cert-v1',id,cert.name,verify,card.groups,card.gate,card.tenant,card.uid])
  assert.equal(await verifiedCard(base,card,id),false)
 })
+
+import {criteria,axes,mergeMarks,validMarks,captions} from '../public/class/criteria.js'
+test('체크와 5단계 분류는 따로 저장하고 숨김·이름 변경·재사용 때 항목 ID를 유지한다',()=>{
+ const rubric=criteria()
+ assert.equal(rubric.advanced,false)
+ assert.equal(axes(rubric).length,0)
+ const id='x0123456789abcdef'
+ rubric.items.push({id,name:'준비 습관'})
+ const p={marks:mergeMarks({}, {['c'+id]:1,['r'+id]:5})}
+ assert.deepEqual(captions(rubric,p),['준비 습관'])
+ rubric.advanced=true
+ assert.deepEqual(captions(rubric,p),['준비 습관 5등급'])
+ rubric.items.at(-1).hidden=true
+ assert.deepEqual(captions(rubric,p),[])
+ Object.assign(rubric.items.at(-1),{hidden:false,name:'과제 수행'})
+ assert.deepEqual(captions(rubric,p),['과제 수행 5등급'])
+ for(const v of [0,6,-2,1.2,'1'])assert.equal(validMarks({rlife:v}),false)
+ assert.throws(()=>criteria({...rubric,items:[...rubric.items,{id:'xabcdef0123456789',name:'과제수행'}]}))
+ assert.throws(()=>criteria({items:[{id,name:'<script>'}]}))
+})
+test('동시 편집한 서로 다른 등급을 병합하고 삭제한 등급은 다시 살리지 않는다',()=>{
+ const base=simulatedYear(practiceInit)
+ const room={year:'2026',grade:'5',prev:'1'}
+ const before=classFile(base,'5학년 1반')
+ before.people[0].marks={rlife:1,rsocial:3}
+ const edited=structuredClone(before)
+ edited.people[0].marks={rlife:4}
+ const latest=structuredClone(before)
+ latest.people[0].marks.rstudy=5
+ const result=applyDelta(latest,roomDelta(before,edited),room)
+ assert.deepEqual(result.people[0].marks,{rlife:4,rstudy:5})
+})
+test('220명에 세부 등급을 적용해 9개 반으로 배정하고 통계·분리·지정·전출을 확인한다',()=>{
+ const s=simulatedYear(practiceInit)
+ s.criteria=criteria({advanced:true})
+ s.rules=[{a:1,b:3,same:false},{a:5,b:6,same:true}]
+ s.people[0].fixed=4
+ for(const [i,p] of s.people.entries()){
+  p.marks={rlife:Math.min(5,Math.floor(i/44)+1),...(i%2?{rstudy:1+i%5}:{})}
+ }
+ const plan=allocate(s)
+ const data=inspect(s,plan)
+ assert.equal(plan[1],4)
+ assert.notEqual(plan[1],plan[3])
+ assert.equal(plan[5],plan[6])
+ assert.deepEqual(data.issues,[])
+ assert.ok(data.summary.every(g=>g.n===24))
+ s.plans=[plan];s.locks=[{}]
+ const {sections}=breakdown(s)
+ const section=sections.find(x=>x.title.startsWith('세부분류'))
+ assert.equal(section.rows.length,18)
+ assert.equal(section.rows.slice(0,5).reduce((n,row)=>n+row.at(-2),0),216)
+ assert.equal(section.rows[11].at(-2),108)
+ assert.equal(section.rows[17].at(-2),216)
+ assert.ok(section.rows.slice(0,5).every(r=>r.at(-1)<=4))
+ assert.match(dashboard(s),/세부분류 균형/)
+ assert.match(printReport(s,'stats'),/생활 습관 · 5등급/)
+ assert.doesNotMatch(printReport(s,'all'),/등급/)
+})

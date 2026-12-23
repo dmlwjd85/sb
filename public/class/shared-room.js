@@ -1,3 +1,4 @@
+import {mergeMarks,difference} from './criteria.js'
 // A grade has its own IDs. Only classroom-local IDs and teacher-editable
 // fields cross the boundary. Plans, locks and the head's keys stay private.
 import {mergeRules,resolveApart,entryToken,identify} from './entry.js'
@@ -8,9 +9,9 @@ const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
 const index=rows=>new Map(rows.map(p=>[p.id,p]))
 const pair=r=>Math.min(r.a,r.b)+'/'+Math.max(r.a,r.b)
 const pairs=rules=>new Map(rules.map(r=>[pair(r),r]))
-const fields={name:'이름',num:'번호',sex:'성별',past:'이전 반',note:'메모',score:'점수',rank:'순위',fixed:'지정 반',tags:'특성',apartRefs:'분리',togetherRefs:'함께'}
+const fields={name:'이름',num:'번호',sex:'성별',past:'이전 반',note:'메모',score:'점수',rank:'순위',fixed:'지정 반',tags:'특성',marks:'분류 항목',apartRefs:'분리',togetherRefs:'함께'}
 const keys=Object.keys(fields)
-const val=(p,k)=>p?.[k]??(k.endsWith('Refs')||k==='tags'?[]:null)
+const val=(p,k)=>p?.[k]??(k==='marks'?{}:k.endsWith('Refs')||k==='tags'?[]:null)
 const cleanPerson=(p,room,id)=>({id,grade:room.grade,prev:room.prev,...Object.fromEntries(keys.map(k=>[k,val(p,k)]))})
 const belongs=(p,r)=>parseInt(p.grade)===+r.grade&&parseInt(p.prev)===+r.prev
 
@@ -31,7 +32,9 @@ export function roomDelta(base,next){
   const values=Object.fromEntries(changed.map(k=>[k,val(p,k)]))
   const flags=values.tags?{add:values.tags.filter(k=>!old.tags.includes(k)),remove:old.tags.filter(k=>!values.tags.includes(k))}:null
   if(flags)delete values.tags
-  add(id,{values,flags})
+  const marks=values.marks?difference(old.marks,p.marks):null
+  delete values.marks
+  add(id,{values,flags,...(marks?{marks}:{})})
  }
  for(const id of was.keys())if(!now.has(id)){add(id,{remove:true});labels.add('학생 삭제')}
  const prev=pairs(base.rules),current=pairs(next.rules),links=[]
@@ -50,7 +53,7 @@ export function roomDelta(base,next){
 // document. A revision check at commit orders simultaneous writes.
 export function applyDelta(latest,delta,room){
  const out=structuredClone(latest),people=index(out.people)
- for(const {id,insert,values,flags,remove} of delta.changes){
+ for(const {id,insert,values,flags,marks,remove} of delta.changes){
   if(remove){people.delete(id);continue}
   const existing=people.get(id)
   if(insert){
@@ -60,6 +63,7 @@ export function applyDelta(latest,delta,room){
   }else{
    if(!existing)throw Error('다른 화면에서 삭제한 학생입니다. 최신 명단을 확인하세요.')
    Object.assign(existing,values)
+   if(marks)existing.marks=mergeMarks(existing.marks,marks)
    if(flags){
     const tags=new Set(existing.tags)
     for(const tag of flags.remove)tags.delete(tag)
@@ -126,6 +130,7 @@ export function alignDraft(source,before,after,room){
    for(const k of ['name','num','sex','note','past','score','fixed'])if(val(old.get(id),k)!==val(p,k))
     v[k==='fixed'?k:'f-'+k]=String(p[k]??'')
    editor.flags=p.tags
+   for(const key of Object.keys(v))if(key.startsWith('mark-'))v[key]=String(p.marks?.[key.slice(5)]||'')
    editor.refs=p.apartRefs||[]
    if(peerChanged(id)||after.people.some(q=>old.get(q.id)?.name!==q.name||old.get(q.id)?.num!==q.num)){
     for(const [k,withPeer] of [['apart',false],['together',true]]){

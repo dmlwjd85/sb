@@ -1,4 +1,5 @@
-export const tags={multi:'다문화',special:'특수',high:'생활지도 상',mid:'생활지도 중',support:'학습부진',model:'모범',soccer:'축구',volley:'배구',out:'전출 예정'}
+import {dimensions,measurements} from './criteria.js'
+export const tags={multi:'다문화',special:'특수교육 대상',high:'생활 지원 집중',mid:'생활 지원 일반',support:'학습 지원',model:'모범 행동',soccer:'축구',volley:'배구',out:'전출 예정'}
 const basics={name:'이름',sex:'성별',grade:'학년',prev:'기존 반',num:'번호',score:'점수',past:'5학년 때 반',note:'메모'}
 export const fields={...basics,...tags,life:'생활지도 등급',sport:'운동부',labels:'특성 묶음',apart:'떨어뜨릴 학생',together:'같이 둘 학생',fixed:'지정 반'}
 export const clean=v=>String(v??'').trim()
@@ -9,11 +10,11 @@ const aliases={
  fixed:'지정반 지정학급',
  multi:'다문화 다문화학생 다문화가정 다문화여부',
  special:'특수 특수학생 특수교육 특수교육대상자 특수반 특수교육대상 특수학급 통합학급',
- high:'생활상 생활지도상 생활지도어려움 생활지도상더어려움',
- mid:'생활중 생활지도중',
+ high:'생활지원집중 생활상 생활지도상 생활지도어려움 생활지도상더어려움',
+ mid:'생활지원일반 생활중 생활지도중',
  life:'생활지도 생활 생활지도등급 생활등급 생활지도수준',
  support:'학습부진 학습지원 기초학력 기초학력부진 학력부진 부진 학습지원대상',
- model:'모범 모범학생 모범상 모범생',
+ model:'모범행동 모범 모범학생 모범상 모범생',
  soccer:'축구 축구부 축구선수',
  volley:'배구 배구부 배구선수',
  out:'전출 전출예정 전출여부 전출예정여부 전출예정자 전학예정',
@@ -215,6 +216,9 @@ export function allocate(state,prior=null,movePenalty=120){
  function find(x){while(x!==parents.get(x)){parents.set(x,parents.get(parents.get(x)));x=parents.get(x)}return x}
  for(const r of rules)if(r.same)parents.set(find(r.a),find(r.b))
  const map=new Map()
+ const columns=dimensions(state.criteria,active,balance)
+ const factor=1/Math.max(1,Math.sqrt(columns.length/3))
+ const weights={t:7,p:columns.length?8:1,h:columns.length?4:1,d:5*factor,v:3*factor,a:2*factor}
  const global=stats(active),mean=active.length/k
  const scores=active.filter(p=>p.score!==null)
  const sd=Math.sqrt(scores.reduce((s,p)=>s+(p.score-global.avg)**2,0)/(scores.length||1))||1
@@ -231,7 +235,8 @@ export function allocate(state,prior=null,movePenalty=120){
   if(!headCount(p,balance))continue
   g.n++;g.m+=Number(p.sex==='남');g.f+=Number(p.sex==='여')
   if(p.score!==null){g.z+=(p.score-global.avg)/sd;g.sc++}
-  function inc(key){g.orig.set(key,(g.orig.get(key)||0)+1)}
+  function inc(key,amount=1){g.orig.set(key,(g.orig.get(key)||0)+amount)}
+  measurements(columns,p,inc)
   if(balance.prev&&p.prev)inc('p'+norm(p.prev).replace(/반$/,''))
   if(balance.past&&p.past&&(!balance.prev||p.past!==p.prev))inc('h'+norm(p.past).replace(/반$/,''))
   for(const tag of p.tags||[]){
@@ -256,9 +261,9 @@ export function allocate(state,prior=null,movePenalty=120){
  }
  const cost=(b,g)=>{
   let v=(2*b.n+g.n)*g.n*8
-  if(balance.sex)v+=12*((2*b.m+g.m)*g.m+(2*b.f+g.f)*g.f)
+  if(balance.sex)v+=(columns.length?32:12)*((2*b.m+g.m)*g.m+(2*b.f+g.f)*g.f)
   if(balance.score)v+=.68*g.z*(2*b.z+g.z)+.3*g.sc*(2*b.sc+g.sc)
-  for(const [o,n] of g.orig)v+=(o[0]==='t'?7:1)*n*(2*(b.orig.get(o)||0)+n)
+  for(const [o,n] of g.orig)v+=(weights[o[0]]||1)*n*(2*(b.orig.get(o)||0)+n)
   return v
  }
  function put(b,g,s){
@@ -363,7 +368,8 @@ export function rebalance(state,prior,pins,id,to){
  const candidate={...prior,[id]:to}
  if(!inspect(locked,candidate).issues.length)return candidate
  let best,bestCost=Infinity
- const categories=p=>new Set([...(balance.tags?p.tags.filter(k=>!['soccer','volley','out'].includes(k)):[]),
+ const extra=dimensions(state.criteria,state.people.filter(p=>headCount(p,balance)),balance)
+ const categories=p=>new Set([...extra.filter(x=>p.marks?.[x.key]).map(x=>x.key+'-'+p.marks[x.key]),...(balance.tags?p.tags.filter(k=>!['soccer','volley','out'].includes(k)):[]),
    ...(balance.sport!=='none'?p.tags.filter(k=>k==='soccer'||k==='volley'):[]),
    ...(balance.prev&&p.prev?['prev'+p.prev]:[]),...(balance.past&&p.past?['past'+p.past]:[])])
  const keys=categories(source)

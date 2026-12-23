@@ -1,3 +1,4 @@
+import {mergeMarks} from './criteria.js'
 import {scoreOf} from './engine.js'
 import {fifthRoom,mergeRules,parseList,links,splitApart,bareName} from './entry.js'
 import {editPeers} from './peer-grid.js'
@@ -75,6 +76,8 @@ export function draftRoster({state,editor,fields}){
   const v=Object.fromEntries(Object.entries(editor.values).map(([k,value])=>[k.replace(/^f-/,''),value]))
   const p=read(editor.id||++serial,v,editor.flags,old.get(editor.id)?.apartRefs)
   if(p){
+   const patch=Object.fromEntries(Object.entries(editor.values).filter(([key])=>key.startsWith('mark-')).map(([key,v])=>[key.slice(5),+v]))
+   if(Object.keys(patch).length)p.marks=mergeMarks(p.marks,patch)
    if(editor.id)work.people=work.people.map(other=>other.id===p.id?p:other)
    else work.people.push(p)
    for(const k of ['apart','together'])sync(p.id,k,v[k]||'',false,editor.refs)

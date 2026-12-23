@@ -9,6 +9,7 @@ import {classFile,collectRooms} from '../public/class/workflow.js'
 import {allocate,inspect} from '../public/class/engine.js'
 import {firestore} from '../public/class/store.js'
 import {headStorage} from '../public/class/head-sync.js'
+import {criteria} from '../public/class/criteria.js'
 import {makeSigner} from '../public/class/authority.js'
 import issuer from '../public/class/school-issuer.js'
 import {issue} from '../public/class/directory.js'
@@ -52,6 +53,13 @@ async function prepare(){
   assert.deepEqual(cfg,created)
   const cloud=classCloud(cfg,send),head=await openAssignment(cfg,pin,undefined,send)
   const students=simulatedYear(init)
+  if(id===0){
+   const initial=await cloud.headCriteria(scope,head)
+   assert.equal(initial.advanced,false)
+   students.criteria=await cloud.setCriteria(scope,head,criteria({advanced:true}))
+   await assert.rejects(cloud.setCriteria(scope,head,initial),/다른 기기/)
+   for(const [i,p] of students.people.entries())p.marks={rlife:i%5+1,rstudy:Math.floor(i/5)%5+1}
+  }
   for(const p of students.people)p.note='학교별확인'+id
   const sessions=[]
   for(let n=1;n<=10;n++){
@@ -61,6 +69,7 @@ async function prepare(){
    if(n===1)await assert.rejects(cloud.register(room,secret,cfg.code),/첫 입장/)
    await cloud.admit(room,cfg.code,entrance)
    const auth=await cloud.register(room,secret,cfg.code)
+   assert.equal(auth.criteria.advanced,id===0)
    await cloud.submit(auth,state,{id:crypto.randomUUID(),state})
    sessions.push({auth,secret})
   }
@@ -69,6 +78,7 @@ async function prepare(){
  }
 }
 await Promise.all(Array.from({length:Math.min(size,10)},prepare))
+schools.sort((a,b)=>a.id-b.id)
 for(const key of ['code','uid','publicKey','tenant'])assert.equal(new Set(schools.map(s=>s.cfg[key])).size,size)
 assert.equal(new Set(schools.flatMap(s=>s.sessions.map(x=>x.auth.box.uid))).size,size*10)
 const verify=async ({id,cloud,head,cache})=>{
@@ -78,6 +88,9 @@ const verify=async ({id,cloud,head,cache})=>{
  assert.equal(items.length,10)
  assert.ok(items.every(item=>item.draft))
  const roster=collectRooms(init(),items.map(i=>i.state)).state
+ roster.criteria=await cloud.headCriteria(scope,head)
+ assert.equal(roster.criteria.advanced,id===0)
+ if(id===0)assert.ok(roster.people.every(p=>p.marks.rlife>=1&&p.marks.rlife<=5))
  assert.equal(roster.people.length,220)
  assert.ok(roster.people.every(p=>p.note==='학교별확인'+id))
  return roster
@@ -106,6 +119,8 @@ assert.equal(opened.profile.name,'가상초등학교')
 assert.deepEqual(opened.profile.groups,['2026-5','2026-4'])
 assert.deepEqual((await openCampus(base,b.cfg.code,send)).profile.groups,['2026-5'])
 assert.equal((await a.cloud.readGrade({...scope,grade:'4'},a.head,new Map())).items.length,0)
+assert.equal((await a.cloud.headCriteria({...scope,grade:'4'},a.head)).advanced,false)
+assert.equal((await b.cloud.headCriteria(scope,b.head)).advanced,false)
 // A returning teacher sets a password from the old device. No link per room.
 const first=a.sessions[0],personal='test-teacher-2026'
 const token=await a.cloud.credentialFor(room,personal)
