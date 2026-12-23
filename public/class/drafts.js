@@ -1,7 +1,7 @@
 import {isSynced} from './draft-sync.js'
 // Keep unfinished fields as plain values, including incomplete links and scores.
 // Authentication dialogs and passwords are deliberately outside this list.
-export function teacherDrafts({modal,manual,batch=false,getState,getTab,onSave,onSettled,school,record,ranking,go}){
+export function teacherDrafts({modal,manual,batch=false,autosave=()=>true,onEdit=()=>{},getState,getTab,onSave,onSettled,school,record,ranking,go}){
  const $=q=>document.querySelector(q),all=q=>Array.from(document.querySelectorAll(q))
  let storage,timer,lastPush=0,generation=0,saved='',busy=false,problem='',restoring=false
  function editor(){
@@ -39,6 +39,15 @@ export function teacherDrafts({modal,manual,batch=false,getState,getTab,onSave,o
  }
  function schedule(){
   if(!storage||restoring)return
+  if(!autosave()){
+   // A save already in flight must not mark a later edit as saved.
+   generation++
+   busy=false
+   onEdit()
+   saved=''
+   label('중간 저장')
+   return
+  }
   clearTimeout(timer)
   generation++
   saved='';problem=''
@@ -126,8 +135,8 @@ export function teacherDrafts({modal,manual,batch=false,getState,getTab,onSave,o
   if(e.target.closest('.grid-dialog,.record,.ranking,.rule-grid')&&!e.target.closest('[data-act=cancel],[data-guide]'))schedule()
  }
  for(const event of ['input','change','click','paste','rank-changed','peer-confirmed'])document.addEventListener(event,changed)
- document.addEventListener('visibilitychange',()=>{if(document.hidden&&busy&&timer)save()})
- window.addEventListener('online',()=>{if(storage&&problem&&!busy&&(!modal.open||editor()))save()})
+ document.addEventListener('visibilitychange',()=>{if(autosave()&&document.hidden&&busy&&timer)save()})
+ window.addEventListener('online',()=>{if(autosave()&&storage&&problem&&!busy&&(!modal.open||editor()))save()})
  function cancel(){clearTimeout(timer);generation++;busy=false}
  return {editor,cancel,attach,update,restore,save,schedule,get problem(){return problem},get busy(){return busy},get storage(){return storage}}
 }

@@ -87,7 +87,7 @@ function dialog(title,body,foot='',cls=''){
  if(!practice&&teacher()&&modal.matches('.record,.grid-dialog,.ranking')){
   $('.dhead').insertAdjacentHTML('beforeend',btn('draft','중간 저장','','soft'))
   if(modal.matches('.grid-dialog')&&axes(s.criteria).length)$('.dfoot [data-act=applyGrid]')?.insertAdjacentHTML('beforebegin',btn('gridMarks','적용 후 분류','next','soft'))
-  $('.dhead [data-act=draft]').insertAdjacentHTML('beforebegin',btn('otherDevice',schoolConnected()?'담임 비밀번호':'학교 연결','','text')+btn('leave','저장 후 나가기','','text'))
+  $('.dhead [data-act=draft]').insertAdjacentHTML('beforebegin',btn('otherDevice',schoolConnected()?'담임 비밀번호':'학교 연결','','text')+btn('leave',sharedPc()?'나가기':'저장 후 나가기','','text'))
   drafts.update()
   if(modal.matches('.grid-dialog,.record'))$('.dhead [data-act=draft]').insertAdjacentHTML('beforebegin',btn('interim','중간 출력','print','text'))
  }
@@ -159,18 +159,30 @@ const tour=fullTour?(await import('./tour.js')).createTour({
 }):null
 const accounts=practice?null:await import('./device.js')
 const {draftSync,isSynced}=practice?{}:await import('./draft-sync.js')
-const drafts=practice?null:(await import('./drafts.js')).teacherDrafts({modal,manual,batch:()=>!!firebase.tenant,onSave:d=>teacherSync.push(d),onSettled:teacherSaved,school:()=>registration,getState:()=>s,getTab:()=>tab,record:studentForm,ranking:ranks,go})
+let unsavedAt=0,cleaning=false
+const sharedPc=()=>{
+ try{return !practice&&sessionStorage.getItem('sbClassSharedPc')==='1'}
+ catch{return false}
+}
+async function saveDraft(){
+ const stamp=unsavedAt
+ const saved=await drafts.save(true)
+ if(saved&&stamp===unsavedAt)unsavedAt=0
+ return saved
+}
+const drafts=practice?null:(await import('./drafts.js')).teacherDrafts({modal,manual,autosave:()=>!sharedPc(),onEdit:()=>{unsavedAt=Math.max(Date.now(),unsavedAt+1)},batch:()=>!!firebase.tenant,onSave:d=>teacherSync.push(d),onSettled:teacherSaved,school:()=>registration,getState:()=>s,getTab:()=>tab,record:studentForm,ranking:ranks,go})
 const conditionCount=state=>state.rules.length+state.people.reduce((n,p)=>n+(p.apartRefs?.length||0)+(p.togetherRefs?.length||0),0)
 const originText=p=>p.prev?(p.grade?p.grade.replace(/학년$/,'')+'-'+p.prev.replace(/반$/,''):fmtClass(p.prev)):'—'
 const teacherTitles=['우리 반 명단','우리 반 조건']
 const teacherActions=new Set(('leave tab load draft otherDevice forgetRoom forgetConfirm sendRoom backupRoom roomSave ranks downloadRoom unlockRoom excel add edit paste pasted template order rule unrule fix unfix undo redo submit nextStudent again delete cancel resolve fast namesOnly startGuide openMissing batchTraits setTraits lines fillNames applyGrid headerRow sheet allSheets import').split(' '))
 const schoolActions=new Set(['lookup','searchSchools','chooseSchool','pickSearchRoom','searchHead','unlockSearch','continueGuide','newSchool','registerSchool','joinSchool','goSchool','staffAddress','anotherSchool','retrySchool'])
-const homeActions=new Set(['startRoom','newRoom','openCloudRoom','enterHead','checkPin','cancel'])
+const homeActions=new Set(['forgetCleared','startRoom','newRoom','openCloudRoom','enterHead','checkPin','cancel'])
 const exerciseActions=new Set(('practiceTeacher practiceHead practiceAgain practiceReceive practiceFit practiceSize').split(' '))
-const practiceDenied=new Set(('join combine backupRoom downloadRoom unlockRoom excel load paste pasted import template save sharedAddress copySchool resetClass issueTemporary refresh renew renewAccess acceptRooms enterHead checkPin pinSettings startRoom newRoom storedRoom openCloudRoom changeClassPin rotateClass sendRoom reset export xlsx statsExcel demo example').split(' '))
+const practiceDenied=new Set(('join combine backupRoom downloadRoom unlockRoom excel load paste pasted import template save sharedAddress copySchool resetClass issueTemporary refresh renew renewAccess acceptRooms enterHead checkPin pinSettings startRoom newRoom storedRoom openCloudRoom changeClassPin rotateClass sendRoom reset export xlsx statsExcel demo example cleanup purgeNext purgeConfirm purgeGrade forgetHead forgetCleared').split(' '))
 function canUse(act){
  if(schoolError)return ['anotherSchool','retrySchool'].includes(act)
- if(['headSync','keepHead','takeHead'].includes(act))return !practice&&head()
+ if(act==='exportInfo')return practice&&head()
+ if(['headSync','keepHead','takeHead','cleanup','purgeNext','purgeConfirm','purgeGrade','forgetHead'].includes(act))return !practice&&head()
  if(act==='saveProfile')return !practice&&(head()||!!onboarding)
  if(['configureCriteria','saveCriteria'].includes(act))return head()
  if(['enterMarks','applyMarks','gridMarks'].includes(act))return head()||teacher()
@@ -188,6 +200,7 @@ function canUse(act){
 }
 function switchRole(next,room=null,key=null,device=null){
  $('#roomNotice')?.remove()
+ unsavedAt=0
  drafts?.attach(device)
  session++
  if(modal.open)modal.close()
@@ -214,13 +227,18 @@ function switchRole(next,room=null,key=null,device=null){
 async function leave(){
  if(practice)return leavePractice()
  if(teacher()){
+  if(sharedPc()){
+   const device=drafts.storage
+   if((unsavedAt||drafts.problem||!device.value.connected||device.value.draft&&!isSynced(device.value))&&!confirm('학교에 저장되지 않은 내용이 있습니다. 공용 PC 모드에서는 나가면 이 기기의 내용이 지워져 사라집니다. 그래도 나갈까요?'))return
+   return forgetTeacher()
+  }
   if((drafts.busy||drafts.editor())&&!await drafts.save(true)&&drafts.busy)return
   if(drafts.problem&&!confirm('학교 저장이 완료되지 않았습니다. 이 기기에 저장한 채로 나갈까요?'))return
   return switchRole('home')
  }
- await Promise.all([...headCopies.values()].map(copy=>copy.sending))
- await Promise.all([...headCopies.values()].map(copy=>copy.writing))
+ await finishHeadWrites()
  if(headSavePending()&&!confirm('학교에 저장하지 못한 작업이 있습니다. 다른 기기로 옮기기 전 다시 저장하세요. 그래도 나갈까요?'))return
+ if(sharedPc())return clearHeadDevice()
  switchRole('home')
 }
 function demoLinks(){
@@ -411,6 +429,22 @@ function portal(){
  if(registration||schoolLabel)cover.querySelector('.role-heading h2').textContent='역할을 선택해 주세요'
  cover.querySelector('.practice-links').innerHTML=practiceLinks()
  cover.querySelector('.demo-links').outerHTML=demoLinks()
+ const shared=cover.querySelector('#sharedPc')
+ if(shared){
+  if(practice)shared.closest('label').remove()
+  else{
+   shared.checked=sharedPc()
+   shared.onchange=()=>{
+    try{
+     if(shared.checked)sessionStorage.setItem('sbClassSharedPc','1')
+     else sessionStorage.removeItem('sbClassSharedPc')
+    }catch{
+     shared.checked=sharedPc()
+     toast('브라우저 저장소를 열 수 없습니다. 사이트 데이터 저장을 허용하세요.')
+    }
+   }
+  }
+ }
  view.replaceChildren(cover)
  $('#foot').replaceChildren()
 }
@@ -533,7 +567,7 @@ function render(){
  }
  if(teacher()){
   drafts.update()
-  $('#foot').innerHTML='<span>'+(schoolConnected()?'부장님과 자동 공유 · 같은 항목은 나중에 저장한 내용이 반영됩니다.':'이 기기에만 저장됩니다. ‘학교 연결’에서 학교 공통 주소를 입력하세요.')+'</span>'+btn('forgetRoom','이 기기에서 지우기','','text')
+  $('#foot').innerHTML='<span>'+(sharedPc()?'공용 PC 모드 · 자동 저장이 꺼져 있어요. ‘중간 저장’을 눌러야 학교에 저장됩니다. 나가면 이 기기의 내용이 지워져요.':schoolConnected()?'부장님과 자동 공유 · 같은 항목은 나중에 저장한 내용이 반영됩니다.':'이 기기에만 저장됩니다. ‘학교 연결’에서 학교 공통 주소를 입력하세요.')+'</span>'+btn('forgetRoom','이 기기에서 지우기','','text')
   return
  }
  $('#foot').innerHTML='<span>'+icon('shield')+' 학생 정보와 조건을 담임과 자동 공유합니다. 학년 배정표는 이 기기에 저장됩니다.</span>'+(ss.n&&head()?btn('reset','새 작업','','text'):'')
@@ -887,7 +921,7 @@ function fitBoard(data,tabs){
  $('#pane').innerHTML='<div class="matrix-tools">'+
    '<div class="matrix-options"><div class="group"><button class="active" aria-pressed="true">'+icon('grid')+'한 화면</button>'+btn('layout','큰 카드')+'</div>'+
    btn('expand',expanded?'메뉴 보기':'표만 보기','','soft','aria-pressed="'+expanded+'"')+orderPick()+btn('toggleTags',showTagsOnCards?'조건 숨기기':'조건 보기','','quiet')+'</div>'+
-   actions+'<div class="board-actions"><div class="group">'+historyBtn()+'</div>'+status+btn('print','결과표 출력','print')+btn('export','엑셀 저장','download','primary')+'</div></div>'+
+   actions+'<div class="board-actions"><div class="group">'+historyBtn()+'</div>'+status+btn('print','결과표 출력','print')+btn(practice?'exportInfo':'export','엑셀 저장','download','primary')+'</div></div>'+
    '<div class="board-label">'+originPicker+(practice?pill('연습용','amber'):s.demo?pill('예시','amber'):'')+'<b>'+countLabel+'</b>'+
    '<span class="board-readout'+(issues.length?' danger':'')+'" data-default="'+esc(info)+'">'+esc(info)+'</span>'+
    (lastChanges.length?btn('changes','이동 결과 '+lastChanges.length+'명','check','text'):'')+'</div>'+
@@ -961,7 +995,7 @@ function results(){
   }).join('')
   return '<section class="classcard '+(c===s.head?'leaderClass':'')+'" data-target="'+c+'"><div class="drop-header" data-add><div class="apart"><h2>'+c+'반 '+(c===s.head?pill('부장님','amber'):'')+' <small>'+t.n+'명'+(t.out?' · 전출 '+t.out+'명':'')+'</small></h2><span>남 '+t.m+' · 여 '+t.f+(t.u?' · 미입력 '+t.u:'')+'</span></div>'+addSpace(c,t)+'</div>'+(t.avg===null?'':'<div class="average">평균 점수 '+avg(t.avg)+'</div>')+'<div class="kids">'+(items||'<p class="hint">위의 ＋ 칸에 학생을 놓으세요.</p>')+'</div></section>'
  }).join('')
- $('#pane').innerHTML='<div class="apart result-tools"><div class="row"><div class="group">'+tabs+'</div>'+btn('run',s.plans.length<3?'다른 안 만들기':'현재 안 다시 배정','lock')+'</div><div class="row">'+btn('print','인쇄 · PDF','print')+btn('export','엑셀 저장','download','primary')+'</div></div><section class="card overview"><div class="apart"><h2>학급별 현황</h2><div class="row gaps">최대 차이 &nbsp; 인원 '+size+'명 &nbsp; 성별 '+gender+'명'+(s.people.some(p=>p.score!==null)?' &nbsp; 평균 '+avg(score)+'점':'')+btn('report','배정 통계','chart','soft')+'</div></div><div class="strip">'+strip+'</div>'+(issues.length?'<div class="warnings">'+issues.map(esc).join('<br>')+'</div>':'<div class="ok">'+icon('check')+' 인원과 필수 배정 조건을 모두 충족했습니다.</div>')+'</section><div class="apart board-top"><div>'+btn('fit','한 화면','grid')+btn('quickRules','조건 추가','plus','soft')+btn('focus:0','전체 큰 카드','users',focusClass?'':'soft')+orderPick()+btn('toggleTags',showTagsOnCards?'학생 조건 숨기기':'학생 조건 보기','','quiet')+'</div><span>'+dropHint+'</span></div>'+changes()+'<div class="board '+(focusClass?'single':'')+'">'+cards+'</div>'
+ $('#pane').innerHTML='<div class="apart result-tools"><div class="row"><div class="group">'+tabs+'</div>'+btn('run',s.plans.length<3?'다른 안 만들기':'현재 안 다시 배정','lock')+'</div><div class="row">'+btn('print','인쇄 · PDF','print')+btn(practice?'exportInfo':'export','엑셀 저장','download','primary')+'</div></div><section class="card overview"><div class="apart"><h2>학급별 현황</h2><div class="row gaps">최대 차이 &nbsp; 인원 '+size+'명 &nbsp; 성별 '+gender+'명'+(s.people.some(p=>p.score!==null)?' &nbsp; 평균 '+avg(score)+'점':'')+btn('report','배정 통계','chart','soft')+'</div></div><div class="strip">'+strip+'</div>'+(issues.length?'<div class="warnings">'+issues.map(esc).join('<br>')+'</div>':'<div class="ok">'+icon('check')+' 인원과 필수 배정 조건을 모두 충족했습니다.</div>')+'</section><div class="apart board-top"><div>'+btn('fit','한 화면','grid')+btn('quickRules','조건 추가','plus','soft')+btn('focus:0','전체 큰 카드','users',focusClass?'':'soft')+orderPick()+btn('toggleTags',showTagsOnCards?'학생 조건 숨기기':'학생 조건 보기','','quiet')+'</div><span>'+dropHint+'</span></div>'+changes()+'<div class="board '+(focusClass?'single':'')+'">'+cards+'</div>'
 }
 function correctRef(i){
  const {id,ref,same}=resolveApart(s,false)[i],p=person(id)
@@ -1267,8 +1301,11 @@ async function workbook(template,statsOnly=false){
  X.writeFile(book,template?'학생명단_기본양식.xlsx':(resolveApart(s,false).length?'임시_':'')+(statsOnly?'반배정통계_':'반배정표_')+(s.active+1)+'안.xlsx',{compression:true})
  if(modal.open)modal.close()
 }
+function exportDialog(){
+ dialog('엑셀로 저장','<p>현재 '+(s.active+1)+'안의 전체 배정표, 반별 현황, 각 반 명단을 시트로 나눠 저장합니다.</p><label class="row"><input type="checkbox" id="includeDetails"> 점수·학생 특성·메모와 상세 통계 포함하기</label><p class="hint">엑셀 파일에는 학생 이름이 그대로 들어 있어요. 저장한 뒤 엑셀이나 한셀의 암호 설정(통합 문서 보호) 기능으로 암호를 걸고, 공용 PC에서는 저장한 파일을 쓴 뒤 지워 주세요. 이 화면에서 암호를 걸어 주는 기능은 아직 없어요.</p>',practice?btn('cancel','닫기'):finish('xlsx','엑셀 저장'))
+}
 function printPlan(){
- dialog('배정 결과표 출력 · '+(s.active+1)+'안','<div class="pin-fields"><label>출력할 자료<select id="printType">'+opt('all','학년 전체 배정표 · 이름과 출신 반')+opt('rooms','전체 반별 명단 · 한 반씩 인쇄')+opt('stats','반별 통계와 조건별 인원')+Array.from({length:s.k},(_,i)=>opt(i+1,(i+1)+'반 명단')).join('')+'</select></label><p class="hint">인쇄 창에서 용지를 A4로 선택하세요. PDF로 저장할 수도 있습니다. 반별 명단에는 성별과 기존 학급 정보가 포함됩니다.</p></div>',finish('doPrint','인쇄 · PDF'))
+ dialog('배정 결과표 출력 · '+(s.active+1)+'안','<div class="pin-fields"><label>출력할 자료<select id="printType">'+opt('all','학년 전체 배정표 · 이름과 출신 반')+opt('rooms','전체 반별 명단 · 한 반씩 인쇄')+opt('stats','반별 통계와 조건별 인원')+Array.from({length:s.k},(_,i)=>opt(i+1,(i+1)+'반 명단')).join('')+'</select></label><p class="hint">인쇄 창에서 용지를 A4로 선택하세요. PDF로 저장할 수도 있습니다. 반별 명단에는 성별과 기존 학급 정보가 포함됩니다. PDF로 저장한 파일에도 학생 이름이 들어 있어요.</p></div>',finish('doPrint','인쇄 · PDF'))
 }
 function output(type){
  if(inspectResult(s,plan()).issues.length&&!confirm('조건 경고가 있습니다. 검토용으로 인쇄할까요?'))return
@@ -1287,7 +1324,7 @@ function download(contents,filename){
 }
 async function save(){
  if(practice)return teacher()?submitPractice():toast('연습 내용은 이 탭에서만 유지됩니다.')
- if(teacher())return drafts.save(true)
+ if(teacher())return saveDraft()
  if(!head()||!assignmentKey||!s.people.length)return
  const token=session,copy=structuredClone(s)
  const file=await seal({...copy,schoolId:firebase.uid},assignmentPublicKey)
@@ -1566,6 +1603,12 @@ async function newRoom(){
    let auth
    try{auth=await cloud.teacher(room,credential,undefined,school)}
    catch(e){
+    if(e.cleared){
+     dialog('이 기기의 저장 내용 지우기','<p>'+esc(room.year+'학년도 '+roomName(room))+'</p>'+forgetRoomNote,
+      btn('cancel','취소')+btn('forgetCleared','이 기기에서 지우기','','danger'))
+     $('[data-act=forgetCleared]').device=device
+     return message(e.message)
+    }
     if(e.badPin||e.notCurrent)return storedRoom(room)
     if(!draft||!confirm(e.message+' 이 기기의 저장본을 열까요?'))throw e
     return enterTeacher(room,device)
@@ -1628,10 +1671,10 @@ async function openCloudRoom(){
    if(mode==='create'||mode==='admit'){
     if(mode==='admit')await cloud.admit(room,code,$('#entrance').value)
     auth=await cloud.register(room,credential,code)
-   if(!device.value.draft){
-    const state={...init(),room}
-    await cloud.submit(auth,state,{id:crypto.randomUUID(),state,tab:0,stamp:Date.now(),time:showTime(Date.now())})
-   }
+    if(auth.revision||!device.value.draft){
+     const state={...init(),room}
+     await cloud.submit(auth,state,{id:crypto.randomUUID(),state,tab:0,stamp:Date.now(),time:showTime(Date.now())})
+    }
    }else if(mode==='temporary'){
     auth=await cloud.teacher(room,prior,credential,code)
    }else{
@@ -1739,17 +1782,134 @@ async function otherDevice(){
   finally{controls.forEach(el=>el.disabled=false)}
  }
 }
+async function finishHeadWrites(){
+ const copies=[...headCopies.values()]
+ await Promise.all(copies.map(copy=>copy.restoring?.catch(()=>{})))
+ await Promise.all(copies.map(copy=>copy.sending))
+ await Promise.all(copies.map(copy=>copy.writing))
+}
+async function clearHeadDevice(){
+ cleaning=true
+ try{
+  await finishHeadWrites()
+  await accounts.forgetAll(firebase.tenant)
+  switchRole('home')
+  toast('이 기기의 저장 내용을 지웠습니다.')
+ }finally{cleaning=false}
+}
+async function forgetHead(){
+ if(headSavePending()&&!confirm('학교에 저장하지 못한 작업이 있습니다. 지우면 사라집니다. 그래도 지울까요?'))return
+ await lockTask('forgetHead',clearHeadDevice)
+}
+const refreshBeforePurge='먼저 ‘새로고침’으로 저장 현황을 확인해 주세요.'
+function cleanup(){
+ const ready=inbox.stamp&&!inbox.loading&&!headCopy().loading
+ dialog('자료 정리','<section><h3>이 기기에서 지우기</h3>'+
+  '<p>이 브라우저에 남은 부장 작업 복사본과 담임 중간 저장을 지웁니다. 학교에 저장된 자료는 그대로이며, 다시 입장하려면 배정 비밀번호가 필요합니다. 학교에 저장하지 못한 변경은 사라집니다.</p>'+
+  btn('forgetHead','이 기기에서 지우기','','danger')+
+  '<p class="hint">다운로드한 파일(.json·엑셀·PDF)은 이 버튼으로 지워지지 않아요. 직접 삭제해 주세요.</p></section>'+
+  '<section><h3>학년말 학교 자료 완전 삭제</h3><p>학교(클라우드)에 저장된 이 학년도·학년의 학생 명단과 부장 작업본을 영구 삭제합니다. 삭제하면 담임도, 부장도, 마스터도 되살릴 수 없습니다. 학교 검색 등록은 그대로 남습니다. (마스터 화면의 ‘학교 삭제’는 검색 목록에서 빼는 것일 뿐 학생 자료를 지우지 않습니다.)</p>'+
+  btn('purgeNext','삭제 준비','trash','danger',ready?'':'disabled')+
+  (ready?'':'<p class="warnings">'+refreshBeforePurge+'</p>')+'</section>',btn('cancel','닫기'),'cleanup')
+}
+const purgeLabel=target=>target.year+'학년도 '+target.grade+'학년'
+const schoolLine=()=>firebase.profile?.name?'<p>학교: '+esc(firebase.profile.name)+'</p>':''
+function purgeNext(){
+ if(!inbox.stamp||inbox.loading||headCopy().loading)return message(refreshBeforePurge)
+ const names=inbox.items.map(item=>item.room.prev+'반')
+ const count=inbox.items.reduce((n,item)=>n+item.state.people.length,0)
+ dialog('학년말 학교 자료 완전 삭제 · 1/2',schoolLine()+
+  '<h3>'+esc(purgeLabel(scope))+' · '+names.length+'개 반 · '+count+'명</h3><p>'+esc(names.join(', '))+'</p>'+
+  (inbox.failures.length?'<p class="warnings">'+esc(inbox.failures.map(f=>f.room.prev+'반 '+f.message).join(' / '))+'</p>':'')+
+  '<div class="pin-fields"><label class="row"><input type="checkbox" id="purgeBackup"> 결과표(PDF)와 작업 파일(.json)을 이미 저장했습니다.</label>'+
+  '<label class="row"><input type="checkbox" id="purgeCriteria"> 분류 항목 설정도 함께 지우기</label>'+
+  pinField('purgeHeadPin','부장 배정 비밀번호 확인')+'</div>',
+  btn('cancel','취소')+btn('purgeConfirm','다음','','primary','disabled'),'cleanup')
+ const refresh=()=>{$('[data-act=purgeConfirm]').disabled=!$('#purgeBackup').checked||!$('#purgeHeadPin').value}
+ $('#purgeHeadPin').oninput=$('#purgeBackup').onchange=refresh
+}
+const purgeRequests=new WeakMap()
+const normalizePhrase=value=>value.trim().replace(/\s+/g,' ').normalize('NFC')
+function purgeConfirm(){
+ if(!$('#purgeBackup')?.checked||!$('#purgeHeadPin').value)return
+ const target={...scope},phrase=purgeLabel(target)+' 삭제'
+ const request={target,pin:$('#purgeHeadPin').value,criteria:$('#purgeCriteria').checked,phrase}
+ dialog('학년말 학교 자료 완전 삭제 · 2/2',schoolLine()+
+  '<p class="warnings danger">되돌릴 수 없습니다. 아래 확인 문구를 정확히 입력해야 삭제 버튼이 켜집니다.</p>'+
+  '<label for="purgePhrase">'+esc(phrase)+'</label><input id="purgePhrase" autocomplete="off" spellcheck="false">',
+  btn('cancel','취소')+btn('purgeGrade','완전히 삭제','trash','danger','disabled'),'cleanup')
+ const field=$('#purgePhrase')
+ purgeRequests.set(field,request)
+ field.oninput=()=>{$('[data-act=purgeGrade]').disabled=normalizePhrase(field.value)!==phrase}
+ field.focus()
+}
+async function purgeGrade(){
+ const field=$('#purgePhrase'),request=purgeRequests.get(field)
+ if(!request||!inbox.stamp||inbox.loading||gradeKey(scope)!==gradeKey(request.target)||normalizePhrase(field.value)!==request.phrase)return
+ await lockTask('purgeGrade',async()=>{
+  cleaning=true
+  try{
+   await finishHeadWrites()
+   const result=await cloud.purgeGrade(request.target,request.pin,{criteria:request.criteria})
+   if(result.verified){
+    const key=gradeKey(request.target),copy=headCopies.get(key)
+    try{if(copy)await (await copy.device).save(null)}
+    catch(e){result.local={status:'failed',message:e.message};result.verified=false}
+    if(result.verified){
+     watcher?.clear()
+     headCopies.delete(key);gradeSessions.delete(key)
+     s=init();inbox=initialInbox();cache=new Map()
+     history=[];future=[];recent=[];lastChanges=[];dirty=false;serial=0;focusClass=0
+     $('#roomNotice')?.remove()
+     go(0)
+    }
+   }
+   purgeReport(result,request.target)
+  }catch(e){
+   purgeNext()
+   message(e.message)
+  }finally{request.pin='';cleaning=false}
+ })
+}
+function purgeReport(result,target){
+ const labels={deleted:'삭제됨',none:'원래 없음',failed:'실패',skipped:'건너뜀'}
+ const row=(label,item)=>'<li class="'+(item.status==='failed'?'danger':'')+'"><span>'+esc(label)+'</span><b>'+labels[item.status]+(item.message?'('+esc(item.message)+')':'')+'</b></li>'
+ const reg=result.registrar
+ dialog('삭제 결과','<h3>'+esc(purgeLabel(target))+'</h3><ul>'+
+  result.rooms.map(r=>row(r.prev+'반',r)).join('')+row('부장 작업본',result.work)+
+  row('학교 등록 정보 · 반 목록',reg.routes)+row('학교 등록 정보 · 저장 현황',reg.progress)+
+  reg.login.filter(r=>r.status!=='none').map(r=>row(r.prev+'반 담임 로그인 별칭',r)).join('')+
+  result.criteria.map((r,i)=>row('분류 항목 설정 · '+(i?'학교':'부장'),r)).join('')+
+  row('부장 학급 목록',result.directory)+(result.local?row('이 기기에서 지우기',result.local):'')+'</ul>'+
+  '<p class="hint">남아 있는 것: 담임 로그인 정보(학생 정보 없음), 학교 검색 등록, 내려받은 파일(작업 파일·엑셀·PDF)과 다른 기기에 저장된 중간 저장. 담임 선생님은 ‘이 기기에서 지우기’로, 부장은 ‘자료 정리’의 ‘이 기기에서 지우기’로 각자 지우고, 내려받은 파일은 직접 삭제해 주세요.</p>',
+  btn('cancel','닫기')+(result.verified?'':btn('purgeNext','다시 시도','','primary')),'cleanup')
+ if(result.verified)modal.addEventListener('close',()=>{if(head()&&gradeKey(scope)===gradeKey(target))resumeGrade()},{once:true})
+}
+const forgetRoomNote='<p>이 브라우저에 중간 저장한 내용과 학급 연결 정보가 사라집니다. 학교에 저장한 자료는 유지되지만 동기화하지 않은 내용은 사라집니다. 다시 열 때 담임 비밀번호가 필요합니다.</p>'
+async function forgetCleared(){
+ const device=modal.querySelector('[data-act=forgetCleared]')?.device
+ if(!device)return
+ await lockTask('forgetCleared',async()=>{
+  await device.save(null)
+  modal.close()
+  toast('이 기기의 저장 내용을 지웠습니다.')
+ })
+}
 function forgetRoom(){
  if(!teacher()||!drafts.storage)return
- dialog('이 기기의 저장 내용 지우기','<p>이 브라우저에 중간 저장한 내용과 학급 연결 정보가 사라집니다. 학교에 저장한 자료는 유지되지만 동기화하지 않은 내용은 사라집니다. 다시 열 때 담임 비밀번호가 필요합니다.</p>',finish('forgetConfirm','이 기기에서 지우기'))
+ dialog('이 기기의 저장 내용 지우기',forgetRoomNote,finish('forgetConfirm','이 기기에서 지우기'))
 }
-async function forgetConfirm(){
- await lockTask('forgetConfirm',async()=>{
+async function forgetTeacher(){
+ cleaning=true
+ try{
   drafts.cancel()
   await teacherSync.idle
   await drafts.storage.save(null)
   switchRole('home')
- })
+ }finally{cleaning=false}
+}
+async function forgetConfirm(){
+ await lockTask('forgetConfirm',forgetTeacher)
 }
 function reviewMissing(){
  const n=s.people.filter(p=>!p.sex).length
@@ -1800,6 +1960,7 @@ async function sendRoom(){
   if(sent.merged){s={...sent.state,room:s.room};syncIds()}
   syncNotice(roomName(s.room)+' 제출 완료',sent.incoming?'두 화면의 변경을 합쳤습니다. 같은 항목은 최신 저장값을 반영했습니다.':'부장 화면에 전달했습니다.','sent')
   drafts.attach(device)
+  unsavedAt=0
   dirty=false;modal.close();render()
   toast(roomName(s.room)+' '+s.people.length+'명 · 저장과 제출을 완료했습니다.')
  })
@@ -1853,9 +2014,9 @@ function renderInbox(){
  const pending=pendingRooms(),errors=[headCopy().syncError,inbox.message,...inbox.items.filter(v=>v.notice).map(v=>v.room.prev+'반 '+v.notice),...inbox.failures.map(f=>f.room.prev+'반 '+f.message)].filter(Boolean)
  const status=inbox.loading&&!inbox.stamp?'확인 중…':inbox.stamp?showTime(inbox.stamp)+' 확인':''
  const choices='<div class="row"><select aria-label="학년도" id="syncYear">'+openYears(scope.year)+'</select><select aria-label="기존 학년" id="syncGrade">'+openGrades(scope.year,scope.grade)+'</select><b>'+inboxCounts()+'</b>'+btn('interim','중간 현황 출력','print','soft')+'</div>'
- const actions='<div class="row"><small>'+status+'</small>'+(inbox.authError?btn('renew','다시 인증','lock','primary'):btn('refresh','새로고침','','',inbox.loading?'disabled':''))+(inbox.items.length?btn('resetClass','담임 비밀번호 초기화','lock'):'')+btn('schoolSettings','학교 설정 · 학년 개설','settings')+btn('sharedAddress','학교 공통 주소','copy','soft')+'</div>'
+ const actions='<div class="row"><small>'+status+'</small>'+(inbox.authError?btn('renew','다시 인증','lock','primary'):btn('refresh','새로고침','','',inbox.loading?'disabled':''))+(inbox.items.length?btn('resetClass','담임 비밀번호 초기화','lock'):'')+btn('schoolSettings','학교 설정 · 학년 개설','settings')+(!practice?btn('cleanup','자료 정리','trash'):'')+btn('sharedAddress','학교 공통 주소','copy','soft')+'</div>'
  const rooms=progressRows().map(([room,status,count,time],i)=>'<div class="'+(status==='제출 완료'?'received':status==='입력 전'?'':'waiting')+'"><b>'+room+'</b><span>'+status+'</span><small>'+count+' · '+time+'</small>'+btn('manageRoom:'+(i+1),'관리','edit','manage-room','aria-label="'+room+' 관리"')+'</div>').join('')
- box.innerHTML='<div class="apart">'+choices+actions+'</div>'+(errors.length?'<p role="alert" class="danger">'+esc(errors.join(' '))+'</p>':'')+
+ box.innerHTML=(sharedPc()?'<p class="warnings">공용 PC 모드 · 나갈 때 이 기기의 부장 작업 복사본을 지워요. 작업 파일(.json)·엑셀·PDF는 직접 지워 주세요.</p>':'')+'<div class="apart">'+choices+actions+'</div>'+(errors.length?'<p role="alert" class="danger">'+esc(errors.join(' '))+'</p>':'')+
   schoolSearchNote()+
   (rooms?'<div class="submission-list">'+rooms+'</div>':!errors.length&&inbox.stamp?'<p>모든 담임에게 같은 학교 공통 주소를 알려 주세요. 담임이 저장하면 반별 명단이 이곳에 모입니다.</p>':'')+
   (pending.length?'<div class="apart"><p>'+pending.map(item=>item.room.prev+'반').join(', ')+'의 새 저장본이 있습니다.</p>'+btn('acceptRooms','최신 저장본 반영','check','primary')+'</div>':'')
@@ -2003,6 +2164,8 @@ async function restoreHead(copy,auth){
   copy.error=e.message
   if(!local.work)throw e
  }
+ // A previously synchronized copy must not repopulate a cleared grade.
+ if(!remote&&!copy.error&&local.baseId&&!local.unsynced)return null
  const pending=local.work&&(local.unsynced||!local.workId)
  copy.base=local.baseId||null
  let chosen=local
@@ -2044,7 +2207,7 @@ async function resumeGrade(){
  }
 }
 function checkpointHead(){
- if(practice||!head()||!headAuth)return
+ if(cleaning||practice||!head()||!headAuth)return
  const key=gradeKey(scope),copy=headCopy(),auth=headAuth
  copy.pending++
  headStatus(copy)
@@ -2160,6 +2323,7 @@ function trackHeadEdits(current){
  })
 }
 function sendHeadEdits(){
+ if(cleaning)return
  const copy=headCopy(),target=inbox,auth=headAuth,boxes=cache
  if(copy.sending||!copy.edits.length||!auth||!navigator.onLine)return
  const sent=[]
@@ -2210,7 +2374,7 @@ function attachClassIds(items){
 }
 
 function applyIncoming(){
- if(practice||!head()||headCopy().conflict||headCopy().sending||headCopy().edits.length||s.demo)return
+ if(cleaning||practice||!head()||headCopy().conflict||headCopy().sending||headCopy().edits.length||s.demo)return
  const pending=pendingRooms()
  if(!pending.length||$('#walkthrough'))return
  if(!s.source&&(s.people.length||dirty))return
@@ -2312,7 +2476,7 @@ function teacherSaved(result,explicit){
 }
 let checking=false,connectionError=false,lastBackgroundCheck=0
 async function liveCheck(force=false){
- if(practice||checking||!navigator.onLine||role==='home')return
+ if(practice||cleaning||modal.matches('.cleanup[open]')||checking||!navigator.onLine||role==='home')return
  if(document.hidden){
   if(!head()||Date.now()-lastBackgroundCheck<12000)return
   lastBackgroundCheck=Date.now()
@@ -2327,7 +2491,7 @@ async function liveCheck(force=false){
     const changes=watcher.changes(cloud.watchTargets(teacherSync.auth),force)
     if(changes?.size===0){updateReceived();return}
    }
-   const ready=()=>active===session&&teacher()&&!drafts.busy&&!drafts.problem&&!$('#handoff')&&!$('#walkthrough')&&
+   const ready=()=>!cleaning&&!unsavedAt&&active===session&&teacher()&&!drafts.busy&&!drafts.problem&&!$('#handoff')&&!$('#walkthrough')&&
     (!modal.open||modal.matches('.record,.grid-dialog,.ranking:not(.drag-rank)'))
    await teacherSync.pull(ready,(auth,previous,delta)=>{
     if(delta?.changed){
@@ -2367,7 +2531,7 @@ async function liveCheck(force=false){
 }
 
 async function refresh(changed=null){
- if(practice||!headAuth||inbox.loading||headCopy().loading||headCopy().sending||$('#walkthrough'))return
+ if(practice||cleaning||modal.matches('.cleanup[open]')||!headAuth||inbox.loading||headCopy().loading||headCopy().sending||$('#walkthrough'))return
  const target=inbox,writes=target.writes
  target.loading=true
  target.lastAttempt=Date.now()
@@ -2680,7 +2844,7 @@ const acts={
  continueGuide,schoolSettings,saveProfile,newSchool,registerSchool,joinSchool,goSchool,anotherSchool:()=>location.assign(location.pathname),retrySchool:()=>location.reload(),
  staffAddress:()=>showAddress(registration,!!firebase.tenant,firebase.profile?.name||''),
  checkPin,pinSettings:()=>gate(true),enterHead:()=>gate(),leave,
- startRoom,newRoom,openCloudRoom,otherDevice,forgetRoom,forgetConfirm,draft:()=>drafts.save(true),interim,sendRoom,roomSave:saveRoom,backupRoom:chooseRoom,unlockRoom,downloadRoom,
+ startRoom,newRoom,openCloudRoom,otherDevice,forgetRoom,forgetConfirm,forgetCleared,draft:saveDraft,interim,sendRoom,roomSave:saveRoom,backupRoom:chooseRoom,unlockRoom,downloadRoom,
  refresh,renew,renewAccess,resetClass,issueTemporary,sharedAddress,copySchool,acceptRooms:()=>{try{mergeInbox()}catch(e){message(e.message)}},join:()=>$('#rooms').click(),
  combine:()=>{remember(false,false);s=collection.state;collection=null;syncIds();modal.close();go(0);toast(s.people.length+'명으로 명단을 합쳤습니다.')},
  quickRules,tryRule,applyRevision,
@@ -2702,7 +2866,7 @@ const acts={
   else {byRank=false;sortByClass=!sortByClass}
   render()
  },report:statistics,
- headSync,keepHead:()=>chooseHead(true),takeHead:()=>chooseHead(false),tab:go,load:()=>$('#load').click(),save,excel:()=>$('#excel').click(),add:()=>studentForm(),edit:studentForm,
+ cleanup,purgeNext,purgeConfirm,purgeGrade,forgetHead,headSync,keepHead:()=>chooseHead(true),takeHead:()=>chooseHead(false),tab:go,load:()=>$('#load').click(),save,excel:()=>$('#excel').click(),add:()=>studentForm(),edit:studentForm,
  paste:()=>dialog('표 붙여넣기','<p>엑셀에서 명단을 복사해 붙여넣으세요. 이름만 한 줄에 한 명씩 입력해도 됩니다.</p><textarea id="pasted" autofocus rows="9" placeholder="이름&#9;성별&#9;기존 반&#10;김지우&#9;여&#9;1"></textarea>',finish('pasted','열 확인')),
  pasted:()=>{const t=$('#pasted').value;if(!t.trim())return message('명단을 붙여넣어 주세요.');readFiles([new File([t],'붙여넣기.tsv')])},
  template:()=>workbook(true),
@@ -2725,7 +2889,7 @@ const acts={
  },
  focus:c=>{focusClass=focusClass===c?0:c;results();window.scrollTo(0,0)},
  plan:i=>{recent=[];lastChanges=[];s.active=i;checkpointHead();focusClass=0;results()},
- print:printPlan,doPrint:()=>output($('#printType').value),statsPrint:()=>output('stats'),statsExcel:()=>workbook(false,true),export:()=>dialog('엑셀로 저장','<p>현재 '+(s.active+1)+'안의 전체 배정표, 반별 현황, 각 반 명단을 시트로 나눠 저장합니다.</p><label class="row"><input type="checkbox" id="includeDetails"> 점수·학생 특성·메모와 상세 통계 포함하기</label>',finish('xlsx','엑셀 저장')),
+ print:printPlan,doPrint:()=>output($('#printType').value),statsPrint:()=>output('stats'),statsExcel:()=>workbook(false,true),export:exportDialog,exportInfo:exportDialog,
  xlsx:()=>workbook(false)
 }
 document.addEventListener('click',async e=>{
@@ -2796,7 +2960,7 @@ document.addEventListener('change',e=>{
 document.addEventListener('keydown',e=>{
  if(e.isComposing||e.keyCode===229||$('#handoff')?.open)return
  if(!practice&&teacher()&&!modal.dataset.busy&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){
-  e.preventDefault();drafts.save(true);return
+  e.preventDefault();saveDraft();return
  }
  if(e.key==='Enter'&&manual.enter(e)){e.preventDefault();return}
  if(e.key==='Enter'&&e.target.id==='assigned'){e.preventDefault();massEdit(true);return}
@@ -2847,7 +3011,7 @@ document.addEventListener('keydown',e=>{
 })
 window.addEventListener('pagehide',e=>{if(!practice&&e.persisted&&role!=='home')switchRole('home')})
 if(practice)window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
-window.addEventListener('beforeunload',e=>{if(!practice&&(modal.matches('[open].mark-grid')&&openMarks?.dirty()||(teacher()?drafts.busy:headSavePending()||[...headCopies.values()].some(c=>c.sending)||manual.hasEdits()))){e.preventDefault();e.returnValue=''}})
+window.addEventListener('beforeunload',e=>{if(!practice&&(modal.matches('[open].mark-grid')&&openMarks?.dirty()||(teacher()?drafts.busy||sharedPc()&&unsavedAt:cleaning||headSavePending()||[...headCopies.values()].some(c=>c.sending)||manual.hasEdits()))){e.preventDefault();e.returnValue=''}})
 if(practice){
  if(tour){
   document.body.classList.add('full-tour')

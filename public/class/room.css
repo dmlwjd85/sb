@@ -993,3 +993,21 @@ body[data-role=head] .bar #files .square{min-width:30px;padding:0 4px}
 .bar .bichum img{display:none}
 @media(max-width:1340px){body:not([data-role=home]) .bar .bichum{display:none}}
 @media(max-width:640px){[data-practice] .bar .bichum{display:none}}
+
+/* Session-only shared computer setting and grade cleanup */
+.paper .shared-pc{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:3px 9px;margin:14px auto 0;width:fit-content;color:#2d5447;cursor:pointer;font-size:14px;line-height:1.45;word-break:keep-all}
+.shared-pc small{grid-column:2;color:#53645b;font-weight:450;font-size:12px}
+.paper .shared-pc+.save-note{margin-top:10px}
+.cleanup section+section{border-top:1px solid var(--line);margin-top:20px;padding-top:20px}
+.cleanup h3{margin:0 0 8px;font-size:17px}
+.cleanup p{margin:10px 0 14px;line-height:1.65;word-break:keep-all}
+.cleanup .pin-fields .row{display:flex;flex-direction:row;align-items:center;gap:8px;letter-spacing:normal}
+.cleanup .pin-fields input[type=checkbox]{min-height:auto}
+.cleanup .warnings.danger{color:#9f2d27;background:#fff0ec}
+.cleanup [data-act=purgeGrade]{color:white;background:#ae312a;border-color:#ae312a}
+.cleanup label[for=purgePhrase]{font-size:18px;display:block;margin:14px 0 8px}
+#purgePhrase{width:100%}
+.cleanup ul{padding:0;margin:10px 0}
+.cleanup li{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line);gap:12px;font-size:15px}
+.cleanup li span{flex:none}
+.cleanup li b{text-align:right;word-break:keep-all}

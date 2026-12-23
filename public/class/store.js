@@ -23,26 +23,44 @@ export function firestore(config,send=fetch){
   throw Error('저장소가 응답하지 않습니다. 잠시 후 다시 시도하세요.')
  }
  const readRecord=(doc,field)=>{
-  const str=doc?.fields?.[field]?.stringValue
-  if(!str)return doc?{record:null,revision:doc.updateTime}:null
-  return {record:JSON.parse(str),revision:doc.updateTime}
+  const value=doc?.fields?.[field]
+  if(!value)return doc?{record:null,revision:doc.updateTime}:null
+  // A malformed field is not evidence that the data was removed.
+  if(!value.stringValue)throw Error('저장한 자료를 확인할 수 없습니다.')
+  const record=JSON.parse(value.stringValue)
+  if(record==null)throw Error('저장한 자료를 확인할 수 없습니다.')
+  return {record,revision:doc.updateTime}
  }
  function at(path,field){
   const mask='mask.fieldPaths='+field
+  const name='projects/'+config.projectId+'/databases/(default)/documents/'+path
+  const read=async token=>readRecord(await request(token,path+'?'+mask),field)
   return {
    // Read only Firestore metadata between updates. This mask omits the
    // encrypted roster and any fields belonging to other apps.
    async version(token){
     return (await request(token,path+'?mask.fieldPaths=classNoteWake'))?.updateTime
    },
-   async read(token){
-    return readRecord(await request(token,path+'?'+mask),field)
+   read,
+   // Omitting just this field from a masked update removes it. Never
+   // delete the document, which may be shared with another application.
+   async clear(token,check){
+    if(!/^classNote\w+$/.test(field))throw Error('삭제할 항목을 확인하세요.')
+    for(let attempt=0;attempt<2;attempt++){
+     const saved=await read(token)
+     if(saved?.record==null)return false
+     check?.(saved.record)
+     const write={update:{name,fields:{}},updateMask:{fieldPaths:[field]},currentDocument:{updateTime:saved.revision}}
+     try{
+      await request(token,':commit',{data:{writes:[write]}})
+      return true
+     }catch(e){if(!e.conflict||attempt)throw e}
+    }
    },
    async write(token,record,revision,{existing=false}={}){
     const value=JSON.stringify(record)
     if(new TextEncoder().encode(value).length>950000)throw Error('한 반의 저장 크기를 초과했습니다. 메모 길이와 명단을 확인하세요.')
     const currentDocument=existing?{exists:true}:revision?{updateTime:revision}:{exists:false}
-    const name='projects/'+config.projectId+'/databases/(default)/documents/'+path
     const update={name,fields:{[field]:{stringValue:value}}}
     const updateMask={fieldPaths:[field]}
     const doc=await request(token,':commit',{data:{writes:[{update,updateMask,currentDocument}]}})
