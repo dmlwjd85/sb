@@ -179,7 +179,7 @@ const originText=p=>fmtClass(p.prev)
 const teacherTitles=['우리 반 명단','우리 반 조건']
 const teacherActions=new Set(('leave tab load draft otherDevice forgetRoom forgetConfirm sendRoom backupRoom roomSave ranks downloadRoom unlockRoom excel add edit paste pasted template order rule unrule fix unfix undo redo submit nextStudent again delete cancel resolve fast namesOnly startGuide openMissing batchTraits setTraits lines fillNames applyGrid headerRow sheet allSheets import').split(' '))
 const schoolActions=new Set(['lookup','searchSchools','chooseSchool','pickSearchRoom','searchHead','unlockSearch','continueGuide','newSchool','registerSchool','joinSchool','goSchool','staffAddress','anotherSchool','retrySchool'])
-const homeActions=new Set(['forgetCleared','startRoom','newRoom','openCloudRoom','enterHead','checkPin','cancel'])
+const homeActions=new Set(['firstGuide','forgetCleared','startRoom','newRoom','openCloudRoom','enterHead','checkPin','cancel'])
 const exerciseActions=new Set(('practiceTeacher practiceHead practiceAgain practiceReceive practiceFit practiceSize').split(' '))
 const practiceDenied=new Set(('join combine backupRoom downloadRoom unlockRoom excel load paste pasted import template save sharedAddress copySchool resetClass issueTemporary refresh renew renewAccess acceptRooms enterHead checkPin pinSettings startRoom newRoom storedRoom openCloudRoom changeClassPin rotateClass sendRoom reset export xlsx saveForm customTemplate fillTemplate saveTemplate loadTemplate refreshTemplates deleteTemplate statsExcel demo example cleanup purgeNext purgeConfirm purgeGrade forgetHead forgetCleared').split(' '))
 function canUse(act){
@@ -421,6 +421,42 @@ function showAddress(code,isCampus,name,created=false){
   (isCampus?'<label>학교 코드<input readonly value="'+esc(code)+'"></label>':'')+
   '<p class="hint">주소를 즐겨찾기에 저장하고 교직원에게만 공유하세요. 주소를 가진 사람은 빈 반을 등록할 수 있습니다. 부장 비밀번호는 공유하지 마세요.</p>',
   btn('copySchool','주소 복사','copy',created?'soft':'primary')+(created?'<a class="campus-go" href="'+esc(url)+'">우리 학교 입장</a>':btn('cancel','닫기')),'school-address')
+}
+// Keep the welcome preference in this browser only. It contains no school or account data.
+const introPreference='sbClassSkipIntro'
+function skipIntro(){
+ try{return localStorage.getItem(introPreference)==='1'}catch{return false}
+}
+function firstGuide(){
+ if(practice||role!=='home'||schoolError||modal.open)return
+ const connected=registration||schoolLabel
+ const section=(title,ic,steps)=>'<section><h3>'+icon(ic)+title+'</h3><ul>'+steps.map(line=>'<li>'+line+'</li>').join('')+'</ul></section>'
+ dialog('처음 오신 선생님께',
+  section('담임 선생님','edit',[
+   (connected?'담임 선생님':'학교 검색')+' → 현재 학년·반 선택',
+   '첫 입장 비밀번호 입력 → 담임 비밀번호 설정 <small>(처음 한 번)</small>',
+   '명단·조건 입력 → 중간 저장 <small>(제출은 선택)</small>'
+  ])+
+  section('부장 선생님','users',[
+   ...(connected?[]:['새 학교는 마스터가 발급한 개설 코드로 등록']),
+   '<strong>첫 입장 비밀번호</strong> <small>(숫자 6~12자리)</small> 설정 → 담임에게 공유',
+   connected?'부장 선생님 → 배정 비밀번호 입력 → 명단 수합':'학교 검색 → 부장 입장 → 명단 수합',
+   '자동 반배정 → 조정 → 결과표 출력'
+  ])+
+  '<p>학교 등록 시 공통 주소와 <strong>학교 코드(32자)</strong>가 자동 발급됩니다.</p>'+
+  '<small id="introWarning" role="status" hidden>이 브라우저에서 설정을 저장할 수 없어요.</small>',
+  '<label><input type="checkbox" id="skipIntro">다음부터 열지 않기</label>'+btn('cancel','확인','','primary','autofocus'),'first-guide')
+ const skip=$('#skipIntro')
+ skip.checked=skipIntro()
+ skip.onchange=()=>{
+  try{
+   if(skip.checked)localStorage.setItem(introPreference,'1')
+   else localStorage.removeItem(introPreference)
+  }catch{
+   skip.checked=skipIntro()
+   $('#introWarning').hidden=false
+  }
+ }
 }
 function portal(){
  document.title='역할 선택 · 쨈\'s 반배정 노트'
@@ -2952,7 +2988,7 @@ const acts={
   showGuide('grid',$('#batchNames'))
  },openMissing:manual.openMissing,lines:manual.lines,fillNames:manual.fillNames,applyGrid:manual.applyGrid,resolve:manual.resolve,
  lookup,searchSchools,chooseSchool,pickSearchRoom,searchHead:()=>searchForm(null,'head'),unlockSearch,
- continueGuide,schoolSettings,saveProfile,newSchool,registerSchool,joinSchool,goSchool,anotherSchool:()=>location.assign(location.pathname),retrySchool:()=>location.reload(),
+ firstGuide,continueGuide,schoolSettings,saveProfile,newSchool,registerSchool,joinSchool,goSchool,anotherSchool:()=>location.assign(location.pathname),retrySchool:()=>location.reload(),
  staffAddress:()=>showAddress(registration,!!firebase.tenant,firebase.profile?.name||''),
  checkPin,pinSettings:()=>gate(true),enterHead:()=>gate(),leave,
  startRoom,newRoom,openCloudRoom,otherDevice,forgetRoom,forgetConfirm,forgetCleared,draft:saveDraft,interim,sendRoom,roomSave:saveRoom,backupRoom:chooseRoom,unlockRoom,downloadRoom,
@@ -3143,4 +3179,5 @@ if(practice){
  render()
  if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'}).catch(()=>{})
  readInvite()
+ if(!skipIntro())firstGuide()
 }
