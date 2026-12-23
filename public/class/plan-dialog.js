@@ -1,3 +1,4 @@
+import {balanceChecks,sportModes} from './balance-options.js'
 import {headCount} from './engine.js'
 import {captureSettings} from './plan-settings.js'
 import {groupFor,planLabel,planNumber} from './plan-sets.js'
@@ -11,8 +12,6 @@ export function planDialog(s,{dialog,btn,opt,esc,fullname,message},preset={}){
  if(preset.head!==undefined)cfg.head=preset.head
  if(preset.placements)cfg.placements=preset.placements
  const people=new Map(s.people.map(p=>[p.id,p]))
- const flags={sex:'남녀 균형',score:'성적 균형',prev:'기존 반 분산',past:'5학년 반 분산',tags:'학생 특성 분산',names:'동명이인 분리',ignoreOut:'전출 예정 별도 계산'}
- const modes={even:'골고루 분산',split:'두 종목을 서로 다른 반에',team:'같은 종목끼리 다른 반에',none:'적용 안 함'}
  const options=(n,unit,value)=>Array.from({length:n},(_,i)=>opt(i+1,(i+1)+unit,value)).join('')
  const field=(title,id,html)=>'<label>'+title+'<select id="'+id+'">'+html+'</select></label>'
  const full=s.plans.length>=3
@@ -24,9 +23,8 @@ export function planDialog(s,{dialog,btn,opt,esc,fullname,message},preset={}){
   '<p class="variant-note"><b>'+planLabel(s)+'</b>의 조건을 복사했습니다. 기존 배정안과 이동 고정은 그대로 남습니다.</p>'+
   '<div class="variant-fields">'+field('학급 수','newCount',counts)+field('반별 최대 인원','newCap',opt(0,'자동',b.cap)+options(60,'명',b.cap))+
   field('부장님 반','newHead','')+'</div><div id="planEstimate" role="status"></div>'+
-  '<h3>배정 기준</h3><div class="variant-flags">'+Object.entries(flags).map(([key,label])=>
-   '<label><input type="checkbox" data-variant="'+key+'" '+(b[key]?'checked':'')+'>'+label+'</label>').join('')+'</div>'+
-  field('축구·배구','newSport',Object.entries(modes).map(([key,label])=>opt(key,label,b.sport)).join(''))+
+  '<h3>배정 기준</h3><div class="variant-flags">'+balanceChecks(b,true)+'</div>'+
+  field('축구·배구','newSport',Object.entries(sportModes).map(([key,label])=>opt(key,label,b.sport)).join(''))+
   '<details id="variantMore"><summary>학생별 지정 반 · 함께 · 분리 조건</summary>'+
    '<p class="hint">명단에 있는 함께·분리 조건 '+s.rules.length+'건과 부장님 반 필수 조건은 유지합니다. 여기서 추가한 조건은 새 안에만 적용됩니다.</p>'+
    '<div class="variant-add"><select id="newKind" aria-label="조건 종류">'+opt('same','함께 배정')+opt('apart','분리 배정')+opt('fixed','지정 반')+opt('lead','부장님 반')+'</select>'+

@@ -1,6 +1,6 @@
 import {planContext} from './plan-settings.js'
 import {dimensions,measurements,markedForHead} from './criteria.js'
-export const tags={multi:'다문화',special:'특수교육 대상',high:'생활 지원 집중',mid:'생활 지원 일반',support:'학습 지원',model:'모범 행동',soccer:'축구',volley:'배구',out:'전출 예정'}
+export const tags={multi:'다문화',special:'특수교육 대상',high:'생활지도 필요 상',mid:'생활지도 필요 중',support:'학습 지원',model:'모범 행동',soccer:'축구',volley:'배구',out:'전출 예정'}
 const basics={name:'이름',sex:'성별',grade:'학년',prev:'기존 반',num:'번호',score:'점수',rank:'학급 순위(석차)',past:'5학년 때 반',note:'메모'}
 export const fields={...basics,...tags,life:'생활지도 등급',sport:'운동부',labels:'특성 묶음',apart:'떨어뜨릴 학생',together:'같이 둘 학생',fixed:'지정 반'}
 export const clean=v=>String(v??'').trim()
@@ -11,9 +11,9 @@ const aliases={
  fixed:'지정반 지정학급',
  multi:'다문화 다문화학생 다문화가정 다문화여부',
  special:'특수 특수학생 특수교육 특수교육대상자 특수반 특수교육대상 특수학급 통합학급',
- high:'생활지원집중 생활상 생활지도상 생활지도어려움 생활지도상더어려움',
- mid:'생활지원일반 생활중 생활지도중',
- life:'생활지도 생활 생활지도등급 생활등급 생활지도수준',
+ high:'생활지도필요상 생활지도지원집중 생활지원집중 생활집중 생활상 생활지도상 생활지도어려움 생활지도상더어려움',
+ mid:'생활지도필요중 생활지도지원일반 생활지원일반 생활일반 생활중 생활지도중',
+ life:'생활지도필요 생활지도 생활 생활지도등급 생활등급 생활지도수준',
  support:'학습부진 학습지원 기초학력 기초학력부진 학력부진 부진 학습지원대상',
  model:'모범행동 모범 모범학생 모범상 모범생',
  soccer:'축구 축구부 축구선수',
@@ -113,7 +113,7 @@ export function flags(read){
  const life=norm(read('life'))
  if(life.startsWith('상')||life==='어려움')selected.add('high')
  else if(life.startsWith('중'))selected.add('mid')
- for(const label of (read('sport')+' '+read('labels')).replace(/생활지도\s+/g,'생활지도').replace(/전출\s+예정/g,'전출예정').split(/[,，·\s;|/]+/)){
+ for(const label of (read('sport')+' '+read('labels')).replace(/생활\s*(?:지도\s*)?(?:필요|지원)?\s*(?:집중|일반|상|중|어려움)/g,v=>v.replace(/\s/g,'')).replace(/전출\s+예정/g,'전출예정').split(/[,，·\s;|/]+/)){
   const key=keyOf(label)
   if(Object.hasOwn(tags,key))selected.add(key)
  }

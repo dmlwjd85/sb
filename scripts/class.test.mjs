@@ -1458,3 +1458,43 @@ test('전출 별도 계산과 과거에 저장된 25번에 관계없이 새 번�
   }
  }
 })
+
+test('학생 카드의 성별 배경, 생활지도 색상, 조건을 숨긴 경우와 미입력을 구분한다',async()=>{
+ const {nameBadge}=await import('../public/class/card-labels.js')
+ const p={name:'가상<학생>',sex:'여',tags:['high']}
+ assert.match(nameBadge(p),/girl care-high/)
+ assert.match(nameBadge(p),/생활지도 필요 상/)
+ assert.doesNotMatch(nameBadge(p),/<학생>/)
+ assert.doesNotMatch(nameBadge(p,false),/care-high|생활지도/)
+ assert.match(nameBadge({...p,sex:'남',tags:['mid']}),/boy care-mid/)
+ assert.match(nameBadge({...p,sex:'',tags:[]}),/unknown.*성별 미입력/)
+})
+test('줄인 태그에 전체 명칭과 숨은 항목, 이름, 등급을 안전하게 표시한다',async()=>{
+ const {shortFlags}=await import('../public/class/card-labels.js')
+ const p={id:1,tags:['high','special','model'],marks:{rlife:3}}
+ const state={criteria:{advanced:true},rules:[{a:1,b:2,same:true}]}
+ const result=shortFlags(state,p,0,()=>({name:'가상"친구'}))
+ assert.match(result,/data-tag-tip="특수교육 대상  \/  모범 행동  \/  생활 습관 3등급  \/  함께 · 가상&quot;친구"/)
+ assert.equal(result.match(/class="short-tag /g).length,2)
+ assert.doesNotMatch(result,/생활지도 필요 상/)
+})
+test('기존 생활 지원 집중·일반과 생활지도 필요 상·중은 같은 특성으로 불러온다',async()=>{
+ const {keyOf,flags}=await import('../public/class/engine.js')
+ for(const [key,old,now] of [['high','생활 지원 집중','생활지도 필요 상'],['mid','생활 지원 일반','생활지도 필요 중']]){
+  for(const header of [old,now]){
+   assert.equal(keyOf(header),key)
+   assert.deepEqual(flags(k=>k==='labels'?header:''),[key])
+  }
+ }
+})
+test('추천 조건 여섯 가지를 기본 체크하고 다른 안에서는 선택을 그대로 이어받는다',async()=>{
+ const {balanceChecks,defaultBalance}=await import('../public/class/balance-options.js')
+ const form=balanceChecks(defaultBalance)
+ assert.equal(form.match(/checked/g).length,6)
+ assert.equal(form.match(/\(추천\)/g).length,6)
+ assert.doesNotMatch(form,/data-balance="score" checked/)
+ const saved=balanceChecks({...defaultBalance,score:true,names:false},true)
+ assert.match(saved,/data-variant="score" checked/)
+ assert.doesNotMatch(saved,/data-variant="names" checked/)
+ assert.ok(defaultBalance.names)
+})

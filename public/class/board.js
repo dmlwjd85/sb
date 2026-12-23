@@ -15,14 +15,44 @@ export function enableBoard(root, place, check) {
       output.classList.toggle('reading-student',!!text)
     }
   }
-  function hover(e) {
-    if (!drag) readout(student(e.target)?.dataset.detail)
+  // Keep the full text outside the clipped grid cells. It must never catch a drop.
+  let tip,anchor
+  function hideTip(){
+    tip?.remove()
+    tip=anchor=null
   }
+  function hover(e) {
+    if(drag)return
+    const card=student(e.target)
+    readout(card?.dataset.detail)
+    const tag=e.type==='focusin'?card?.querySelector('[data-tag-tip]'):e.target.closest('[data-tag-tip]')
+    if(tag===anchor)return
+    hideTip()
+    if(!tag||e.pointerType==='touch')return
+    anchor=tag
+    tip=document.createElement('div')
+    tip.className='tag-tooltip'
+    tip.setAttribute('role','tooltip')
+    tip.textContent=tag.dataset.tagTip
+    root.append(tip)
+    const rect=tag.getBoundingClientRect()
+    const left=Math.max(6,Math.min(innerWidth-tip.offsetWidth-6,rect.right-tip.offsetWidth))
+    const above=rect.top-tip.offsetHeight-6
+    tip.style.left=left+'px'
+    tip.style.top=(above>=4?above:rect.bottom+6)+'px'
+  }
+  root.addEventListener('focusout',hideTip)
+  root.addEventListener('pointerout',e=>{
+    if(anchor&&!anchor.contains(e.relatedTarget))hideTip()
+  })
+  window.addEventListener('scroll',hideTip,true)
+  window.addEventListener('resize',hideTip)
   root.addEventListener('focusin',hover)
   root.addEventListener('pointerover',hover)
   root.addEventListener('pointerleave',()=>{if(!drag)readout()})
 
   function cancel() {
+    hideTip()
     if (!drag) return
     const {item,ghost,pointer,target,frame} = drag
     drag = null
@@ -87,6 +117,7 @@ export function enableBoard(root, place, check) {
 
   document.addEventListener('pointerdown',()=>{suppressClick=false},true)
   root.addEventListener('pointerdown',e=>{
+    hideTip()
     if (drag || !e.isPrimary || e.button !== 0) return
     const item = student(e.target)
     if (!item || item.dataset.fixed === 'yes') return
@@ -125,7 +156,7 @@ export function enableBoard(root, place, check) {
   root.addEventListener('pointercancel',cancel)
   window.addEventListener('blur',cancel)
   document.addEventListener('keydown',e=>{
-    if(drag && e.key==='Escape'){e.preventDefault();cancel()}
+    if(e.key==='Escape'){e.preventDefault();cancel()}
   })
   document.addEventListener('click',e=>{
     if(suppressClick && e.detail!==0){

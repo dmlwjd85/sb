@@ -5,7 +5,7 @@ body,h1,h2,h3,p{margin:0}body{padding-bottom:38px}
 [hidden],#printed{display:none!important}
 button,input,select,textarea{font:inherit;color:inherit;letter-spacing:inherit}
 button,input,select,textarea,.search{border:1px solid #d9e1e5;background:white;border-radius:10px;padding:0 14px;min-height:42px;max-width:100%}
-button,select,label.toggle{cursor:pointer}
+button,select,label.balance-check{cursor:pointer}
 button{font-size:15px;display:inline-flex;align-items:center;justify-content:center;gap:7px;font-weight:620;color:#354959;white-space:nowrap;transition:background .15s,border .15s,box-shadow .15s,transform .15s}
 button:hover{background:#f3f8f8;border-color:#b9d1cb}
 button:disabled{opacity:.48;cursor:default}
@@ -65,23 +65,13 @@ small{color:#697d88;font-size:14px;line-height:1.45}
 .card,.classcard{background:white;border:1px solid #e0e6ea;border-radius:18px;box-shadow:0 3px 6px #26495904}
 .quick{padding:24px 30px 27px;margin-top:22px}
 .conditions{display:grid;grid-template-columns:1.06fr 1fr 1fr 1fr;align-items:center;margin-top:21px;gap:0}
-.conditions b,.toggle b{display:flex;align-items:center;gap:7px;font-size:17px;font-weight:680}
-.toggle b .ic{color:#5d7581}
+.conditions b{display:flex;align-items:center;gap:7px;font-size:17px;font-weight:680}
 .countbox{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:5px 15px;padding-right:24px}
 .countbox small{grid-column:1/3}
 .stepper,.group{width:max-content;gap:1px;background:white;border:1px solid var(--line);border-radius:10px;overflow:hidden;padding:2px}
 .stepper select{cursor:pointer;min-height:34px;font-size:15px;border:0;padding:0 2px;font-weight:650}
 .stepper button{color:#087865;background:#eef8f4;min-height:32px;width:32px;border-radius:7px}
-.toggle{display:flex;align-items:center;justify-content:space-between;border-left:1px solid var(--line);padding:4px clamp(12px,2vw,32px);gap:9px;position:relative}
-.toggle:last-child{padding-right:4px}
-.toggle small{display:block;margin-top:7px}
 input[type=checkbox]{accent-color:var(--green);width:18px;min-height:18px;height:18px;cursor:pointer;flex:none}
-.toggle input{position:absolute;right:26px;opacity:0}
-.toggle i{flex:none;width:42px;height:24px;background:#d3dce1;border-radius:15px;padding:3px;transition:.15s}
-.toggle i:before{content:"";display:block;width:18px;height:18px;border-radius:50%;background:white;box-shadow:0 1px 3px #263a4840;transition:.15s}
-.toggle input:checked+i{background:#119780}
-.toggle input:checked+i:before{transform:translateX(18px)}
-.toggle input:focus-visible+i{outline:3px solid #addbd5}
 #foot{margin-top:18px;gap:12px}
 #foot span{color:#667985;font-size:14px;line-height:1.55;gap:7px}
 #foot .ic{color:#679384}
@@ -111,7 +101,7 @@ dialog::backdrop{background:#12263565;backdrop-filter:blur(3px)}
 .dfoot{border-top:1px solid var(--line);justify-content:end;bottom:0}
 .dbody{padding:23px 24px}
 .dbody p{margin:0 0 14px}
-label:not(.row,.toggle,.search){display:grid;gap:7px;color:#465e69;font-size:14px;font-weight:640;min-width:0}
+label:not(.row,.balance-check,.search){display:grid;gap:7px;color:#465e69;font-size:14px;font-weight:640;min-width:0}
 label input,label select{width:100%;font-size:15px;font-weight:450;min-width:0;color:#18333c}
 textarea{width:100%;padding:14px;resize:vertical;line-height:1.6}
 .formgrid,.mapcols,.maptop{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
@@ -153,8 +143,6 @@ textarea{width:100%;padding:14px;resize:vertical;line-height:1.6}
  .bar{grid-template-columns:auto 1fr auto}
  nav{justify-content:center;gap:18px}
  .conditions{grid-template-columns:1fr 1fr;gap:23px 0}
- .toggle:nth-child(odd){border:0;padding-left:0}
- .toggle:nth-child(even){padding-right:0}
  .countbox{display:flex;flex-wrap:wrap}
  .lead{margin-left:5%}
  .art{width:50%}
@@ -196,10 +184,7 @@ textarea{width:100%;padding:14px;resize:vertical;line-height:1.6}
  .lead p,.links .text,.demo{font-size:13px}
  .quick{padding:16px 17px;margin-top:14px}
  .conditions{display:block;margin-top:14px}
- .toggle,.toggle:nth-child(odd),.countbox{padding:12px 0;border:0;border-top:1px solid #edf0f3;justify-content:space-between}
- .toggle:last-child{padding-bottom:0}
- .toggle div{display:flex;align-items:center;gap:9px}
- .toggle small{margin:0;font-size:12px}
+ .countbox{padding:12px 0;border:0;border-top:1px solid #edf0f3;justify-content:space-between}
  .conditions b{font-size:15px}
  #foot span{font-size:12px}
  .big{min-height:44px;padding:0 14px;font-size:15px}
@@ -233,16 +218,11 @@ textarea{width:100%;padding:14px;resize:vertical;line-height:1.6}
 .taglist{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
 .taglist label{font-size:14px;gap:3px;border-radius:8px;border:1px solid var(--line);padding:6px;cursor:pointer}
 .taglist label:has(:checked){background:var(--bg);color:var(--green);border-color:#80c6b7}
-.schoolopts{display:grid;grid-template-columns:1fr 1fr;gap:16px 36px;margin-top:16px}
-.schoolopts .toggle{border:0;padding:12px 0;border-top:1px solid #eff2f3}
-.schoolopts .toggle b{font-size:16px}
 details{margin-bottom:15px}
 summary{font-size:14px;cursor:pointer;color:var(--green);font-weight:650;line-height:1.6}
 .board-top>div{display:flex;gap:6px}
 .gaps{flex-wrap:wrap}
 @media(max-width:670px){
- .schoolopts{grid-template-columns:1fr;gap:8px}
- .schoolopts .toggle div{display:block}
  .taglist{grid-template-columns:repeat(2,1fr)}
 }
 .leader{border-color:#ecddba}
@@ -271,17 +251,17 @@ summary{font-size:14px;cursor:pointer;color:var(--green);font-weight:650;line-he
 .changes{background:#e3f6ef;border-radius:10px;padding:8px 14px;font-size:14px;color:#19634f;margin:10px auto;line-height:1.6}
 .changes button{margin-left:auto}
 .board-top>div{flex-wrap:wrap}
-#roster td:nth-child(9){max-width:260px;white-space:normal}
+#roster td:nth-child(8){max-width:260px;white-space:normal}
 @media(min-width:1020px){.strip{grid-template-columns:repeat(auto-fit,minmax(70px,1fr))}}
 .num{min-width:31px;color:#56707c;font-size:13px;text-align:right;font-weight:550;font-variant-numeric:tabular-nums}
 .flags{padding-left:40px}
 #roster td{padding-inline:12px}
 .student:has(.tag-out){background:#f6f7f9}
-#roster td:nth-child(10){max-width:200px;white-space:normal}
+#roster td:nth-child(9){max-width:200px;white-space:normal}
 .raw{margin-top:11px}
 .raw td,.raw th{max-width:180px;padding:5px 10px}
 .raw td:first-child{position:sticky;left:0;background:#f2f7f9}
-#roster td:nth-child(11){max-width:140px}
+#roster td:nth-child(10){max-width:140px}
 #error.success{color:#116a56;background:#e7f6ee}
 .leadtools select{min-width:165px}
 .quick .hint{line-height:1.65}
@@ -364,10 +344,9 @@ body:has(.matrix) #pane{display:flex;flex-direction:column;gap:clamp(3px,.6dvh,7
 .matrix .student.fixed{box-shadow:inset 3px 0 #e7ad49}
 .matrix .student:not(.receiving,.relocated,.adjusted):hover,.matrix .student:focus-visible{background:#e3f5f0}
 .matrix .student:active{transform:none}
-.matrix .student .num{display:flex;align-items:center;justify-content:space-between;gap:2px;flex:none;min-width:2.65em;padding:0 3px;font-size:clamp(10px,min(9.2cqw,1.68dvh),14px);line-height:1.35;border-radius:4px;font-weight:620}
-.matrix .num i{font-style:normal;font-size:.94em}
+.matrix .student .num{display:flex;align-items:center;justify-content:center;flex:none;min-width:1.42em;padding:0;font-size:clamp(10px,min(9.2cqw,1.68dvh),14px);line-height:1.35;border-radius:4px;font-weight:620}
 .matrix .student .identity{min-width:0;flex:auto}
-.matrix .student .identity b{font-size:clamp(12px,min(11.6cqw,2.06dvh),19px);font-weight:660;color:#172f3b;letter-spacing:-.045em;line-height:1.15}
+.matrix .student .identity b{font-size:clamp(12px,min(11.6cqw,2.06dvh),19px);font-weight:660;letter-spacing:-.045em;line-height:1.15}
 .matrix .origin{display:none;font-size:12px;max-width:22%;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;font-variant-numeric:tabular-nums}
 .short-tags{display:flex;gap:2px;max-width:36%;flex:none}
 .short-tag{border-radius:4px;line-height:1.25;letter-spacing:-.055em;font-size:clamp(10px,min(8.8cqw,1.7dvh),13px);font-weight:660;padding:1px 3px;overflow:hidden;text-overflow:ellipsis}
@@ -402,7 +381,7 @@ body:has(.matrix) #msg{bottom:auto;top:3px;pointer-events:none;max-width:82%;pad
  .matrix .student{padding:0 1px;gap:2px}
  .matrix .class-head{padding:4px}
  .matrix .short-tag{padding-inline:2px}
- .matrix .student .num{min-width:2.4em;padding:0 2px;gap:1px}
+ .matrix .student .num{padding:0}
  .matrix .add-space,.matrix .add-space strong{font-size:11px}
 }
 @container (max-width:108px){
@@ -415,15 +394,12 @@ body:has(.matrix) #msg{bottom:auto;top:3px;pointer-events:none;max-width:82%;pad
  .add-space span{gap:1px}
 }
 @container (max-width:120px){
- .matrix .student:has(.long-name) .num{font-size:10px;min-width:2.3em;gap:1px}
  .matrix .short-tag .full-label{display:none}
  .matrix .short-tag .abbr{display:inline}
  .matrix .student .long-name b{letter-spacing:-.07em}
  .matrix .student:has(.long-name) .short-tag{font-size:10px;padding-inline:1px}
 }
 @container (max-width:99px){
- .matrix .student:has(.long-name) .num i{display:none}
- .matrix .student:has(.long-name) .num{min-width:1.2em;padding:1px;justify-content:center}
  .matrix .short-tag sup{font-size:7px}
  .matrix .short-tag{font-size:9px}
  .matrix .student{padding:0;gap:1px}
@@ -433,7 +409,7 @@ body:has(.matrix) #msg{bottom:auto;top:3px;pointer-events:none;max-width:82%;pad
  .matrix .student:has(.long-name) .short-tag{font-size:9px}
  .matrix .short-tag sup{display:none}
  .matrix .student .long-name b{font-size:10px}
- .matrix .student .num{font-size:9px;min-width:2.3em;padding-inline:1px}
+ .matrix .student .num{font-size:9px;padding-inline:0}
  .matrix .class-title b{font-size:12px}
  .matrix .add-space strong{font-size:10px}
 }
