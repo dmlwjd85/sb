@@ -78,6 +78,8 @@ body[data-role=teacher] .hero p{word-break:keep-all}
 .matrix .student .identity b{color:#20352f}
 .add-space{background:#f4f6ee;color:#37624d;border-color:#85a38a;border-radius:4px}
 .group .active{background:#e4ecdf!important;color:#194a36}
+.matrix-tools,.matrix-tools .board-actions{flex-wrap:wrap}
+.file-menu .dbody .primary{width:100%}
 #boardOrder,.matrix-tools button{font-size:13px;padding-inline:7px}
 body:has(.matrix) .bar{grid-template-columns:1fr auto 1fr}
 body:has(.matrix) #music span{display:none}
@@ -97,7 +99,6 @@ body:has(.matrix) #music span{display:none}
  #music{padding:0 6px;margin:0}
  body:has(.matrix) .bar{grid-template-columns:auto 1fr auto}
  .matrix-tools button,.matrix-tools .group button{padding-inline:3px}
- .matrix-tools button[data-act=print]{display:none}
  .matrix-tools .group{padding:1px}
  .matrix-tools .group .square{width:22px}
 }
@@ -815,14 +816,14 @@ body[data-role=head] .tablebox :is(td,th):nth-child(4){display:none}
 #inbox .submission-list>div:not([class=waiting]):not([class=received]){color:#857e70}
 [data-act=draft]{white-space:nowrap}
 .dhead [data-act=draft]{height:32px;min-height:30px;padding-inline:9px;font-size:14px}
-.dhead [data-act=interim]{padding-inline:4px;font-size:14px}
+.dhead :is([data-act=interim],[data-act=rosterExcel]){padding-inline:4px;font-size:14px}
 .record .dhead,.ranking .dhead{flex-wrap:wrap}
 .pending-apart{padding:11px 17px;margin-bottom:12px}
 .pending-apart p{margin:3px 0}
 @media(max-width:980px){
  #inbox .submission-list{grid-template-columns:repeat(4,minmax(0,1fr))}
  .grid-dialog .dhead{flex-wrap:wrap}
- .dhead [data-act=interim] .ic{display:none}
+ .dhead :is([data-act=interim],[data-act=rosterExcel]) .ic{display:none}
 }
 @media(max-width:610px){
  #inbox .submission-list{grid-template-columns:repeat(2,minmax(0,1fr))}

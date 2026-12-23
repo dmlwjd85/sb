@@ -72,12 +72,14 @@ test('추가로 23명·25명 허용, 전출을 맨 끝 번호로 이동, 초과 
  const {issues,summary}=inspect(s,s.plans[0])
  assert.deepEqual(summary.map(t=>t.n),[23,25,24,24,24,24,24,24,24])
  assert.match(issues.join(' '),/2반.*1명 초과/)
- assert.deepEqual(rows(s)[1].slice(-2),[[11,25],[218,26]])
+ assert.deepEqual(rows(s)[1].at(-1),[218,26])
+ assert.deepEqual(rows(s)[1].slice(0,2),[[44,1],[11,2]]) // 학생0, 학생10
+ assert.equal(rows(s)[0].at(-1)[0],217)
  drop(s,11,1)
  assert.deepEqual(inspect(s,s.plans[0]).issues,[])
  assert.deepEqual(s.plans[0],prior)
 })
-test('교체는 두 자리만 변경하고 초과된 반에서도 다른 학생의 번호를 보존',()=>{
+test('교체는 두 학생의 반만 변경하고 새 번호는 두 반 모두 가나다순으로 다시 매긴다',()=>{
  const s=manualFixture()
  drop(s,11,2)
  const expected=rows(s),prior=s.plans[0]
@@ -87,6 +89,14 @@ test('교체는 두 자리만 변경하고 초과된 반에서도 다른 학생�
  const id=a[0]
  a[0]=b[0]
  b[0]=id
+ for(const group of expected.slice(0,2)){
+  const name=id=>s.people.find(p=>p.id===id).name
+  const ordered=group.slice(0,-1).map(([id])=>id).sort((a,b)=>name(a).localeCompare(name(b),'ko',{numeric:true}))
+  ordered.forEach((id,i)=>{
+   group[i]=[id,i+1]
+   assert.equal(s.seats[0][id],i+1)
+  })
+ }
  assert.deepEqual(rows(s),expected)
  assert.deepEqual(rows(JSON.parse(JSON.stringify(s))),expected)
  drop(s,218,1,217)
@@ -1414,4 +1424,22 @@ test('실시간 전출 표시와 해제, 임의 좌석과 모든 카드 정렬�
  group[0].tags=[]
  assert.equal(boardRows(s,group)[0].p.id,group[0].id)
  assert.deepEqual(s.seats,{0:{[group[0].id]:1}})
+})
+
+test('새 번호는 출신 반과 저장된 자리보다 가나다순을 우선하고 전출 변경과 동명이인을 처리한다',()=>{
+ const student=(id,name,prev,num,out=false)=>({id,name,prev:String(prev),num:String(num),tags:out?['out']:[]})
+ const people=[student(1,'하가상',1,1),student(2,'가가상',10,4),student(3,'다가상',5,2),
+  student(4,'나가상',3,2),student(5,'가가상',2,5),student(6,'가가상',2,1),student(7,'가가람',1,2,true)]
+ const s={active:0,seats:{0:{1:1,5:2,7:3}},balance:{ignoreOut:true}}
+ const order=(mode,group=people)=>boardRows(s,group,mode).map(({p,no})=>[p.id,no])
+ const sorted=[[6,1],[5,2],[2,3],[4,4],[3,5],[1,6],[7,25]]
+ assert.deepEqual(order('number'),sorted)
+ assert.deepEqual(order('name',[...people].reverse()),sorted)
+ assert.deepEqual(order('prev').sort((a,b)=>a[1]-b[1]),sorted)
+ people[6].tags=[]
+ assert.deepEqual(order('number')[0],[7,1])
+ people[0].name='가가가'
+ assert.deepEqual(order('number')[0],[1,1])
+ people[0].tags=['out']
+ assert.deepEqual(order('number').at(-1),[1,25])
 })
