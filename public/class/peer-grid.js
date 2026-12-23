@@ -15,7 +15,7 @@ export function editPeers(people,rules,id,key,text,add=false){
 // Both ends of a pair show the same link. Keep the saved IDs even when
 // someone corrects a name or a roll number after entering conditions.
 export function peerGrid(body,initial,esc,edited,room,people=[]){
- const remote=new Map(people.map(p=>[p.id,p.apartRefs||[]]))
+ const remote=new Map(people.map(p=>[p.id,p.apartRefs||[]])),together=new Map(people.map(p=>[p.id,p.togetherRefs||[]]))
  const dialog=body.closest('dialog'),panel=dialog.querySelector('#peerPicker')
  const rows=()=>Array.from(body.rows)
  const pupils=()=>rows().map(r=>({prev:room.prev,id:rowId(r),name:field(r,'name').value.trim(),num:field(r,'num').value.trim()})).filter(p=>p.name)
@@ -32,12 +32,12 @@ export function peerGrid(body,initial,esc,edited,room,people=[]){
     const input=field(row,k)
     if(input.hasAttribute('data-pending'))continue
     const ids=peers(rules,rowId(row),k==='together')
-    const refs=k==='apart'?remote.get(rowId(row))||[]:[]
+    const refs=(k==='apart'?remote:together).get(rowId(row))||[]
     input.value=ids.map(id=>token(list,map.get(id))).concat(refs).join(', ')
     input.title=ids.map(id=>map.get(id)).filter(Boolean).map(p=>p.num+'번 '+p.name).join(', ')
    }
   }
-  const count=rules.length+[...remote.values()].flat().length
+  const count=rules.length+[...remote.values(),...together.values()].flat().length
   dialog.querySelector('#linkCount').textContent=count?'함께·분리 '+count+'건':'다른 반 분리 예) 2반 3번'
  }
  function settle(input){
@@ -45,9 +45,10 @@ export function peerGrid(body,initial,esc,edited,room,people=[]){
   const row=input.closest('tr'),key=input.dataset.key
   try{
    if(input.value.trim()&&!field(row,'name').value.trim())throw Error('먼저 이 줄에 학생 이름을 입력하세요.')
-   const {local,refs}=splitApart(input.value,key==='apart'?room.prev:null)
+   const {local,refs}=splitApart(input.value,room.prev)
    rules=editPeers(pupils(),rules,rowId(row),key,local,input.dataset.pending==='add')
    if(key==='apart')remote.set(rowId(row),refs)
+   else together.set(rowId(row),refs)
    input.removeAttribute('data-pending')
    input.removeAttribute('aria-invalid')
    return true
@@ -67,7 +68,7 @@ export function peerGrid(body,initial,esc,edited,room,people=[]){
   const list=pupils(),id=rowId(active.closest('tr')),key=active.dataset.key
   const pupil=list.find(p=>p.id===id)
   let terms=active.value
-  if(key==='apart')try{terms=splitApart(terms,room.prev).local}catch{}
+  try{terms=splitApart(terms,room.prev).local}catch{}
   const {ids,problems}=resolveList(list,terms,id)
   const help=!pupil?'기본 정보에서 이름을 입력하세요.':active.getAttribute('aria-invalid')?active.title:
    problems.length?problems[0].term+' · '+problems[0].error:key==='apart'?'다른 반은 2반 3번, 3반 김봄처럼 한쪽에만 입력하세요.':'이름을 누르거나 번호를 쉼표로 구분해 입력하세요.'
@@ -132,8 +133,8 @@ export function peerGrid(body,initial,esc,edited,room,people=[]){
  sync()
  function restore(saved,data){
   rules=saved
-  rows().forEach((r,i)=>remote.set(rowId(r),data[i]?.refs||[]))
+  rows().forEach((r,i)=>{remote.set(rowId(r),data[i]?.refs||[]);together.set(rowId(r),data[i]?.withRefs||[])})
   sync()
  }
- return {restore,mode,flush,sync,showPicker,refs:id=>remote.get(id)||[],rules:()=>rules}
+ return {restore,mode,flush,sync,showPicker,refs:(id,same=false)=>(same?together:remote).get(id)||[],rules:()=>rules}
 }

@@ -6,7 +6,7 @@ export function inspectResult(s,plan){
  const result=inspect(s,plan)
  const pending=resolveApart(s,false).length
  result.provisional=!!pending
- if(pending)result.issues.unshift('임시 배정 · 다른 반 분리 '+pending+'건 수합 대기')
+ if(pending)result.issues.unshift('임시 배정 · 다른 반 함께·분리 '+pending+'건 수합 대기')
  return result
 }
 

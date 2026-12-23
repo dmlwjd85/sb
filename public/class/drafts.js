@@ -1,7 +1,7 @@
 import {isSynced} from './draft-sync.js'
 // Keep unfinished fields as plain values, including incomplete links and scores.
 // Authentication dialogs and passwords are deliberately outside this list.
-export function teacherDrafts({modal,manual,getState,getTab,onSave,school,record,ranking,go}){
+export function teacherDrafts({modal,manual,getState,getTab,onSave,onSettled,school,record,ranking,go}){
  const $=q=>document.querySelector(q),all=q=>Array.from(document.querySelectorAll(q))
  let storage,timer,generation=0,saved='',busy=false,problem='',restoring=false
  function editor(){
@@ -60,9 +60,10 @@ export function teacherDrafts({modal,manual,getState,getTab,onSave,school,record
    await device.save({draft,code})
    if(generation!==id)return false
    local=true;saved=time
-   if((code||device.value.connected)&&!localOnly)await onSave(draft)
-   if(generation!==id)return false
+   const result=(code||device.value.connected)&&!localOnly?await onSave(draft):null
+   if(generation!==id){result?.acknowledge(false);return false}
    busy=false;update()
+   if(result)onSettled(result,explicit)
    if(explicit){
     label(isSynced(device.value)?'학교 저장 완료 ✓':'기기 저장 완료 ✓')
     setTimeout(()=>{if(generation===id)update()},1900)

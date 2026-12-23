@@ -26,9 +26,9 @@ export function draftRoster({state,editor,fields}){
   const p=work.people.find(v=>v.id===id)
   if(!p)return
   try{
-   const {local,refs}=splitApart(input,key==='apart'?room.prev:null)
+   const {local,refs}=splitApart(input,room.prev)
    work.rules=editPeers(work.people,work.rules,id,key,local,add)
-   if(key==='apart')p.apartRefs=refs
+   p[key+'Refs']=refs
   }catch{warn()}
  }
  if(editor?.kind==='grid'){
@@ -42,6 +42,7 @@ export function draftRoster({state,editor,fields}){
     if(old.has(r.uid)||r.sex||r.tags.length||Object.entries(values).some(([k,v])=>k!=='num'&&clean(v)))notes.add('이름 없는 줄 제외')
     continue
    }
+   p.togetherRefs=r.withRefs||[]
    work.people.push(p)
    nextRow=i+1
    serial=Math.max(serial,p.id)

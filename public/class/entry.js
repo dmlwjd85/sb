@@ -138,11 +138,11 @@ export function resolveApart(state,apply=true){
   if(!rooms.has(key))rooms.set(key,[])
   rooms.get(key).push(p)
  }
- for(const p of state.people)for(const ref of p.apartRefs||[]){
+ for(const p of state.people)for(const same of [false,true])for(const ref of p[same?'togetherRefs':'apartRefs']||[]){
   const key=ref.match(/^(\d+)반 (.+)$/)
   if(!key)throw Error('다른 반 분리 조건의 학급과 번호를 확인하세요.')
   const matches=identify(rooms.get(key[1])||[],key[2])
-  if(matches.length===1)extra.push({a:p.id,b:matches[0].id,same:false,fromClass:true})
+  if(matches.length===1)extra.push({a:p.id,b:matches[0].id,same,fromClass:true})
   else pending.push({id:p.id,ref})
  }
  if(!apply)return pending

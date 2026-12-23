@@ -30,13 +30,18 @@ export function firestore(config,send=fetch){
  function at(path,field){
   const mask='mask.fieldPaths='+field
   return {
+   // Read only Firestore metadata between updates. This mask omits the
+   // encrypted roster and any fields belonging to other apps.
+   async version(token){
+    return (await request(token,path+'?mask.fieldPaths=classNoteWake'))?.updateTime
+   },
    async read(token){
     return readRecord(await request(token,path+'?'+mask),field)
    },
-   async write(token,record,revision){
+   async write(token,record,revision,{existing=false}={}){
     const value=JSON.stringify(record)
     if(new TextEncoder().encode(value).length>950000)throw Error('한 반의 저장 크기를 초과했습니다. 메모 길이와 명단을 확인하세요.')
-    const currentDocument=revision?{updateTime:revision}:{exists:false}
+    const currentDocument=existing?{exists:true}:revision?{updateTime:revision}:{exists:false}
     const name='projects/'+config.projectId+'/databases/(default)/documents/'+path
     const update={name,fields:{[field]:{stringValue:value}}}
     const updateMask={fieldPaths:[field]}

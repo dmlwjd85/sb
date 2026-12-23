@@ -1,3 +1,5 @@
+import {headChanges,tagRoom,reconcileGrade,roomDelta,projectRoom,alignDraft} from './shared-room.js'
+import {syncNotice} from './sync-notice.js'
 import {draftRoster} from './draft-roster.js'
 import {showGuide,guideButton,practiceLinks} from './tutorial.js'
 import {rankEditor} from './ranking.js'
@@ -58,9 +60,12 @@ function dialog(title,body,foot='',cls=''){
 }
 modal.addEventListener('close',()=>{if(modal.open)return;collection=null;pendingFile=null;revision=null;imports=[];worker?.terminate();worker=null;modal.innerHTML=''})
 const finish=(action,label)=>btn('cancel','취소')+btn(action,label,'','primary')
-function remember(invalidate=false){
+function remember(invalidate=false,share=true){
  if(teacher())drafts?.schedule()
- else checkpointHead()
+ else{
+  if(share)trackHeadEdits(s)
+  checkpointHead()
+ }
  recent=[];lastChanges=[];history.push(structuredClone(s))
  if(history.length>30)history.shift()
  future=[];dirty=true
@@ -73,6 +78,7 @@ function historyBtn(){
 function undo(isBack){
  const from=isBack?history:future,to=isBack?future:history
  if(!from.length)return
+ if(head())trackHeadEdits(s)
  recent=[];lastChanges=[];to.push(s);s=from.pop();dirty=true;if(teacher())drafts?.schedule();else checkpointHead();focusClass=0
  if(!s.plans.length&&tab===2)tab=0
  render()
@@ -102,8 +108,8 @@ const tour=fullTour?(await import('./tour.js')).createTour({
 }):null
 const accounts=practice?null:await import('./device.js')
 const {draftSync,isSynced}=practice?{}:await import('./draft-sync.js')
-const drafts=practice?null:(await import('./drafts.js')).teacherDrafts({modal,manual,onSave:d=>teacherSync.push(d),school:()=>registration,getState:()=>s,getTab:()=>tab,record:studentForm,ranking:ranks,go})
-const conditionCount=state=>state.rules.length+state.people.reduce((n,p)=>n+(p.apartRefs?.length||0),0)
+const drafts=practice?null:(await import('./drafts.js')).teacherDrafts({modal,manual,onSave:d=>teacherSync.push(d),onSettled:teacherSaved,school:()=>registration,getState:()=>s,getTab:()=>tab,record:studentForm,ranking:ranks,go})
+const conditionCount=state=>state.rules.length+state.people.reduce((n,p)=>n+(p.apartRefs?.length||0)+(p.togetherRefs?.length||0),0)
 const originText=p=>p.prev?(p.grade?p.grade.replace(/학년$/,'')+'-'+p.prev.replace(/반$/,''):fmtClass(p.prev)):'—'
 const teacherTitles=['우리 반 명단','우리 반 조건']
 const teacherActions=new Set(('leave tab load draft otherDevice forgetRoom forgetConfirm sendRoom backupRoom roomSave ranks downloadRoom unlockRoom excel add edit paste pasted template order rule unrule fix unfix undo redo submit nextStudent again delete cancel resolve fast namesOnly startGuide openMissing batchTraits setTraits lines fillNames applyGrid headerRow sheet allSheets import').split(' '))
@@ -121,6 +127,7 @@ function canUse(act){
  return !homeActions.has(act)||act==='checkPin'||act==='cancel'
 }
 function switchRole(next,room=null,key=null,device=null){
+ $('#roomNotice')?.remove()
  drafts?.attach(device)
  session++
  if(modal.open)modal.close()
@@ -149,6 +156,7 @@ async function leave(){
   if(drafts.problem&&!confirm('학교 저장이 완료되지 않았습니다. 이 기기에 저장한 채로 나갈까요?'))return
   return switchRole('home')
  }
+ await Promise.all([...headCopies.values()].map(copy=>copy.sending))
  await Promise.all([...headCopies.values()].map(copy=>copy.writing))
  if(headSavePending()&&!confirm('저장하지 않은 학년별 작업이 사라집니다. 역할 선택 화면으로 돌아갈까요?'))return
  switchRole('home')
@@ -216,7 +224,7 @@ function render(){
  }
  if(head()&&tab!==2){
   const unresolved=resolveApart(s,false)
-  if(unresolved.length)$('#pane').insertAdjacentHTML('beforebegin','<section class="warnings pending-apart"><b>다른 반 분리 조건 확인 대기 · '+unresolved.length+'건</b><p>상대 반을 수합한 뒤 출신 반과 번호를 확인하세요.</p>'+unresolved.map(({id,ref})=>'<div>'+esc(fullname(person(id)))+' ↔ '+esc(ref)+'</div>').join('')+'</section>')
+  if(unresolved.length)$('#pane').insertAdjacentHTML('beforebegin','<section class="warnings pending-apart"><b>다른 반 함께·분리 조건 확인 대기 · '+unresolved.length+'건</b><p>상대 반을 수합한 뒤 출신 반과 번호를 확인하세요.</p>'+unresolved.map(({id,ref})=>'<div>'+esc(fullname(person(id)))+' ↔ '+esc(ref)+'</div>').join('')+'</section>')
  }
  if(tab===0)students()
  else if(tab===1)settings()
@@ -228,10 +236,10 @@ function render(){
  }
  if(teacher()){
   drafts.update()
-  $('#foot').innerHTML='<span>'+(schoolConnected()?'학교에 자동 저장 · 부장님이 제출 전에도 저장한 명단과 조건으로 배정할 수 있습니다.':'이 기기에만 저장됩니다. ‘학교 연결’에서 학교 공통 주소를 입력하세요.')+'</span>'+btn('forgetRoom','이 기기에서 지우기','','text')
+  $('#foot').innerHTML='<span>'+(schoolConnected()?'부장님과 자동 공유 · 같은 항목은 나중에 저장한 내용이 반영됩니다.':'이 기기에만 저장됩니다. ‘학교 연결’에서 학교 공통 주소를 입력하세요.')+'</span>'+btn('forgetRoom','이 기기에서 지우기','','text')
   return
  }
- $('#foot').innerHTML='<span>'+icon('shield')+' 학급 저장본은 Firebase에 암호화해 저장됩니다. 부장 작업은 학년별로 이 기기에 자동 저장됩니다.</span>'+(ss.n&&head()?btn('reset','새 작업','','text'):'')
+ $('#foot').innerHTML='<span>'+icon('shield')+' 학생 정보와 조건을 담임과 자동 공유합니다. 학년 배정표는 이 기기에 저장됩니다.</span>'+(ss.n&&head()?btn('reset','새 작업','','text'):'')
 }
 function steps(){
  return '<div class="stepper">'+square('less','학급 수 줄이기','minus',s.k===1?'disabled':'')+'<select id="classes" aria-label="학급 수">'+Array.from({length:12},(_,i)=>opt(i+1,(i+1)+'개 반',s.k)).join('')+'</select>'+square('more','학급 수 늘리기','plus',s.k===12?'disabled':'')+'</div>'
@@ -271,6 +279,7 @@ function peerSummary(id){
   const p=person(r.a===id?r.b:r.a)
   return '<span class="'+(r.same?'connected':'separate')+'" title="'+esc(p.num+'번 '+p.name)+'">'+(r.same?'함께 ':'분리 ')+esc((teacher()?'':fmtClass(p.prev)+' ')+(p.num?p.num+'번':p.name))+'</span>'
  })
+ if(teacher())for(const ref of person(id).togetherRefs||[])list.push('<span class="connected">함께 '+esc(ref)+'</span>')
  if(teacher())for(const ref of person(id).apartRefs||[])list.push('<span class="separate">분리 '+esc(ref)+'</span>')
  return '<td class="peer-summary">'+list.join(' ')+'</td>'
 }
@@ -296,7 +305,7 @@ function studentForm(id,previous){
  const base=s.room||(previous?{grade:previous.grade,prev:previous.prev}:practice?{grade:'5',prev:'1'}:null)
  const p=person(id)||{...base,num:base?String(Math.max(0,...s.people.filter(v=>roomName(v)===roomName(base)).map(v=>Number(v.num)||0))+1):''}
  const field=(k,t,mode='text')=>'<label>'+t+'<input autocomplete="off" inputmode="'+mode+'" id="f-'+k+'" value="'+esc(p[k])+'" '+(k==='name'?'autofocus':'')+'></label>'
- const fixedClass=teacher()?'<input type="hidden" id="f-grade" value="'+esc(p.grade)+'"><input type="hidden" id="f-prev" value="'+esc(p.prev)+'">':field('grade','학년','numeric')+field('prev','기존 반','numeric')
+ const fixedClass=teacher()||!!p.roomKey?'<input type="hidden" id="f-grade" value="'+esc(p.grade)+'"><input type="hidden" id="f-prev" value="'+esc(p.prev)+'">':field('grade','학년','numeric')+field('prev','기존 반','numeric')
  const buttons=id?btn('delete:'+id,'삭제','trash','danger left')+(nextRecord(id)?btn('nextStudent:'+id,'저장 후 다음','','soft'):''):btn('again','계속 추가','','soft left')
  const title=(teacher()?roomName(s.room)+' · ':'')+(id?'학생 정보 수정':'학생 추가')
  dialog(title,'<div class="record-grid">'+field('name','이름 *')+'<label>성별<select id="f-sex">'+['','남','여'].map(v=>opt(v,v||'미입력',p.sex)).join('')+'</select></label>'+field('num','번호','numeric')+field('score','점수','decimal')+fixedClass+field('past','5학년 때 반','numeric')+'<label>지정 반<select id="fixed">'+choices(p.fixed)+'</select></label>'+field('note','메모')+'</div><h3 class="sub">학생 특성 <small>여러 개 선택 가능</small></h3>'+manual.flagFields(p.tags)+manual.peerFields(id)+(p.rank?'<p class="hint">학급 성적 '+p.rank+'위 · 성적 균형에는 확정 순위를 사용합니다. 원점수를 바꿔도 순위는 유지됩니다.</p>':'')+(s.plans.length?'<p class="hint">수정 후 고정된 학생은 유지하고 배정안을 다시 계산합니다. 지정 반을 바꾸면 해당 학생의 이동 고정은 해제됩니다.</p>':'')+'<div class="entry-keys">Enter로 '+(id?(nextRecord(id)?'저장 후 다음 학생으로 이동':'수정 완료'):'계속 추가')+' · Ctrl + Enter로 저장하고 닫기</div>',
@@ -605,9 +614,9 @@ function run(){
  if(pending.length){
   const rooms=new Set(s.people.map(p=>parseInt(p.prev)))
   if(!s.source||pending.some(p=>rooms.has(parseInt(p.ref)))){
-   go(0);return toast('수합한 반의 분리 조건 중 연결되지 않은 학생을 먼저 확인하세요.')
+   go(0);return toast('수합한 반의 함께·분리 조건 중 연결되지 않은 학생을 먼저 확인하세요.')
   }
-  if(!confirm('아직 명단이 없는 반과의 분리 조건 '+pending.length+'건은 대기 중입니다. 수합된 학생만 임시 배정할까요? 나머지 반을 반영한 뒤 다시 배정하세요.'))return go(0)
+  if(!confirm('아직 명단이 없는 반과의 함께·분리 조건 '+pending.length+'건은 대기 중입니다. 수합된 학생만 임시 배정할까요? 나머지 반을 반영한 뒤 다시 배정하세요.'))return go(0)
  }
  if(practice){
   const {n,need,short}=capacity(s)
@@ -886,7 +895,7 @@ function validateWork({version,state:d}){
   ok(version==='class-1'&&Number.isInteger(d.k)&&d.k>=1&&d.k<=12&&Array.isArray(d.people)&&d.people.length<=3000)
   const ids=new Set()
   for(const p of d.people){
-   ok(p.apartRefs==null||Array.isArray(p.apartRefs)&&p.apartRefs.every(v=>typeof v==='string'&&/^(?:[1-9]|1[0-2])반 .+$/.test(v)))
+   for(const refs of [p.apartRefs,p.togetherRefs])ok(refs==null||Array.isArray(refs)&&refs.every(v=>typeof v==='string'&&/^(?:[1-9]|1[0-2])반 .+$/.test(v)))
    ok(Array.isArray(p.tags)&&p.tags.every(k=>Object.hasOwn(tags,k))&&typeof p.past==='string')
    ok(Number.isSafeInteger(p.id)&&p.id>0&&p.id<1e8&&!ids.has(p.id)&&typeof p.name==='string'&&p.name.trim())
    ids.add(p.id)
@@ -1065,12 +1074,18 @@ function enterTeacher(room,device,auth=null){
   s={...state,room};syncIds();drafts.restore(draft)
   const synced=isSynced(device.value)
   toast(synced?'학교에 중간 저장한 내용을 불러왔습니다.':schoolConnected()?'기기 저장본을 열었습니다. 중간 저장을 눌러 학교에 반영하세요.':'이 기기에 저장한 내용을 불러왔습니다.')
- }else if(state)useFile(teacherWork(validateWork({version:'class-1',state}),room),true)
+ }else if(state?.people.length)useFile(teacherWork(validateWork({version:'class-1',state}),room),true)
 }
 async function useRemote(room,device,auth,changes={}){
  const info=device.value
  const pending=info.draft&&!isSynced(info)
  const same=info.draft?.id&&info.draft.id===auth.draft?.id
+ if(pending&&!same&&info.baseline&&info.connected){
+  await device.save(changes)
+  enterTeacher(room,device,auth)
+  drafts.schedule()
+  return
+ }
  if(pending&&!same&&info.base!==auth.revision){
   if(!confirm('이 기기에서만 저장한 내용과 학교 저장본이 다릅니다. 이 기기의 내용을 버리고 최신 학교 저장본을 불러올까요? 취소하면 기기 저장본만 엽니다.')){
    enterTeacher(room,device)
@@ -1078,7 +1093,7 @@ async function useRemote(room,device,auth,changes={}){
   }
  }
  const draft=pending&&!same&&info.base===auth.revision?info.draft:auth.draft||null
- await device.save({...changes,base:auth.revision,draft,syncedId:auth.draft?.id||null})
+ await device.save({...changes,base:auth.revision,baseline:auth.state,draft,syncedId:auth.draft?.id||null})
  enterTeacher(room,device,auth)
 }
 async function newRoom(){
@@ -1230,7 +1245,9 @@ async function sendRoom(){
    await device.save({code})
    registration=code
   }
-  await teacherSync.push(null,work)
+  const sent=await teacherSync.push(null,work)
+  if(sent.merged){s={...sent.state,room:s.room};syncIds()}
+  syncNotice(roomName(s.room)+' 제출 완료',sent.incoming?'두 화면의 변경을 합쳤습니다. 같은 항목은 최신 저장값을 반영했습니다.':'부장 화면에 전달했습니다.','sent')
   drafts.attach(device)
   dirty=false;modal.close();render()
   toast(roomName(s.room)+' '+s.people.length+'명 · 저장과 제출을 완료했습니다.')
@@ -1275,7 +1292,7 @@ function interim(){
 function renderInbox(){
  const box=$('#inbox')
  if(!box||!head())return
- const pending=pendingRooms(),errors=[inbox.message,...inbox.items.filter(v=>v.notice).map(v=>v.room.prev+'반 '+v.notice),...inbox.failures.map(f=>f.room.prev+'반 '+f.message)].filter(Boolean)
+ const pending=pendingRooms(),errors=[headCopy().syncError,inbox.message,...inbox.items.filter(v=>v.notice).map(v=>v.room.prev+'반 '+v.notice),...inbox.failures.map(f=>f.room.prev+'반 '+f.message)].filter(Boolean)
  const status=inbox.loading&&!inbox.stamp?'확인 중…':inbox.stamp?showTime(inbox.stamp)+' 확인':''
  const choices='<div class="row"><select aria-label="학년도" id="syncYear">'+years(scope.year)+'</select><select aria-label="기존 학년" id="syncGrade">'+grades(scope.grade)+'</select><b>'+inboxCounts()+'</b>'+btn('interim','중간 현황 출력','print','soft')+'</div>'
  const actions='<div class="row"><small>'+status+'</small>'+(inbox.authError?btn('renew','다시 인증','lock','primary'):btn('refresh','새로고침','','',inbox.loading?'disabled':''))+(inbox.items.length?btn('resetClass','학급 기기 재연결','lock'):'')+btn('sharedAddress','학교 공통 주소','copy','soft')+'</div>'
@@ -1323,7 +1340,7 @@ function headCopy(){
  const key=gradeKey(scope)
  if(!headCopies.has(key)){
   const device=accounts.openDevice({...scope,prev:'head'})
-  headCopies.set(key,{device,writing:Promise.resolve(),pending:0,error:false})
+  headCopies.set(key,{device,writing:Promise.resolve(),pending:0,error:false,edits:[]})
  }
  return headCopies.get(key)
 }
@@ -1340,6 +1357,7 @@ async function resumeGrade(){
    if(current!==inbox||dirty||s.people.length||snapshot.key!==key)return
    const state=validateWork({version:'class-1',state:snapshot.state})
    if(state.source&&gradeKey(state.source)!==key)throw Error()
+   copy.edits=snapshot.edits||[]
    s=state;dirty=true;syncIds();go(0)
    toast(scope.grade+'학년 중간 저장본을 불러왔습니다. 새 저장본은 확인 후 반영하세요.')
   }
@@ -1355,11 +1373,11 @@ function checkpointHead(){
  copy.pending++
  queueMicrotask(()=>{
   if(!head()||key!==gradeKey(scope)){copy.pending--;return}
-  const state=structuredClone(s)
+  const state=structuredClone(s),edits=structuredClone(copy.edits)
   copy.writing=copy.writing.then(async()=>{
    if(state.source&&gradeKey(state.source)!==key)throw Error()
    const device=await copy.device
-   const work=state.people.length?await seal({key,state},assignmentPublicKey):null
+   const work=state.people.length||edits.length?await seal({key,state,edits},assignmentPublicKey):null
    await device.save(work?{work}:null)
    copy.error=false
   }).catch(()=>{
@@ -1370,6 +1388,11 @@ function checkpointHead(){
 }
 const gradeSessions=new Map()
 function switchScope(){
+ if(headCopy().sending){
+  $('#syncYear').value=scope.year;$('#syncGrade').value=scope.grade
+  return toast('담임에게 수정 내용을 전송하고 있습니다. 잠시 후 학년을 전환하세요.')
+ }
+ $('#roomNotice')?.remove()
  const next={year:$('#syncYear').value,grade:$('#syncGrade').value}
  if(next.year===scope.year&&next.grade===scope.grade)return
  gradeSessions.set(scope.year+'-'+scope.grade,{state:s,history,future,dirty,originFocus})
@@ -1382,28 +1405,205 @@ function switchScope(){
 function mergeInbox(automatic=false){
  const pending=pendingRooms()
  if(!pending.length)return
+ if(headCopy().edits.length)return toast('담임에게 전송할 수정 내용이 남아 있습니다. 먼저 새로고침하세요.')
  const base=s.demo?init():s
  if(s.source&&(s.source.year!==scope.year||s.source.grade!==scope.grade))throw Error('열어 둔 작업과 수합할 학년도·학년이 다릅니다.')
- const {state,removed}=mergeSubmissions(base,pending.map(item=>item.state))
+ const {state,removed}=mergeSubmissions(base,pending.map(item=>tagRoom(item.state,item.room)))
  if(!automatic){
   const text=pending.map(v=>v.room.prev+'반').join(', ')+'의 최신 저장본을 반영하면 '+state.people.length+'명이 됩니다. 해당 반의 직접 수정한 정보와 반 내부 조건은 최신 저장본으로 바뀝니다.'+(s.plans.length?' 기존 배정안과 이동 고정이 초기화됩니다.':'')+(removed?' 연결이 끊어지는 조건 '+removed+'건이 있습니다.':'')+' 반영할까요?'
   if(!confirm(text))return
-  remember()
+  remember(false,false)
  }
  state.source={...scope}
  state.submissions={...base.submissions}
  for(const item of pending)state.submissions[keyFor(item.room)]=item.revision
  s=state;syncIds();render()
 }
+// A complete classroom document stays encrypted in its existing mailbox.
+// Only changes made by an actual edit are published, never a file load,
+// auto-collection, grade switch, or movement of a card on the plan.
+function trackHeadEdits(current){
+ if(practice||!head()||!current.source||!current.submissions)return
+ const before=structuredClone(current),target=inbox,copy=headCopy()
+ queueMicrotask(()=>{
+  if(!head()||target!==inbox)return
+  const jobs=headChanges(before,s,scope)
+  if(!jobs.length)return
+  copy.edits.push(...jobs)
+  if(!navigator.onLine)syncNotice('기기에 저장했습니다','연결이 복구되면 담임 화면에 자동으로 반영합니다.','error')
+  sendHeadEdits()
+ })
+}
+function sendHeadEdits(){
+ const copy=headCopy(),target=inbox,auth=headAuth,boxes=cache
+ if(copy.sending||!copy.edits.length||!auth||!navigator.onLine)return
+ const sent=[]
+ copy.sending=(async()=>{
+  while(copy.edits.length&&target===inbox&&head()){
+   const job=copy.edits[0]
+   if(gradeKey(job.room)!==gradeKey(scope))throw Error('동기화할 학년을 다시 확인하세요.')
+   const item=await cloud.editRoom(job.room,job.delta,auth,boxes)
+   if(target!==inbox)return
+   copy.edits.shift()
+   target.writes=(target.writes||0)+1
+   target.items=target.items.filter(v=>v.room.prev!==job.room.prev).concat(item).sort((a,b)=>a.room.prev-b.room.prev)
+   sent.push(item)
+   copy.syncError=''
+  }
+  if(target!==inbox||!sent.length)return
+  const names=[...new Set(sent.map(v=>roomName(v.room)))].join(', ')
+  syncNotice(names+' 담임에게 반영했습니다',sent.length===1?sent[0].summary:'학생 정보와 조건을 저장했습니다.','sent')
+ })().catch(e=>{
+  copy.syncError='담임 동기화 대기 · '+e.message
+  if(target===inbox)syncNotice('이 기기에 변경 내용을 보관합니다',copy.syncError,'error')
+ }).finally(()=>{
+  copy.sending=null
+  if(target===inbox){
+   if(!copy.edits.length)applyIncoming()
+   checkpointHead()
+   renderInbox()
+  }
+ })
+}
+
+// Older head checkpoints predate stable classroom IDs. Attach only
+// unambiguous matches, even when no new submission is pending.
+function attachClassIds(items){
+ if(!s.source||gradeKey(s.source)!==gradeKey(scope)||!s.people.some(p=>!p.roomKey))return
+ for(const {room,state} of items){
+  const key=keyFor(room)
+  if(!s.submissions?.[key])continue
+  const local=s.people.filter(p=>roomName(p)===roomName(room))
+  for(const p of local.filter(p=>!p.roomKey)){
+   const matches=state.people.filter(q=>q.num===p.num&&q.num)
+   if(matches.length!==1||local.filter(q=>q.num===p.num).length!==1)continue
+   if(matches[0].name!==p.name&&state.people.some(q=>q.name===p.name))continue
+   if(local.some(q=>q.roomId===matches[0].id))continue
+   p.roomKey=key;p.roomId=matches[0].id
+  }
+ }
+}
+
+function applyIncoming(){
+ if(practice||!head()||headCopy().sending||headCopy().edits.length||s.demo)return
+ const pending=pendingRooms()
+ if(!pending.length||$('#walkthrough'))return
+ if(!s.source&&(s.people.length||dirty))return
+ if(s.source&&gradeKey(s.source)!==gradeKey(scope))return
+ const other=pending.filter(item=>item.actor!=='head'||roomDelta(projectRoom(s,item.room),item.state).changed)
+ const detail=other.map(v=>roomName(v.room)+' · '+(v.summary||'저장본 갱신')).join(' / ')
+ if(modal.open||$('#query')?.matches(':focus')||$('.in-flight')){
+  if(detail&&inbox.alerted!==detail){
+   inbox.alerted=detail
+   syncNotice('새 저장본이 도착했습니다',detail+' · 편집을 마치면 반영합니다.')
+  }
+  return
+ }
+ try{
+  const first=!s.source,hadPlans=!!s.plans.length
+  if(first)mergeInbox(true)
+  else{
+   const changed=pending.filter(item=>roomDelta(projectRoom(s,item.room),item.state).changed||
+    s.people.some(p=>!p.roomKey&&roomName(p)===roomName(item.room)))
+   if(changed.length){
+    s=reconcileGrade(s,changed)
+    history=[];future=[];syncIds()
+   }
+   for(const item of pending)s.submissions[keyFor(item.room)]=item.revision
+   if(changed.length)render()
+   if(dirty||hadPlans)checkpointHead()
+  }
+  inbox.alerted=''
+  if(other.length&&!first){
+   const actor=other.every(item=>item.actor==='teacher')?'담임 선생님이 수정했습니다':'최신 저장본을 반영했습니다'
+   syncNotice(actor,detail)
+  }else if(first&&other.length)syncNotice('학급 저장본을 수합했습니다',other.length+'개 반 · '+s.people.length+'명')
+  renderInbox()
+ }catch(e){
+  inbox.message='현재 배정표를 유지했습니다. '+(e.message||'학급 저장본을 확인하세요.')
+  if(inbox.alerted!==inbox.message)syncNotice('최신 저장본 반영 대기',inbox.message,'error')
+  inbox.alerted=inbox.message
+  renderInbox()
+ }
+}
+
+// Keep the teacher on the same tab, row and field, including unfinished
+// text. Incoming edits never call the input handlers or trigger a save.
+function showTeacherState(state,updated,previous){
+ const room=s.room,focus=document.activeElement
+ const row=focus?.closest('[data-uid]')?.dataset.uid
+ const field=focus?.dataset.key,fieldId=focus?.id
+ const caret=focus?.selectionStart,end=focus?.selectionEnd
+ const scroll=$('.grid-scroll')?.scrollTop||0
+ const editor=drafts.editor()
+ const current={state:s,tab,editor,fields:tab===1?Object.fromEntries($$('.rule-grid input[id],.rule-grid select[id]').map(el=>[el.id,el.value])):null}
+ const view=updated||alignDraft(current,previous||s,state,room)
+ const valid=validateWork({version:'class-1',state:structuredClone(view.state)})
+ if(valid.people.some(p=>roomName(p)!==roomName(room))||valid.plans.length)throw Error('수신한 반 정보를 확인하세요.')
+ s={...valid,room};history=[];future=[];serial=0;syncIds()
+ if(editor&&!view.editor)modal.close()
+ drafts.attach(drafts.storage)
+ drafts.restore(view)
+ const active=row&&field?$('#gridBody tr[data-uid="'+row+'"] [data-key="'+field+'"]'):fieldId?document.getElementById(fieldId):null
+ if(active){
+  active.focus({preventScroll:true})
+  if(caret!=null&&active.setSelectionRange)active.setSelectionRange(caret,end)
+ }
+ if($('.grid-scroll'))$('.grid-scroll').scrollTop=scroll
+}
+function teacherSaved(result,explicit){
+ if(result.merged)showTeacherState(result.state,result.draft)
+ if(result.incoming){
+  syncNotice('두 화면의 수정을 합쳤습니다',(result.incoming.summary||'학생 정보')+' · 같은 항목은 나중에 저장한 값이 적용됩니다.')
+ }else if(result.summary||explicit){
+  syncNotice('부장 화면에 전달했습니다',roomName(s.room)+' · '+(result.summary||'중간 저장 완료'),'sent')
+ }
+}
+let checking=false,connectionError=false
+async function liveCheck(force=false){
+ if(practice||document.hidden||checking||!navigator.onLine||role==='home')return
+ const active=session
+ checking=true
+ try{
+  if(teacher()){
+   const ready=()=>active===session&&teacher()&&!drafts.busy&&!drafts.problem&&!$('#handoff')&&!$('#walkthrough')&&
+    (!modal.open||modal.matches('.record,.grid-dialog,.ranking:not(.drag-rank)'))
+   await teacherSync.pull(ready,(auth,previous,delta)=>{
+    if(delta?.changed){
+     showTeacherState(auth.state,null,previous)
+     syncNotice(auth.actor==='head'?'부장 선생님이 수정했습니다':'다른 기기에서 수정했습니다',roomName(s.room)+' · '+(auth.summary||delta.summary))
+    }else drafts.attach(drafts.storage)
+   })
+  }else if(head()){
+   const target=inbox,copy=headCopy()
+   if(target.loading||copy.sending||target.authError)return
+   if(!target.stamp){if(force||target.message)await refresh();return}
+   if(copy.edits.length&&(!copy.syncError||force)){sendHeadEdits();return}
+   if(!modal.open&&!copy.edits.length&&!target.message)applyIncoming()
+   if(force||Date.now()-target.stamp>30000||!headAuth.registrar){await refresh();return}
+   const tick=await cloud.gradeTick(headAuth)
+   if(target!==inbox||!tick||tick===target.tick)return
+   target.tick=tick
+   await refresh()
+  }
+  connectionError=false
+ }catch(e){
+  if(active===session&&!connectionError){
+   connectionError=true
+   syncNotice('변경 사항 확인 대기',e.message||'연결 후 다시 확인합니다.','error')
+  }
+ }finally{checking=false}
+}
+
 async function refresh(){
- if(practice||!headAuth||inbox.loading||$('#walkthrough'))return
- const target=inbox,previous=target.items.map(item=>item.revision).join()
+ if(practice||!headAuth||inbox.loading||headCopy().sending||$('#walkthrough'))return
+ const target=inbox,writes=target.writes
  target.loading=true
  if(!target.stamp)renderInbox()
  else if($('#inbox [data-act=refresh]'))$('#inbox [data-act=refresh]').disabled=true
  try{
   const result=await cloud.readGrade(scope,headAuth,cache)
-  if(target!==inbox)return
+  if(target!==inbox||writes!==target.writes)return
   target.message='';target.authError=false
   const items=[]
   for(const item of result.items){
@@ -1416,13 +1616,21 @@ async function refresh(){
    catch{result.failures.push({room:item.room,message:'명단 형식을 확인하세요.'})}
   }
   Object.assign(target,{...result,items,stamp:Date.now()})
-  if(!dirty&&!s.demo&&!s.plans.length&&!modal.open&&!$('#walkthrough')&&tab===0&&(!s.people.length||s.source)&&!history.length&&!$('#query')?.matches(':focus'))mergeInbox(true)
-  else if(pendingRooms().length&&tab!==0&&previous!==items.map(item=>item.revision).join())toast('새 저장본이 있습니다. 학생 명단에서 확인하세요.')
+  attachClassIds(items)
+  const copy=headCopy()
+  if(copy.edits.length){sendHeadEdits();return}
+  applyIncoming()
+
  }catch(e){if(target===inbox){target.message=e.message;target.authError=!!e.authError}}
  finally{target.loading=false;if(target===inbox)renderInbox()}
 }
-setInterval(()=>{if(head()&&!document.hidden&&!modal.open)refresh()},12000)
-document.addEventListener('visibilitychange',()=>{if(head()&&!document.hidden&&!modal.open)refresh()})
+if(!practice){
+ setInterval(liveCheck,2400)
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)liveCheck(true)})
+ window.addEventListener('online',()=>liveCheck(true))
+ window.addEventListener('focus',()=>liveCheck(true))
+ modal.addEventListener('close',()=>{if(head()&&!modal.open)applyIncoming()})
+}
 function renew(){
  dialog('배정용 비밀번호 재확인','<div class="pin-fields">'+pinField('renewPin','배정용 비밀번호')+'<p class="hint">현재 작업을 유지하면서 학급 저장 현황을 다시 확인합니다.</p></div>',finish('renewAccess','다시 인증'))
 }
@@ -1698,7 +1906,7 @@ const acts={
  checkPin,pinSettings:()=>gate(true),enterHead:()=>gate(),leave,
  startRoom,newRoom,storedRoom,openCloudRoom,otherDevice,forgetRoom,forgetConfirm,draft:()=>drafts.save(true),interim,sendRoom,roomSave:saveRoom,backupRoom:chooseRoom,unlockRoom,downloadRoom,
  refresh,renew,renewAccess,resetClass,issueTemporary,copyTemp,sharedAddress,copySchool,acceptRooms:()=>{try{mergeInbox()}catch(e){message(e.message)}},join:()=>$('#rooms').click(),
- combine:()=>{remember();s=collection.state;collection=null;syncIds();modal.close();go(0);toast(s.people.length+'명으로 명단을 합쳤습니다.')},
+ combine:()=>{remember(false,false);s=collection.state;collection=null;syncIds();modal.close();go(0);toast(s.people.length+'명으로 명단을 합쳤습니다.')},
  quickRules,tryRule,applyRevision,
 
  fit:()=>{compact=true;focusClass=0;results();window.scrollTo(0,0)},
@@ -1850,7 +2058,7 @@ document.addEventListener('keydown',e=>{
 })
 window.addEventListener('pagehide',e=>{if(!practice&&e.persisted&&role!=='home')switchRole('home')})
 if(practice)window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
-window.addEventListener('beforeunload',e=>{if(!practice&&(teacher()?drafts.busy:headSavePending()||manual.hasEdits())){e.preventDefault();e.returnValue=''}})
+window.addEventListener('beforeunload',e=>{if(!practice&&(teacher()?drafts.busy:headSavePending()||[...headCopies.values()].some(c=>c.sending)||manual.hasEdits())){e.preventDefault();e.returnValue=''}})
 if(practice){
  if(tour){
   document.body.classList.add('full-tour')

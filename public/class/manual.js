@@ -11,7 +11,7 @@ export function manualUI({practice=false,$, $$, btn, esc, dialog, finish, opt, g
  function hint(input){
   const {people}=getState(),box=$('#'+input.id+'-match')
   let local=input.value,refs=[]
-  if(isTeacher()&&input.id==='f-apart')try{({local,refs}=splitApart(local,getState().room.prev))}catch{}
+  if(isTeacher()&&['f-apart','f-together'].includes(input.id))try{({local,refs}=splitApart(local,getState().room.prev))}catch{}
   const {ids,problems}=resolveList(people,local,Number(input.dataset.list))
   const ok=ids.map(id=>'<span>'+esc(shortName(person(id)))+'</span>')
   box.innerHTML=ok.join('')+refs.map(ref=>'<span>'+esc(ref)+' · 수합 시 연결</span>').join('')+problems.map(({term,error,found})=>'<div class="problem">'+esc(term+' · '+error)+found.map(p=>btn('resolve:'+p.id,esc(shortName(p))+' · #'+p.id,'','small','data-field="'+input.id+'" data-term="'+esc(term)+'"')).join('')+'</div>').join('')
@@ -26,7 +26,7 @@ export function manualUI({practice=false,$, $$, btn, esc, dialog, finish, opt, g
   const {people,rules}=getState()
   if(!isTeacher()&&(!people.length||id&&people.length===1))return ''
   const peers=same=>rules.filter(r=>r.same===same&&(r.a===id||r.b===id)).map(r=>entryToken(people,person(r.a===id?r.b:r.a))).join(', ')
-  return '<div class="peer-fields">'+listField('f-apart','떨어뜨릴 학생','4, 5, 2반 3번',[peers(false),...(isTeacher()?person(id)?.apartRefs||[]:[])].filter(Boolean).join(', '),id)+listField('f-together','같이 둘 학생','예) 김봄, 이하늘 또는 3, 8',peers(true),id)+'</div>'
+  return '<div class="peer-fields">'+listField('f-apart','떨어뜨릴 학생','4, 5, 2반 3번',[peers(false),...(isTeacher()?person(id)?.apartRefs||[]:[])].filter(Boolean).join(', '),id)+listField('f-together','같이 둘 학생','예) 김봄, 이하늘 또는 3, 8',[peers(true),...(isTeacher()?person(id)?.togetherRefs||[]:[])].filter(Boolean).join(', '),id)+'</div>'
  }
  function studentRules(id,record){
   const {rules,people}=getState()
@@ -35,8 +35,8 @@ export function manualUI({practice=false,$, $$, btn, esc, dialog, finish, opt, g
   const changes=[]
   for(const [key,same] of [['apart',false],['together',true]]){
    const field=$('#f-'+key)
-   const {local,refs}=splitApart(field.value,isTeacher()&&!same?getState().room.prev:null)
-   if(isTeacher()&&!same)record.apartRefs=refs
+   const {local,refs}=splitApart(field.value,isTeacher()?getState().room.prev:null)
+   if(isTeacher())record[key+'Refs']=refs
    const ids=parseList(people,local,id)
    if(ids.length)changes.push(...links(ids,same,id))
   }
@@ -350,7 +350,7 @@ export function manualUI({practice=false,$, $$, btn, esc, dialog, finish, opt, g
     const destination=fixed.replace(/반$/,'')
     if(fixed&&(!/^\d+$/.test(destination)||+destination>state.k))check('fixed','지정 반은 1~'+state.k+'반 중에서 입력하세요.')
     if(score&&scoreOf(score)===null)check('score','점수를 숫자로 입력하세요.')
-    people.push({...old.get(id),...room,...(state.room?{apartRefs:peers().refs(Number(row.dataset.uid))}:{}),fixed:+destination,tags:selected,id:state.room?Number(row.dataset.uid):0,name,sex,num,score:scoreOf(score),past:fifthRoom(room)||past,note})
+    people.push({...old.get(id),...room,...(state.room?{apartRefs:peers().refs(Number(row.dataset.uid)),togetherRefs:peers().refs(Number(row.dataset.uid),true)}:{}),fixed:+destination,tags:selected,id:state.room?Number(row.dataset.uid):0,name,sex,num,score:scoreOf(score),past:fifthRoom(room)||past,note})
    }
    if(!people.length)throw Error('이름을 한 명 이상 입력하세요.')
    if(people.length+(state.room?0:state.people.length)>3000)throw Error('한 작업당 3,000명까지 가능합니다.')
@@ -446,7 +446,7 @@ export function manualUI({practice=false,$, $$, btn, esc, dialog, finish, opt, g
     uid:Number(r.dataset.uid),fields:Object.fromEntries([...r.querySelectorAll('[data-key]')].map(el=>[el.dataset.key,[el.value,el.dataset.pending]])),
     sex:r.querySelector('[data-sex][aria-pressed=true]')?.dataset.sex,
     tags:[...r.querySelectorAll('[data-trait][aria-pressed=true]')].map(el=>el.dataset.trait),
-    refs:peers().refs(Number(r.dataset.uid))
+    refs:peers().refs(Number(r.dataset.uid)),withRefs:peers().refs(Number(r.dataset.uid),true)
    }))}
  }
  function restore(data){
@@ -454,6 +454,11 @@ export function manualUI({practice=false,$, $$, btn, esc, dialog, finish, opt, g
   if(data.rows.length>grid().rows.length)addLines(data.rows.length-grid().rows.length)
   for(const [i,saved] of data.rows.entries()){
    const row=grid().rows[i]
+   if(saved.uid){
+    row.dataset.uid=saved.uid
+    row.dataset.id=getState().people.some(p=>p.id===saved.uid)?saved.uid:0
+    rowSerial=Math.max(rowSerial,saved.uid)
+   }
    for(const el of row.querySelectorAll('[data-key]')){
     const [value,pending]=saved.fields[el.dataset.key]||['']
     el.value=value

@@ -1,3 +1,4 @@
+import {applyDelta,alignDraft,roomDelta} from './shared-room.js'
 import {openAssignment} from './assignment.js'
 import {authRequest} from './firebase-auth.js'
 import {encode,protect,recover,classAccess,seal,unseal,rotateTeacherAccess} from './locked.js'
@@ -195,7 +196,7 @@ export function classCloud(config,send=fetch){
   const identity=await unlockTeacher(room,pin,true)
   const box=await mailbox(room,identity.seed,true)
   if(await box.store.read(box.token))throw Error('이미 저장된 명단이 있습니다. 덮어쓰지 않았습니다. 저장한 반을 열어 수정하세요.')
-  const session={identity,box,revision:null,state:null,opened:Date.now()}
+  const session={identity,box,registrar:user,revision:null,state:null,opened:Date.now()}
   await registerRoute(session,user)
   return session
  }
@@ -235,12 +236,54 @@ export function classCloud(config,send=fetch){
   if(stored&&(stored.record.alias||'')!==alias)throw Error('학교 공통 주소에서 기존 반 연결을 이용하세요.')
   if(!stored&&identity.selfService)throw Error('첫 저장이 끝나지 않았습니다. 처음 입력한 기기에서 다시 저장하세요.')
   const data=stored?await parseBox(box,stored):{}
-  const session={identity,box,revision:stored?.revision||null,state:data.state,draft:data.draft,opened:Date.now()}
+  const session={identity,box,registrar:user,revision:stored?.revision||null,state:data.state,draft:data.draft,actor:data.actor,summary:data.summary,opened:Date.now()}
   if(next!==undefined){
    if(stored&&!identity.temporary)throw Error('사용 중인 반입니다. 현재 학급 비밀번호로 입장하세요.')
    await changeClass(session,pin,next)
   }
   return session
+ }
+ // An opaque wake-up marker lets the head check one masked field instead
+ // of polling every class at high frequency. No names or rooms in the marker.
+ const pulse=user=>db.owner(user.uid,'classNoteWake')
+ function signal(user){
+  if(user)pulse(user).write(user.token,random(12),null,{existing:true}).catch(()=>{})
+ }
+ async function gradeTick(head){
+  const user=head.registrar
+  if(!user)return null
+  return (await pulse(user).read(user.token))?.revision||null
+ }
+ async function readTeacher(session){
+  const {box,identity}=session
+  if(await box.store.version(box.token)===session.revision)return null
+  const stored=await box.store.read(box.token)
+  if(!stored||stored.revision===session.revision)return null
+  if((stored.record.alias||'')!==identity.alias)throw Error('기기 연결이 변경되었습니다. 다시 연결하세요.')
+  const {state,draft,actor,summary}=await parseBox(box,stored)
+  return {...session,state,draft,actor,summary,revision:stored.revision}
+ }
+ async function editRoom(room,delta,head,cache){
+  const slot=cache.get(address(room))
+  if(!slot||address(slot.box.room)!==address(room))throw Error('학급 연결을 새로고침한 후 다시 시도하세요.')
+  const {box}=slot
+  const access=slot.access??=await classAccess(box.seed)
+  for(let i=0;i<5;i++){
+   const saved=await box.store.read(box.token)
+   if(!saved)throw Error('수합된 학급을 찾을 수 없습니다.')
+   if((saved.record.alias||'')!==slot.alias)throw Error('학급 연결이 변경되었습니다. 새로고침하세요.')
+   const latest=await parseBox(box,saved,head.privateKey)
+   const state=applyDelta(latest.state,delta,room)
+   const draft=alignDraft(latest.draft,latest.state,state,room)
+   const summary=delta.summary
+   const record=await seal({...latest,state,draft,actor:'head',summary},assignmentPublicKey,access)
+   if(saved.record.alias)record.alias=saved.record.alias
+   try{
+    const revision=await box.store.write(box.token,record,saved.revision)
+    signal(head.registrar)
+    return {room,state,revision,draft:!!draft,notice:latest.notice||'',actor:'head',summary}
+   }catch(e){if(!e.conflict||i===4)throw e}
+  }
  }
  async function submit(session,state,draft=null,notice=''){
   const {identity,box,revision}=session
@@ -249,10 +292,12 @@ export function classCloud(config,send=fetch){
   const slot=address(box.room)
   if(draft&&address(draft.state.room)!==slot)throw Error('다른 학급의 중간 저장본입니다.')
   const access=session.access??=await classAccess(box.seed)
-  const data=await seal({slot,state,draft,notice},assignmentPublicKey,access)
+  const summary=session.state?roomDelta(session.state,state).summary:'명단 '+state.people.length+'명'
+  const data=await seal({slot,state,draft,notice,actor:'teacher',summary},assignmentPublicKey,access)
   if(identity.alias)data.alias=identity.alias
   const updated=await box.store.write(box.token,data,revision)
-  Object.assign(session,{revision:updated,state,draft})
+  Object.assign(session,{revision:updated,state,draft,actor:'teacher',summary})
+  signal(session.registrar)
   return updated
  }
  async function changeClass(session,current,next){
@@ -387,12 +432,15 @@ export function classCloud(config,send=fetch){
      if(!stored)continue
      if(stored.revision!==slot.revision){
       const data=await parseBox(slot.box,stored,head.privateKey)
+      slot.alias=stored.record.alias||''
       slot.state=data.state
       slot.draft=!!data.draft
       slot.notice=data.notice||''
+      slot.actor=data.actor||'teacher'
+      slot.summary=data.summary||''
       slot.revision=stored.revision
      }
-     results.push({room,state:structuredClone(slot.state),draft:slot.draft,notice:slot.notice,revision:stored.record.submitted||slot.revision})
+     results.push({room,actor:slot.actor,summary:slot.summary,state:structuredClone(slot.state),draft:slot.draft,notice:slot.notice,revision:stored.record.submitted||slot.revision})
     }catch(e){cache.delete(id);failures.push({room,message:e.message})}
    }
   }
@@ -409,5 +457,5 @@ export function classCloud(config,send=fetch){
   try{progress=await progressList(grouping,head)}catch{discoveryError+=' 진행 현황을 불러오지 못했습니다.'}
   return {progress,message:discoveryError,rooms:combined.map(({prev,ready})=>({prev,ready})),items:results.sort((a,b)=>a.room.prev-b.room.prev),failures}
  }
- return {teacher,submit,changeClass,readGrade,register,school,resetTeacher,registered,offerDevice,claimDevice}
+ return {teacher,submit,readTeacher,editRoom,gradeTick,changeClass,readGrade,register,school,resetTeacher,registered,offerDevice,claimDevice}
 }

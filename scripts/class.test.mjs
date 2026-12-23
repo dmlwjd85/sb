@@ -786,3 +786,105 @@ test('아직 저장하지 않은 반과의 분리는 임시 배정표와 인쇄�
  assert.equal(next.rules.filter(r=>r.fromClass).length,1)
  assert.equal(next.plans.length,0)
 })
+
+import {roomKey,roomDelta,applyDelta,tagRoom,headChanges,reconcileGrade,alignDraft,projectRoom} from '../public/class/shared-room.js'
+function syncRooms(){
+ const a=draftClass(),b=draftClass()
+ b.room.prev='2'
+ const first=draftRoster({state:a,editor:{kind:'grid',rows:[],rules:[],batch:'가상가,가상나,가상다'}}).state
+ const second=draftRoster({state:b,editor:{kind:'grid',rows:[],rules:[],batch:'가상라,가상마,가상바'}}).state
+ const grade=mergeSubmissions(practiceInit(),[first,second].map(state=>tagRoom(state,state.room))).state
+ grade.k=2
+ grade.submissions={'2026-5-1':'a','2026-5-2':'b'}
+ grade.source={year:'2026',grade:'5'}
+ return {first,second,grade}
+}
+test('부장 수정은 원래 학급의 번호로 연결하고 다른 반 정보와 배정안은 보내지 않는다',()=>{
+ const {first,second,grade}=syncRooms(),next=structuredClone(grade)
+ next.people[3].name='변경'
+ next.people[3].note='반영'
+ next.people[4].fixed=2
+ next.rules.push({a:4,b:5,same:false})
+ const jobs=headChanges(grade,next,grade.source)
+ assert.equal(jobs.length,1);assert.equal(jobs[0].key,'2026-5-2')
+ assert.ok(!JSON.stringify(jobs).includes(first.people[0].name))
+ const result=applyDelta(second,jobs[0].delta,second.room)
+ assert.equal(result.people[0].name,'변경')
+ assert.equal(result.people[1].fixed,2)
+ assert.deepEqual(result.rules,[{a:1,b:2,same:false}])
+ assert.deepEqual(result.plans,[])
+ assert.deepEqual(headChanges(grade,next,{year:'2026',grade:'4'}),[])
+})
+test('같은 필드는 최신 저장을 적용하고 별도 필드와 독립 특성은 각각 유지한다',()=>{
+ const {first}=syncRooms(),head=structuredClone(first),teacher=structuredClone(first)
+ Object.assign(head.people[0],{name:'정정',note:'부장',tags:['soccer','mid']})
+ Object.assign(teacher.people[0],{num:'11',note:'담임',tags:['volley','high']})
+ for(const [prev,last] of [[head,teacher],[teacher,head]]){
+  const result=applyDelta(prev,roomDelta(first,last),first.room)
+  const p=result.people[0]
+  assert.equal(p.note,last.people[0].note)
+  assert.equal(p.name,'정정');assert.equal(p.num,'11')
+  assert.deepEqual(p.tags.sort(),['soccer','volley',last.people[0].tags[1]].sort())
+ }
+})
+test('교사 명단 정정 후에도 ID와 고정 위치를 유지하고 작성 중인 학년 전체 규칙은 전송하지 않는다',()=>{
+ const {grade,second}=syncRooms(),id=grade.people[3].id
+ grade.plans=[allocate(grade)];grade.locks=[{[id]:grade.plans[0][id]}]
+ const isolated=structuredClone(grade)
+ isolated.balance.score=true;isolated.plans=[];isolated.locks=[];isolated.head=2
+ assert.deepEqual(headChanges(grade,isolated,grade.source),[])
+ second.people[0].num='93';second.people[0].name='두번째반'
+ const next=reconcileGrade(grade,[{state:second,room:second.room,revision:'new'}])
+ assert.equal(next.people.find(p=>p.id===id).name,'두번째반')
+ assert.deepEqual(next.plans,grade.plans);assert.deepEqual(next.locks,grade.locks)
+ assert.equal(next.submissions[roomKey(second.room)],'new')
+ assert.equal(roomDelta(projectRoom(next,second.room),second).changed,false)
+})
+test('반 간 함께·분리 조건은 상대 학생의 반·번호로 연결하고 제거도 동기화한다',()=>{
+ for(const same of [true,false]){
+  const {grade,first}=syncRooms(),next=structuredClone(grade)
+  next.rules.push({a:1,b:4,same})
+  const jobs=headChanges(grade,next,grade.source)
+  assert.equal(jobs.length,1)
+  const updated=applyDelta(first,jobs[0].delta,first.room)
+  assert.deepEqual(updated.people[0][same?'togetherRefs':'apartRefs'],['2반 1번'])
+  const merged=reconcileGrade(grade,[{state:updated,room:first.room,revision:'c'}])
+  assert.equal(merged.rules[0].same,same)
+  const removed=structuredClone(merged);removed.rules=[]
+  const [clear]=headChanges(merged,removed,grade.source)
+  assert.deepEqual(applyDelta(updated,clear.delta,first.room).people[0][same?'togetherRefs':'apartRefs'],[])
+ }
+})
+test('입력 중인 한글 이름 목록에 부장 수정이 도착해도 행을 누락하거나 복제하지 않는다',()=>{
+ const row=i=>({uid:i,fields:{name:[''],num:[String(i)],apart:[''],together:['']},tags:[],refs:[]})
+ const source={state:draftClass(),editor:{kind:'grid',namesOpen:true,names:'가상가,가상나',rows:[row(1),row(2),row(3)],rules:[]}}
+ const before=draftRoster(source).state
+ const next=structuredClone(before)
+ next.people[1].name='정정';next.people[0].note='저장'
+ const rebuilt=alignDraft(source,before,next,before.room)
+ const result=draftRoster(rebuilt).state
+ assert.deepEqual(result.people.map(p=>p.name),['가상가','정정'])
+ assert.equal(result.people[0].note,'저장')
+ assert.equal(source.editor.names,'가상가,가상나')
+})
+test('저장 직전에 다른 화면이 먼저 저장하면 새 버전을 읽어 수정한 칸만 다시 반영한다',async()=>{
+ const {first}=syncRooms(),updated=structuredClone(first)
+ updated.people[0].note='부장 먼저';updated.people[0].num='12'
+ const local=structuredClone(first)
+ local.people[0].note='담임 나중'
+ const draft={id:'local',state:local}
+ const device={value:{draft,connected:true,baseline:first,base:'a'},async save(v){Object.assign(this.value,v)}}
+ let tries=0
+ const cloud={async readTeacher(){return {state:updated,revision:'b',actor:'head'}},
+  async submit(auth,state){
+   if(!tries++)throw Object.assign(Error('동시 저장'),{conflict:true})
+   assert.equal(auth.revision,'b')
+   assert.equal(state.people[0].note,'담임 나중')
+   assert.equal(state.people[0].num,'12')
+   return 'c'
+  }}
+ const result=await draftSync(cloud,device,first.room,{opened:Date.now(),state:first,revision:'a'}).push(draft)
+ assert.equal(tries,2)
+ assert.equal(result.merged,true);assert.equal(device.value.base,'c')
+ assert.equal(device.value.draft.state.people[0].num,'12')
+})

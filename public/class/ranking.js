@@ -79,7 +79,8 @@ export function rankEditor({people,dialog,modal,esc,message,save,draft}){
   }
   return true
  }
- const controller=new AbortController()
+ modal.rankController?.abort()
+ const controller=modal.rankController=new AbortController()
  const listen=(type,handler)=>modal.addEventListener(type,handler,{signal:controller.signal})
  listen('click',e=>{
   const btn=e.target.closest('button'),act=btn?.dataset.rank
