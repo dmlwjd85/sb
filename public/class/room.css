@@ -20,9 +20,6 @@ button:hover{border-color:#a4b7a6;background:#f3f4eb}
 .primary{background:#204d40;border-color:#204d40;color:#fffdf3;box-shadow:none}
 .primary:hover{background:#133e33;border-color:#133e33}
 .soft,.stepper button{color:#244f40;background:#e9efe6;border-color:#cad6c9}
-.toggle input:checked+i{background:#286052}
-.toggle i{background:#d8d7cb}
-.toggle b .ic{color:#708375}
 .card,dialog,.bottom{border-radius:10px;background:#fffef9;border-color:var(--line);box-shadow:0 3px 7px #4d361604}
 .title{margin:26px 0 18px}
 .title h1{font-size:27px}
@@ -53,7 +50,37 @@ body[data-role=teacher] .hero p{word-break:keep-all}
 .hero.over{outline:5px solid #eab960}
 .quick{padding:20px 26px;margin-top:15px}
 .quick h2,.room-tools b{font-size:18px;color:#243e35}
-.conditions{margin-top:14px}
+.conditions{margin-top:14px;gap:9px;align-items:stretch}
+.conditions.setup-fields{grid-template-columns:1.1fr 1fr 1.5fr;gap:18px;align-items:center}
+.setup-fields select{max-width:100%}
+.balance-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:16px 0 10px}
+.balance-check{display:flex;align-items:flex-start;gap:10px;padding:12px;background:#fffefb;border:1px solid #d9d9ce;border-radius:9px;color:#44524c;min-width:0;cursor:pointer}
+.balance-check span{min-width:0}
+.balance-check b{display:block;font-size:16px;font-weight:680;line-height:1.3;word-break:keep-all}
+.balance-check small{display:block;font-weight:480;color:#627069;font-size:13px;margin-top:4px;line-height:1.4;word-break:keep-all}
+.balance-check em{font-style:normal;font-size:12px;font-weight:610;color:#607067;white-space:nowrap}
+.balance-check input[type=checkbox]{margin:1px 0 0;accent-color:#155844}
+.balance-check:hover{border-color:#719b89}
+.balance-check:has(:checked),.criterion-line:has(:checked),.criteria-mode label:has(:checked){background:#e3f3e9;border-color:#6ca38a;color:#154a36;box-shadow:inset 3px 0 #2e775b}
+.balance-check:has(:checked) :is(em,small){color:#35654e}
+.balance-check:has(:focus-visible),.criterion-line:has(:focus-visible){outline:2px solid #367860;outline-offset:2px}
+@media(max-width:1060px){
+ .balance-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .balance-check{padding:10px}
+}
+@media(max-width:830px){
+ .conditions.setup-fields,.balance-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .setup-fields label:last-child{grid-column:1/-1}
+}
+@media(max-width:600px){
+ .conditions.setup-fields{display:grid;grid-template-columns:1fr}
+ .conditions .countbox{padding:0;grid-template-columns:max-content max-content}
+ .conditions:not(.setup-fields) .balance-check{margin-top:8px}
+ .balance-check{padding:9px 8px;gap:6px}
+ .balance-check b{font-size:14px}
+ .balance-check small{font-size:12px}
+}
+
 #foot{margin-top:16px;color:#646e64}
 #music{border-right:1px solid #ded9c9;padding:0 13px 0 7px;border-radius:0;margin-right:4px;gap:5px}
 #music[aria-pressed=true]{color:#1a5947}
@@ -75,7 +102,28 @@ body[data-role=teacher] .hero p{word-break:keep-all}
 .matrix .classcard.over-cap{--tone:#933b22;--light:#ffdfcc;border-color:#d48560}
 .matrix .drop-header{background:#fffef9;border-radius:6px 6px 0 0}
 .matrix .student{border-color:#e8e6dc}
-.matrix .student .identity b{color:#20352f}
+/* Color only the name. Selection, origin, drag and lock markers stay independent. */
+.pupil-name{display:inline-block;color:#172e39;background:#edece8;border-radius:4px;padding:1px 5px;line-height:1.25;font-weight:680;white-space:nowrap}
+.pupil-name.boy{background:#d4eaff}
+.pupil-name.girl{background:#ffdeec}
+.board .student .identity .pupil-name:is(.care-high,.care-mid),.pupil-name:is(.care-high,.care-mid){font-weight:810}
+.care-high{color:#bb1024}
+.care-mid{color:#a74600}
+.matrix .student .identity b.pupil-name{padding:1px 3px;border-radius:3px}
+.care-key{font-size:13px;white-space:nowrap;font-weight:550}
+.care-key strong{font-size:14px;font-weight:800}
+body:has(.matrix.expanded) .care-key{display:none}
+@media(max-width:499px){.board-label .care-key{display:none}}
+@container(max-width:136px){
+ .matrix .student .identity b.pupil-name{padding:1px 2px}
+}
+@container(max-width:106px){
+ .matrix .student .identity b.pupil-name{padding:0 1px}
+}
+#roster .pupil-name{vertical-align:middle;line-height:1.12}
+.tag-tooltip{position:fixed;z-index:80;max-width:min(380px,calc(100vw - 12px));padding:7px 11px;pointer-events:none;overflow-wrap:anywhere;border-radius:7px;background:#193f34;color:white;box-shadow:0 3px 12px #10352930;font-size:14px;font-weight:550;line-height:1.55}
+.matrix .short-tag{cursor:help}
+
 .add-space{background:#f4f6ee;color:#37624d;border-color:#85a38a;border-radius:4px}
 .group .active{background:#e4ecdf!important;color:#194a36}
 .matrix-tools,.matrix-tools .board-actions{flex-wrap:wrap}
@@ -531,9 +579,9 @@ dialog.ranking{width:min(960px,97vw);max-height:98dvh;background:#faf9f4;--rank-
  .tablebox th{padding:6px 8px;font-size:13px}
  .tablebox #roster td{padding:0 8px;height:clamp(22px,3.1dvh,33px);font-size:14px;white-space:nowrap}
  body[data-role=teacher] .tablebox #roster td{height:clamp(18px,calc((100dvh - 283px)/var(--people)),35px)}
- body[data-role=teacher] .tablebox :is(td,th):is(:nth-child(4),:nth-child(5)){display:none}
- .tablebox #roster td:nth-child(8){color:#225e47;font-weight:650}
- .tablebox #roster td:nth-child(11){max-width:215px;font-size:13px}
+ body[data-role=teacher] .tablebox :is(td,th):is(:nth-child(3),:nth-child(4)){display:none}
+ .tablebox #roster td:nth-child(7){color:#225e47;font-weight:650}
+ .tablebox #roster td:nth-child(10){max-width:215px;font-size:13px}
  .tablebox #roster td .square{min-height:0;height:17px;width:24px;font-size:12px;vertical-align:middle}
  .tablebox #roster .pill{padding:1px 6px;font-size:12px;line-height:1.2}
  .tablebox+.bottom{margin-top:7px}
@@ -686,7 +734,7 @@ dialog.ranking{width:min(960px,97vw);max-height:98dvh;background:#faf9f4;--rank-
 @media(max-width:1100px){.try-practice>div{margin-left:0}.try-practice{column-gap:13px}.try-practice strong{font-size:15px}}
 @media(max-height:815px) and (min-width:1000px){.entry-content{padding-block:32px}.entry h1{margin-bottom:20px}.entry .door{padding-block:16px}}
 
-.tablebox.no-grades :is(td,th):is(:nth-child(7),:nth-child(8)){display:none}
+.tablebox.no-grades :is(td,th):is(:nth-child(6),:nth-child(7)){display:none}
 @media(max-width:990px){
  .tablebox :is(th,td):last-child{position:sticky;right:0;background:#fffdf7;box-shadow:-1px 0 #dedfd6;z-index:1}
  .tablebox th:last-child{z-index:3}
@@ -772,7 +820,7 @@ dialog.grid-dialog.names-open{width:min(930px,97vw);height:min(600px,96dvh)}
 }
 
 /* The old grade and room stay legible even on a pinned card. */
-body[data-role=head] .tablebox :is(td,th):nth-child(4){display:none}
+body[data-role=head] .tablebox :is(td,th):nth-child(3){display:none}
 .board:not(.matrix) .identity .origin{background:#f7eacf;color:#683c12;padding:1px 4px;border-radius:3px;white-space:nowrap}
 .board-label #originFocus{width:auto;min-height:24px;height:24px;padding:0 6px;font-size:13px;color:#734415;background:#fff4d9;border-color:#dabc89;font-weight:650}
 .matrix .student .origin,.matrix .student.locked .origin{display:block;flex:none;max-width:none;border-radius:3px;background:#f7eacf;color:#683c12;padding:1px 2px;font-weight:700;font-size:clamp(10px,8cqw,13px);line-height:1.12;letter-spacing:-.02em}
@@ -793,15 +841,13 @@ body[data-role=head] .tablebox :is(td,th):nth-child(4){display:none}
 }
 @container(max-width:116px){
  .matrix .student{gap:1px;padding-inline:0}
- .matrix .student .num{font-size:9px;min-width:2em;padding:1px}
+ .matrix .student .num{font-size:9px;min-width:1.42em;padding:0}
  .matrix .student .origin{padding:1px;font-size:10px}
  .matrix .student .identity b{font-size:11px}
  .matrix .student .long-name b{font-size:10px}
  .matrix .student .short-tags{min-width:0;overflow:hidden}
 }
 @container(max-width:98px){
- .matrix .student .num i{display:none}
- .matrix .student .num{min-width:1.4em;justify-content:center}
  .matrix .student .identity b{font-size:10px}
  .matrix .student .origin{font-size:9px}
 }
@@ -926,7 +972,7 @@ body[data-role=head] .bar #files .square{min-width:30px;padding:0 4px}
 @media(max-width:500px){#modal.campus-form .dfoot button{padding:8px;font-size:14px}}
 /* Grade-specific classification, separate from the compact roster. */
 #modal.criteria-editor{width:min(620px,96vw)}
-.criteria-mode{background:#ecf4ed;border-radius:10px;padding:12px 14px;color:#184f42;margin-bottom:12px}
+.criteria-mode label{padding:12px 14px;border-radius:9px;border:1px solid #d9d9ce;margin-bottom:12px}
 .criteria-mode label,.check-item,.mark-top label{display:flex;align-items:center;gap:10px;cursor:pointer}
 .criteria-mode small,.criteria-note{display:block;line-height:1.6;color:#50675e;font-size:13px}
 .criteria-mode input,.mark-fields input,.mark-grid input[type=checkbox]{width:18px;min-height:0;height:18px;accent-color:#137360}
@@ -938,11 +984,14 @@ body[data-role=head] .bar #files .square{min-width:30px;padding:0 4px}
 .level-key span:nth-child(n+4){background:#faf0d9;color:#784714}
 .level-key b{margin-right:3px}
 .criteria-add{margin:12px 0}
-.criteria-add input,.criterion-line input{min-width:0;flex:1}
-.criterion-line{margin:6px 0}
-.criterion-line input,.criteria-add input{height:38px;min-height:34px;font-size:15px}
+.criteria-add input,.criterion-line input[data-index]{min-width:0;flex:1}
+.criterion-line{margin:6px 0;border:1px solid #d9d9ce;border-radius:9px;padding:4px 8px}
+.criterion-line label.row{cursor:pointer;gap:6px;font-size:14px}
+.criterion-line input[type=checkbox]{margin:0}
+#suggested .balance-check{padding:8px 10px;gap:6px;font-size:14px}
+.criterion-line input[data-index],.criteria-add input{height:38px;min-height:34px;font-size:15px}
 .criterion-line small{min-width:34px}
-.criterion-line.muted input{color:#6e746d;text-decoration:line-through;background:#f4f3ec}
+.criterion-line.muted input[data-index]{color:#6e746d;text-decoration:line-through;background:#f4f3ec}
 .criteria-note{margin-top:16px}
 .mark-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:9px;margin:8px 0 15px}
 .mark-fields label{font-size:14px;color:#245a4b;overflow-wrap:anywhere}
@@ -1176,7 +1225,9 @@ body:has(.matrix.expanded) .plan-bar{display:none}
 .variant-note b{color:#1b5946}
 .variant-fields,.variant-flags{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .variant-editor select,.variant-editor input:not([type=checkbox]){min-width:0;width:100%;min-height:38px;padding:7px 10px}
-.variant-flags label{display:flex;align-items:center;gap:7px;cursor:pointer;font-weight:550;color:#293f36;font-size:15px}
+.variant-flags .balance-check{align-items:center;gap:7px;padding:9px 10px}
+.variant-flags .balance-check b{font-size:14px}
+.variant-flags .balance-check input{margin:0}
 .variant-flags input{flex:none;width:17px;height:17px;margin:0;accent-color:#245344}
 #planEstimate{padding:10px 14px;border-radius:7px;background:#eaf2eb;color:#25513e;font-weight:650}
 #planEstimate.warn{color:#8f3819;background:#fff1dc}

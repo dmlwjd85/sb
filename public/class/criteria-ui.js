@@ -29,22 +29,28 @@ export function settingsForm({rubric,dialog,finish,label,message,suggestions}){
   '<div id="levelInfo">'+guide()+'<p>관찰한 행동을 기준으로 평가하세요. 5등급은 집중 지원이 필요한 단계입니다. 등급별 인원과 평균을 함께 고려합니다. 다문화 배경, 특수교육 대상 여부, 운동부, 전출 예정 등은 항상 체크로 기록합니다.</p></div>'+
   '<p id="basicInfo">‘부장님 반 필수’ 항목을 추가하면 체크한 학생은 부장님이 선택한 반에 배정됩니다.</p>'+
   '<div class="criteria-add"><input id="newCriterion" maxlength="18" placeholder="예) 과제 수행, 수업 집중" aria-label="새 항목명"><button id="plusCriterion" type="button" class="soft">＋ 항목 추가</button></div><div id="suggested"><button type="button" class="text" id="getSuggestions">공통 항목에서 가져오기</button></div><div id="criterionList"></div>'+
-  '<small class="criteria-note">체크와 등급은 따로 저장합니다. 모드를 바꾸거나 항목을 숨겨도 기존 입력값은 유지됩니다. 설정 변경 후 새로 배정하면 반영됩니다.</small><a class="try-levels" href="./practice.html?role=levels" target="_blank" rel="noopener noreferrer">가상 220명으로 세부분류 배정 체험하기 ↗</a>',finish('saveCriteria','설정 저장'),'criteria-editor')
+  '<small class="criteria-note">체크와 등급은 따로 저장합니다. 모드를 바꾸거나 체크를 해제해도 기존 입력값은 유지됩니다. 설정 변경 후 새로 배정하면 반영됩니다.</small><a class="try-levels" href="./practice.html?role=levels" target="_blank" rel="noopener noreferrer">가상 220명으로 세부분류 배정 체험하기 ↗</a>',finish('saveCriteria','설정 저장'),'criteria-editor')
  const $=id=>document.getElementById(id)
  function draw(){
   $('levelInfo').hidden=!draft.advanced
   $('basicInfo').hidden=draft.advanced
   $('criterionList').innerHTML=draft.items.map((item,i)=>{
    if(!draft.advanced&&!custom(item.id))return ''
-   return '<div class="criterion-line '+(item.hidden?'muted':'')+'"><small>'+(custom(item.id)?'추가':'기본')+'</small><input data-index="'+i+'" aria-label="'+(i+1)+'번째 분류 항목" maxlength="18" value="'+esc(item.name)+'"><button class="text" data-hide="'+i+'" type="button">'+(item.hidden?'복원':'숨기기')+'</button></div>'
+   return '<div class="criterion-line '+(item.hidden?'muted':'')+'"><label class="row"><input type="checkbox" data-use-item="'+i+'" '+(item.hidden?'':'checked')+' aria-label="'+esc(item.name)+' 사용">사용</label><input data-index="'+i+'" aria-label="'+(i+1)+'번째 분류 항목" maxlength="18" value="'+esc(item.name)+'"><small>'+(custom(item.id)?'추가':'기본')+'</small></div>'
   }).join('')
  }
  $('advanced').onchange=e=>{draft.advanced=e.target.checked;draw()}
- $('criterionList').oninput=e=>{if(e.target.matches('input'))draft.items[+e.target.dataset.index].name=e.target.value}
- $('criterionList').onclick=e=>{
-  const i=e.target.dataset.hide
+ $('criterionList').oninput=e=>{
+  const i=e.target.dataset.index
   if(i===undefined)return
-  draft.items[i].hidden=!draft.items[i].hidden;draw()
+  draft.items[i].name=e.target.value
+  e.target.closest('.criterion-line').querySelector('[data-use-item]').setAttribute('aria-label',e.target.value+' 사용')
+ }
+ $('criterionList').onchange=e=>{
+  const i=e.target.dataset.useItem
+  if(i===undefined)return
+  draft.items[i].hidden=!e.target.checked
+  e.target.closest('.criterion-line').classList.toggle('muted',!e.target.checked)
  }
  function add(){
   try{
@@ -64,25 +70,19 @@ export function settingsForm({rubric,dialog,finish,label,message,suggestions}){
   try{
    const names=await suggestions()
    if(!link.isConnected)return
-   if(!names.length){link.textContent='등록된 공통 항목이 없습니다.';return}
-   $('suggested').replaceChildren(...names.map(name=>{
-    const button=document.createElement('button')
-    button.type='button';button.className='soft';button.textContent='＋ '+name
-    button.onclick=()=>{
-     const pending=$('newCriterion').value
-     $('newCriterion').value=name
-     if(add())button.disabled=true
-     $('newCriterion').value=pending
-    }
-    return button
-   }))
+   const key=name=>name.trim().normalize('NFC').replace(/\s/g,'').toLowerCase()
+   const existing=new Set(draft.items.map(item=>key(item.name)))
+   const choices=names.filter(name=>!existing.has(key(name)))
+   if(!choices.length){link.textContent=names.length?'공통 항목이 이미 목록에 있습니다.':'등록된 공통 항목이 없습니다.';return}
+   $('suggested').innerHTML=choices.map(name=>'<label class="balance-check"><input type="checkbox" value="'+esc(name)+'">'+esc(name)+'</label>').join('')
   }catch(e){if(link.isConnected){link.disabled=false;message(e.message)}}
  }
  $('newCriterion').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();e.stopPropagation();add()}}
  draw()
  return ()=>{
   if($('newCriterion').value.trim()&&!add())return
-  const next=criteria(draft)
+  const selected=[...$('suggested').querySelectorAll('input:checked')].map(input=>({name:input.value,id:makeId()}))
+  const next=criteria({...draft,items:[...draft.items,...selected]})
   if(draft.advanced&&!axes(next).length)throw Error('분류 항목을 한 개 이상 선택하세요.')
   return next
  }

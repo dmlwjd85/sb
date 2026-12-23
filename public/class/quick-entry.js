@@ -51,7 +51,7 @@ export function quickRows(text,target='name',room={}){
   if(values.score&&scoreOf(values.score)===null)fail('점수는 숫자로 입력하세요.')
   if(hasTags){
    values.tags=flags(k=>values[k]||'')
-   if(values.tags.includes('high')&&values.tags.includes('mid'))fail('생활지도 지원(집중·일반)에서 하나만 선택하세요.')
+   if(values.tags.includes('high')&&values.tags.includes('mid'))fail('생활지도 필요 상·중에서 하나만 선택하세요.')
    for(const key of [...Object.keys(tags),'sport','life','labels'])delete values[key]
   }
   return values

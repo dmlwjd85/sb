@@ -147,9 +147,9 @@ export function manualUI({practice=false,received=()=>[],gradeDuplicate=()=>fals
  const grid=()=>$('#gridBody')
  const peers=()=>grid().peers
  let rowSerial=0
- const traitLabels={special:'특수교육',high:'생활 집중',mid:'생활 일반',support:'학습지원',model:'모범',out:'전출'}
+ const traitLabels={special:'특수교육',high:'생활지도 상',mid:'생활지도 중',support:'학습지원',model:'모범',out:'전출'}
  const columns=Object.entries(tags)
- const shortLabels={high:'집중',mid:'일반',support:'학습',special:'특수'}
+ const shortLabels={high:'지도 상',mid:'지도 중',support:'학습',special:'특수'}
  const caption=(full,short)=>'<span>'+full+'</span><span class="brief">'+short+'</span>'
  const traitHeads=columns.map(([k,label])=>'<th class="trait" data-kind="'+k+'" title="'+label+'">'+caption(traitLabels[k]||label,shortLabels[k]||traitLabels[k]||label)+'</th>').join('')
  function gridRow(number,p={}){
