@@ -1,3 +1,4 @@
+import {planLabel} from './plan-sets.js'
 import {axes,scale} from './criteria.js'
 import {duplicateNames,normName,stats,headCount,tags,inspect,rosterNumbers,fixedRoom,requiresHead} from './engine.js'
 import {resolveApart} from './entry.js'
@@ -29,7 +30,7 @@ export function breakdown(s,data=inspect(s,s.plans[s.active])){
   const counts=(includeOut?groups:active).map(g=>g.filter(test).length)
   return [name,...counts,counts.reduce((a,b)=>a+b,0),Math.max(...counts)-Math.min(...counts)]
  })})
- const linked=same=>new Set(s.rules.filter(r=>r.same===same).flatMap(r=>[r.a,r.b]))
+ const linked=same=>new Set([...s.rules,...s.planRules||[]].filter(r=>r.same===same).flatMap(r=>[r.a,r.b]))
  const together=linked(true),apart=linked(false)
  const byClass=(key,title)=>section(title,[...new Set(active.flat().map(p=>clean(p[key])).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko',{numeric:true})).map(v=>[label(v),p=>clean(p[key])===v]),key)
  const sections=[
@@ -67,12 +68,12 @@ const caption=s=>(s.criteria?.advanced?'세부분류는 1등급이 가장 긍정
 const grade=s=>{
  const grades=[...new Set(s.people.map(p=>p.grade.replace(/학년$/,'')).filter(Boolean))]
  const next=grades.length===1&&/^[1-5]$/.test(grades[0])?Number(grades[0])+1:0
- return (resolveApart(s,false).length?'[임시 배정] ':'')+(next?next+'학년 ':'')+'반 배정 결과 · '+(s.active+1)+'안'
+ return (resolveApart(s,false).length?'[임시 배정] ':'')+(next?next+'학년 ':'')+'반 배정 결과 · '+planLabel(s)
 }
 export function dashboard(s,showcase=false){
  const data=inspectResult(s,s.plans[s.active]),{overview,all,sections,header,averages}=breakdown(s,data)
  const {summary,size,gender,issues}=data
- const cards=[['배정 인원',all.n+'명','명단 '+s.people.length+'명 · 전출 예정 '+overview.at(-1)[2]+'명'],['남녀 비율',pct(all.m,all.n)+' / '+pct(all.f,all.n),'남 '+all.m+'명 · 여 '+all.f+'명'+(all.u?' · 미입력 '+all.u+'명':'')],['반별 최대 차이',size+'명','성별 인원 차이 최대 '+gender+'명'],['배정 점검',issues.length?issues.length+'건 확인':'통과','함께·분리 '+s.rules.length+'건 · 정원 '+(s.balance.cap?s.balance.cap+'명':'제한 없음')]]
+ const cards=[['배정 인원',all.n+'명','명단 '+s.people.length+'명 · 전출 예정 '+overview.at(-1)[2]+'명'],['남녀 비율',pct(all.m,all.n)+' / '+pct(all.f,all.n),'남 '+all.m+'명 · 여 '+all.f+'명'+(all.u?' · 미입력 '+all.u+'명':'')],['반별 최대 차이',size+'명','성별 인원 차이 최대 '+gender+'명'],['배정 점검',issues.length?issues.length+'건 확인':'통과','함께·분리 '+(s.rules.length+(s.planRules?.length||0))+'건 · 정원 '+(s.balance.cap?s.balance.cap+'명':'제한 없음')]]
  const summaryCards='<div class="metric-row">'+cards.map(([t,n,h])=>'<div><small>'+t+'</small><strong>'+n+'</strong><span>'+h+'</span></div>').join('')+'</div>'
  const showUnknown=!showcase||all.u>0,showScore=!showcase||all.avg!=null
  const rows=summary.map((b,i)=>'<tr><th scope="row">'+(s.head===i+1?'★ ':'')+label(i+1)+'</th><td>'+b.total+'</td><td>'+b.out+'</td><td class="'+(s.balance.cap&&b.n>s.balance.cap?'warn-cell':'')+'"><b>'+b.n+'</b></td><td class="gender-band"><span>남 '+b.m+' · '+pct(b.m,b.n)+'</span>'+ratioBar(b)+'<span>여 '+b.f+' · '+pct(b.f,b.n)+'</span></td>'+(showUnknown?'<td>'+b.u+'</td>':'')+(showScore?'<td>'+decimal(b.avg)+'</td>':'')+'</tr>').join('')

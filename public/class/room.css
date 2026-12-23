@@ -1145,3 +1145,55 @@ button.form-option:is(:hover,:focus-visible){background:#edf5ec;border-color:#46
  .label-pair [aria-hidden]{display:none}
  .label-pair strong::before{content:"→ "}
 }
+
+/* Saved arrangements share one row so switching doesn't hide the student grid. */
+.plan-bar,.saved-plans,.saved-count,.plan-tab,.result-tools{display:flex;align-items:center}
+.plan-bar{flex:0 0 auto;min-width:0;max-width:100%;gap:14px;margin:0 0 10px;padding:7px 12px;background:#fffef9;border:1px solid #dadbd1;border-radius:9px}
+.saved-plans{gap:16px;overflow-x:auto;scrollbar-width:thin;min-width:0;padding:2px}
+.saved-count,.plan-tab,.new-plan{flex:none}
+.saved-count{gap:5px;white-space:nowrap}
+.saved-count+.saved-count{padding-left:15px;border-left:1px solid #d9dacf}
+.saved-count b{font-size:14px;margin-right:3px;color:#445d53}
+.plan-tab{border-radius:7px;border:1px solid #d6d8cf;background:#fff}
+.plan-bar button{min-height:30px;font-size:14px;padding:0 10px}
+.plan-tab button{border:none;background:none;padding-right:6px;min-height:28px;font-weight:650}
+.plan-tab .plan-close{padding:0;width:26px;font-size:18px;font-weight:400;color:#64746d}
+.plan-tab .plan-close:hover{background:#fce4d8;color:#9a3220}
+.plan-tab.chosen{background:#20503f;border-color:#20503f}
+.chosen .plan-open,.chosen .plan-close:not(:hover){color:white}
+.plan-tab button:focus-visible{outline-offset:-3px}
+.result-tools{justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.result-tools .plan-bar{margin:0}
+body:has(.matrix) .plan-bar{padding:0;background:none;border:none;margin:0;gap:10px}
+body:has(.matrix) .plan-bar button{font-size:13px;min-height:25px}
+body:has(.matrix) .plan-bar .plan-close{font-size:17px}
+body:has(.matrix.expanded) .plan-bar{display:none}
+.variant-editor{width:min(640px,96vw)}
+.variant-editor .dbody{display:grid;gap:16px}
+.variant-editor p,.variant-editor h3{margin:0}
+.variant-editor h3{font-size:16px}
+.variant-note{font-size:15px;line-height:1.6}
+.variant-note b{color:#1b5946}
+.variant-fields,.variant-flags{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.variant-editor select,.variant-editor input:not([type=checkbox]){min-width:0;width:100%;min-height:38px;padding:7px 10px}
+.variant-flags label{display:flex;align-items:center;gap:7px;cursor:pointer;font-weight:550;color:#293f36;font-size:15px}
+.variant-flags input{flex:none;width:17px;height:17px;margin:0;accent-color:#245344}
+#planEstimate{padding:10px 14px;border-radius:7px;background:#eaf2eb;color:#25513e;font-weight:650}
+#planEstimate.warn{color:#8f3819;background:#fff1dc}
+#variantMore{border-top:1px solid #e3e4da;padding-top:12px}
+#variantMore summary{cursor:pointer;font-weight:650}
+#variantMore .hint{margin:9px 0}
+.variant-add{display:flex;gap:6px}
+.variant-add select{max-width:108px}
+#variantRules>div{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #e8e9df;font-size:14px}
+@media(max-width:660px){
+ .plan-bar{flex-wrap:wrap;gap:5px;padding:6px}
+ .saved-plans{flex-wrap:wrap;gap:5px}
+ .saved-count+.saved-count{padding-left:0;border:0}
+ .variant-flags{grid-template-columns:1fr 1fr}
+ .variant-fields{gap:6px}
+ .variant-fields label,.variant-flags label{font-size:13px}
+ .variant-fields select{font-size:14px;padding:4px}
+ .variant-add{flex-wrap:wrap}
+ .variant-add #newNames{flex:1;min-width:146px}
+}

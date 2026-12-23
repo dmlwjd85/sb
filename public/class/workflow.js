@@ -1,3 +1,4 @@
+import {alignPlanSets,emptyPlans} from './plan-sets.js'
 import {mergeRules,fifthRoom,resolveApart} from './entry.js'
 import {allocate,inspect,planWithLocks} from './engine.js'
 
@@ -37,7 +38,9 @@ export function collectRooms(base,files){
   summary.push({room,n:file.people.length,rules:file.rules.length})
  }
  resolveApart(merged)
- return {state:{...merged,plans:[],locks:[],seats:{},active:0,room:null},summary}
+ emptyPlans(merged)
+ if(merged.planSets?.[merged.k])throw Error('해당 학급 수의 배정안이 있습니다. 먼저 그 배정안을 열고 수합해 주세요.')
+ return {state:{...merged,room:null},summary}
 }
 
 // Keep a valid plan as it stands. Resolve only the affected plans, respecting
@@ -132,6 +135,10 @@ export function mergeSubmissions(base,files){
   const a=lookup(r.a),b=lookup(r.b)
   if(a&&b)merged.state.rules.push({...r,a,b})
   else removed++
+ }
+ if(merged.state.planSets){
+  const map=new Map(base.people.map(p=>[p.id,lookup(p.id)]))
+  alignPlanSets(merged.state,map)
  }
  resolveApart(merged.state)
  return {...merged,revised:[...revised],removed}

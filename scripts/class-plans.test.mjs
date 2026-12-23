@@ -1,0 +1,150 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {allocate,inspect,planWithLocks} from '../public/class/engine.js'
+import {simulatedYear} from '../public/class/practice.js'
+import {captureSettings} from '../public/class/plan-settings.js'
+import {additionalPlan,alignPlanSets,changeCount,checkPlans,groupFor,missingStudents,planNumber,planLabel,removePlan,savedCounts} from '../public/class/plan-sets.js'
+import {classFile,reassign} from '../public/class/workflow.js'
+import {printReport} from '../public/class/reports.js'
+
+function legacy(n=220){
+ const s=simulatedYear(()=>({active:0,head:0,balance:{sex:true,score:false,prev:true,names:true,sport:'even',ignoreOut:true,cap:24},rules:[],locks:[],plans:[]}),n)
+ s.plans=[allocate(s)]
+ s.locks=[{1:s.plans[0][1]}]
+ s.seats={0:{1:13}}
+ return s
+}
+function validate(s){
+ checkPlans(s,new Set(s.people.map(p=>p.id)),assert.ok)
+}
+function restore(s){
+ const copy=JSON.parse(JSON.stringify(s))
+ validate(copy)
+ return copy
+}
+
+test('이전 배정표와 수동 고정은 그대로 복원하고 10개 반은 별도 설정으로 만든다',()=>{
+ const old=restore(legacy()),before=structuredClone(old)
+ const settings=captureSettings(old)
+ settings.balance.cap=22
+ settings.balance.sex=false
+ settings.head=7
+ settings.placements.push({id:1,fixed:7,lead:true})
+ settings.extras=[{a:2,b:3,same:true},{a:4,b:5,same:false}]
+ const ten=restore(additionalPlan(old,10,settings))
+ assert.deepEqual(old,before)
+ assert.deepEqual(savedCounts(ten),[9,10])
+ assert.equal(ten.plans[0][1],7)
+ assert.equal(ten.plans[0][2],ten.plans[0][3])
+ assert.notEqual(ten.plans[0][4],ten.plans[0][5])
+ assert.equal(inspect(ten,ten.plans[0]).issues.length,0)
+ assert.deepEqual(ten.locks,[{}])
+ assert.equal(ten.planSets[9].people,undefined)
+ const nine=restore(changeCount(ten,9))
+ for(const key of ['plans','locks','seats','balance','k','head'])assert.deepEqual(nine[key],before[key])
+ assert.equal(nine.people[0].fixed,0)
+ assert.deepEqual(nine.planRules,[])
+ const back=restore(changeCount(nine,10))
+ assert.deepEqual(captureSettings(back),settings)
+ assert.deepEqual(back.plans,ten.plans)
+ assert.ok(!('planSets' in classFile(nine,'5학년 1반')))
+})
+test('같은 학급 수에서도 분리와 함께를 서로 다른 안에 설정하고 각 안의 조건으로 다시 계산한다',()=>{
+ const s=legacy(72)
+ const first=captureSettings(s)
+ first.extras=[{a:2,b:3,same:true}]
+ const second=additionalPlan(s,3,first)
+ const other=captureSettings(second)
+ other.extras[0].same=false
+ other.head=3
+ other.placements.push({id:4,fixed:3,lead:true})
+ const third=restore(additionalPlan(second,3,other))
+ assert.equal(third.plans[1][2],third.plans[1][3])
+ assert.notEqual(third.plans[2][2],third.plans[2][3])
+ assert.deepEqual(planWithLocks(third,1).planRules,first.extras)
+ const recalculated=reassign(third)
+ assert.equal(recalculated.plans[1][2],recalculated.plans[1][3])
+ assert.notEqual(recalculated.plans[2][2],recalculated.plans[2][3])
+ assert.equal(recalculated.plans[2][4],3)
+ assert.deepEqual(captureSettings(changeCount(third,3,1)),first)
+ assert.throws(()=>additionalPlan(third,3,first),/3개 안/)
+})
+test('선택 삭제는 나머지 안의 번호와 고정·좌석을 유지하고 새 안은 빈 번호를 쓴다',()=>{
+ const s=legacy(72)
+ let current=additionalPlan(s,3,captureSettings(s))
+ current=additionalPlan(current,3,captureSettings(current))
+ current.locks[2][2]=current.plans[2][2];current.seats[2]={2:11}
+ const last=structuredClone(current.plans[2])
+ removePlan(current,3,1)
+ validate(current)
+ assert.equal(planLabel(current),'3개 반 · 3안')
+ assert.deepEqual(current.planNumbers,[1,3])
+ assert.deepEqual(current.seats,{0:{1:13},1:{2:11}})
+ assert.equal(current.locks[1][2],last[2])
+ assert.match(printReport(current,'all'),/3개 반 · 3안/)
+ current=restore(additionalPlan(current,3,captureSettings(current)))
+ assert.equal(planNumber(current),2)
+ assert.deepEqual(current.planNumbers,[1,2,3])
+ assert.deepEqual(current.plans[2],last)
+ assert.deepEqual(current.seats[2],{2:11})
+ removePlan(current,3,1)
+ assert.equal(planNumber(current),3)
+ removePlan(current,3,1);removePlan(current,3,0)
+ validate(current)
+ assert.equal(current.people.length,72)
+ assert.deepEqual(savedCounts(current),[])
+})
+test('숨은 학급 수의 안 하나만 지우고 취소용 복사본은 유지한다',()=>{
+ const s=legacy(72)
+ const two=additionalPlan(s,3,captureSettings(s))
+ const four=additionalPlan(two,4,captureSettings(two))
+ const backup=structuredClone(four)
+ removePlan(four,3,0)
+ const visible=restore(changeCount(four,3))
+ assert.equal(planNumber(visible),2)
+ assert.deepEqual(visible.plans[0],two.plans[1])
+ removePlan(four,3,0)
+ assert.deepEqual(savedCounts(four),[4])
+ assert.deepEqual(four.plans,backup.plans)
+ assert.equal(groupFor(backup,3).plans.length,2)
+ assert.throws(()=>removePlan(four,3,0))
+})
+test('정원 부족·지정 반 오류가 나도 원래 안을 덮어쓰지 않는다',()=>{
+ const s=legacy(72),before=structuredClone(s)
+ const cfg=captureSettings(s)
+ assert.throws(()=>additionalPlan(s,2,cfg),/정원/)
+ cfg.placements=[{id:1,fixed:6,lead:false}]
+ assert.throws(()=>additionalPlan(s,4,cfg),/지정 반/)
+ assert.deepEqual(s,before)
+})
+test('기존 명단에서 빠진 학생 ID를 정리하고 새 학생은 확인 뒤에만 반영한다',()=>{
+ const nine=legacy()
+ const ten=additionalPlan(nine,10,captureSettings(nine))
+ const before=structuredClone(ten.planSets[9])
+ ten.people[0].id=400
+ alignPlanSets(ten)
+ const archived=ten.planSets[9]
+ assert.equal(archived.locks[0][1],undefined)
+ assert.equal(archived.seats[0][1],undefined)
+ assert.equal(missingStudents(ten,archived),1)
+ assert.throws(()=>changeCount(ten,9),/추가된 학생/)
+ // Recreate the current plan as the roster editor does.
+ ten.plans[0]=allocate(ten)
+ const fixed=restore(changeCount(ten,9,0,true))
+ assert.ok(fixed.plans[0][400])
+ assert.equal(fixed.plans[0][1],undefined)
+ assert.equal(before.plans[0][400],undefined)
+})
+test('깨진 보관함의 중복 번호, 다른 반으로 향하는 고정, 잘못된 학급 수 및 없는 학생 참조를 거부한다',()=>{
+ const s=legacy(72)
+ const state=additionalPlan(additionalPlan(s,3,captureSettings(s)),4,captureSettings(s))
+ for(const breakSet of [
+  t=>{t.planNumbers=[1,1]}, t=>{t.k=4}, t=>{t.plans[0][1]=0},
+  t=>{t.locks[0][1]=12},t=>{t.planSettings[0].extras=[{a:1,b:911,same:true}]}
+ ]){
+  const clone=structuredClone(state)
+  breakSet(clone.planSets[3])
+  assert.throws(()=>validate(clone))
+ }
+ validate(state)
+})

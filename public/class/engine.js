@@ -1,3 +1,4 @@
+import {planContext} from './plan-settings.js'
 import {dimensions,measurements,markedForHead} from './criteria.js'
 export const tags={multi:'다문화',special:'특수교육 대상',high:'생활 지원 집중',mid:'생활 지원 일반',support:'학습 지원',model:'모범 행동',soccer:'축구',volley:'배구',out:'전출 예정'}
 const basics={name:'이름',sex:'성별',grade:'학년',prev:'기존 반',num:'번호',score:'점수',rank:'학급 순위(석차)',past:'5학년 때 반',note:'메모'}
@@ -141,8 +142,8 @@ export function stats(list){
  const scored=list.filter(p=>p.score!==null)
  return {n:list.length,m,f,u:list.length-m-f,avg:scored.length?scored.reduce((a,p)=>a+p.score,0)/scored.length:null}
 }
-function allRules({people,k,rules,balance}){
- const list=[...rules]
+function allRules({people,k,rules,balance,planRules=[]}){
+ const list=[...rules,...planRules]
  const names=new Map(),soccer=[],volley=[]
  for(const p of people){
   if(balance.names){
@@ -179,6 +180,7 @@ export const fixedRoom=(state,p)=>p.fixed||(requiresHead(state,p)?state.head:0)|
 // Called on a working copy only. A newly required classroom supersedes
 // an older manual move, just like changing the numeric destination.
 export function planWithLocks(draft,i){
+ draft=planContext(draft,i)
  const locks=draft.locks[i]
  const people=draft.people.map(p=>{
   const fixed=fixedRoom(draft,p)

@@ -1,3 +1,5 @@
+import {planContext} from './plan-settings.js'
+import {alignPlanSets} from './plan-sets.js'
 import {mergeMarks,difference} from './criteria.js'
 // A grade has its own IDs. Only classroom-local IDs and teacher-editable
 // fields cross the boundary. Plans, locks and the head's keys stay private.
@@ -257,9 +259,11 @@ export function reconcileGrade(base,items){
   out.rules.push(...state.rules.map(r=>({a:ids.get(r.a),b:ids.get(r.b),same:r.same})))
   out.submissions[key]=revision
  }
+ if(out.k!==base.k&&(base.plans.length||out.planSets?.[out.k]))throw Error('새 지정 반이 현재 학급 수를 넘습니다. 학급 수와 지정 반을 확인하세요.')
+ if(structural)alignPlanSets(out)
  resolveApart(out)
  out.plans=out.plans.map((plan,i)=>{
-  if(!structural&&!inspect(out,plan).conflicts.length)return plan
+  if(!structural&&!inspect(planContext(out,i),plan).conflicts.length)return plan
   const locked=planWithLocks(out,i)
   const next=allocate(locked,plan,16)
   if(out.seats?.[i])for(const id in plan)if(plan[id]!==next[id])delete out.seats[i][id]
