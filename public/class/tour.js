@@ -99,7 +99,7 @@ export function createTour({lab,btn,esc,manual,modal,presenter,getState,isTeache
    collect:[3,7200,lab.submitted?'다시 제출한 1반만 바꾸고, 다른 반 명단은 유지합니다.':'부장 선생님이 1반을 포함해 열 개 반의 제출 현황을 확인하고 명단을 합칩니다.','.tour-rooms article',op('tourCollect')],
    roster:[3,6600,'수합한 '+n+'명의 명단을 확인하고 새 학급 수와 배정 조건을 정합니다.','.title .counts',bar('tab:1')],
    assign:[4,7800,(s.balance.ignoreOut&&out?'전출 예정 '+out+'명을 제외한 '+(n-out)+'명':n+'명')+'을 설정한 조건에 맞춰 '+k+'개 반에 배정합니다.','#classes',bar('run')],
-   report:[4,9000,'카드의 5-3은 5학년 3반 출신입니다. 출신 반을 고르면 같은 반이었던 학생들이 강조됩니다.','#originFocus',op('report')]
+   report:[4,9000,'카드의 ‘3반’은 이전 학년의 3반 출신이라는 뜻입니다. 출신 반을 고르면 같은 반이었던 학생들이 강조됩니다.','#originFocus',op('report')]
   }
   const [step,ms,text,look,click]=pages[key]
   return {label:step+' / 5　'+labels[step-1],text,ms,look,click}

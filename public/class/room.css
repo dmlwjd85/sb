@@ -771,8 +771,10 @@ dialog.grid-dialog.names-open{width:min(930px,97vw);height:min(600px,96dvh)}
 }
 
 /* The old grade and room stay legible even on a pinned card. */
+body[data-role=head] .tablebox :is(td,th):nth-child(4){display:none}
+.board:not(.matrix) .identity .origin{background:#f7eacf;color:#683c12;padding:1px 4px;border-radius:3px;white-space:nowrap}
 .board-label #originFocus{width:auto;min-height:24px;height:24px;padding:0 6px;font-size:13px;color:#734415;background:#fff4d9;border-color:#dabc89;font-weight:650}
-.matrix .student .origin,.matrix .student.locked .origin{display:block;flex:none;max-width:none;border-radius:3px;background:#f7eacf;color:#683c12;padding:2px 3px;font-weight:740;font-size:clamp(10px,8.7cqw,14px);line-height:1.12;letter-spacing:-.02em}
+.matrix .student .origin,.matrix .student.locked .origin{display:block;flex:none;max-width:none;border-radius:3px;background:#f7eacf;color:#683c12;padding:1px 2px;font-weight:700;font-size:clamp(10px,8cqw,13px);line-height:1.12;letter-spacing:-.02em}
 .matrix .student .identity{flex:none;min-width:0}
 .matrix .student .origin{margin-right:auto}
 .matrix .student .short-tags{flex:0 1 auto;min-width:0}
@@ -780,7 +782,7 @@ dialog.grid-dialog.names-open{width:min(930px,97vw);height:min(600px,96dvh)}
 .matrix .student.from-selected{background:#fff0b9;box-shadow:inset 0 0 0 2px #af741b}
 .matrix .student.from-selected .origin{background:#7a4c18;color:#fff}
 .matrix .student .num{font-variant-numeric:tabular-nums}
-@container(max-width:178px){.matrix .origin span{display:none}.matrix .student{gap:2px;padding-inline:1px}.matrix .student .identity{flex:none}}
+@container(max-width:178px){.matrix .student{gap:2px;padding-inline:1px}.matrix .student .identity{flex:none}}
 @container(max-width:136px){
  .matrix .student .identity b{font-size:12px}
  .matrix .student .origin{font-size:10px;padding:2px}
@@ -1011,3 +1013,31 @@ body[data-role=head] .bar #files .square{min-width:30px;padding:0 4px}
 .cleanup li{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line);gap:12px;font-size:15px}
 .cleanup li span{flex:none}
 .cleanup li b{text-align:right;word-break:keep-all}
+
+/* Submission forms share the current plan, but not the detail export settings. */
+.form-choice,.form-option,.form-roster{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.form-choice{padding:15px;background:#f2f5ec;border:1px solid #dce6d7;border-radius:10px;margin-bottom:18px}
+.form-choice small,.form-option small,.form-privacy small{display:block;color:#52665f;font-size:13px;line-height:1.5;font-weight:450;margin-top:4px}
+.form-choice button{flex-shrink:0}
+#modal.school-forms{width:min(640px,96vw)}
+.school-forms .dbody>p:first-child{margin-top:0}
+.form-meta,.form-list{display:grid;gap:10px}
+.form-meta{grid-template-columns:1.3fr 1fr 1fr}
+.form-meta :is(select,input){min-width:0;width:100%}
+.form-privacy{padding:14px 0;margin:14px 0;border-block:1px solid #e3e6dd}
+.form-privacy>span{display:inline-block;margin-left:10px;color:#934132;font-size:13px}
+.form-privacy .row{margin:6px 0}
+.form-list{grid-template-columns:1fr 1fr}
+button.form-option{width:100%;height:auto;text-align:left;justify-content:space-between;padding:14px;background:#fbfcf8;border:1px solid #c3d4c8;white-space:normal;color:#1b493c}
+button.form-option:is(:hover,:focus-visible){background:#edf5ec;border-color:#468170}
+.form-option .ic{flex:none}
+.form-roster{justify-content:flex-end;margin-top:10px;font-size:14px}
+.form-roster select{width:auto;min-height:36px}
+.school-forms #formStatus{margin:6px 0 0;color:#29644c;overflow-wrap:anywhere}
+@media(max-width:550px){
+ .form-list{grid-template-columns:1fr}
+ .form-choice{flex-wrap:wrap}
+ .form-meta{gap:6px}
+ .form-meta :is(select,input){padding:6px;font-size:14px}
+ .form-privacy>span{margin-left:0}
+}

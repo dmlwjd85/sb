@@ -158,8 +158,8 @@ function allRules({people,k,rules,balance}){
  }
  if(balance.ignoreOut){
   const departing=people.filter(p=>!headCount(p,balance))
-  if(departing.length>k)throw Error('전출 예정 학생이 반 수보다 많습니다. 25번은 반마다 한 명만 지정할 수 있습니다.')
-  departing.forEach((p,i)=>departing.slice(i+1).forEach(q=>list.push({a:p.id,b:q.id,same:false,reason:'전출 예정 25번'})))
+  if(departing.length>k)throw Error('전출 예정 학생이 반 수보다 많습니다. 전출 예정 학생은 반마다 한 명만 지정할 수 있습니다.')
+  departing.forEach((p,i)=>departing.slice(i+1).forEach(q=>list.push({a:p.id,b:q.id,same:false,reason:'전출 예정 마지막 번호'})))
  }
  if(balance.sport==='split'){
   for(const a of soccer)for(const b of volley)list.push({a,b,same:false,reason:'축구·배구'})
@@ -441,12 +441,15 @@ export function rebalance(state,prior,pins,id,to){
  return best||allocate(locked,prior)
 }
 
+// Leaving students always follow their classmates, even if included in the
+// balance. Reserve 25 when possible, then extend past it for larger classes.
+export const departing=p=>!!p.tags?.includes('out')
+export const departuresLast=(a,b)=>Number(departing(a))-Number(departing(b))
 export function numbered(group,balance,compare){
- const out=group.filter(p=>!headCount(p,balance))
- const active=group.filter(p=>headCount(p,balance)).sort(compare)
- const result=active.map((p,i)=>({p,no:i+1+(out.length&&i>=24?1:0)}))
- if(out.length)result.splice(24,0,{p:out[0],no:25})
- return result
+ const ordered=[...group].sort((a,b)=>departuresLast(a,b)||compare(a,b))
+ const leaving=ordered.findIndex(departing)
+ const gap=balance.ignoreOut&&leaving>=0?Math.max(0,24-leaving):0
+ return ordered.map((p,i)=>({p,no:i+1+(i>=leaving?gap:0)}))
 }
 
 export const originalOrder=(a,b)=>a.prev.localeCompare(b.prev,'ko',{numeric:true})||a.num.localeCompare(b.num,'ko',{numeric:true})||a.name.localeCompare(b.name,'ko')
@@ -457,6 +460,14 @@ export function rosterNumbers(state,group){
  const positions=state.seats?.[state.active]
  return numbered(group,state.balance,(a,b)=>
    ((positions?.[a.id]??Number.MAX_SAFE_INTEGER)-(positions?.[b.id]??Number.MAX_SAFE_INTEGER)) || originalOrder(a,b))
+}
+
+// Changing the visible sort must never alter seats or the assigned numbers.
+export function boardRows(state,group,mode='number'){
+ const list=rosterNumbers(state,group)
+ if(mode==='number')return list
+ return list.sort(({p:a},{p:b})=>departuresLast(a,b)||
+  (mode==='name'?a.name.localeCompare(b.name,'ko'):originalOrder(a,b)))
 }
 
 // Only the identities named by the drop can change classes. Never fall back

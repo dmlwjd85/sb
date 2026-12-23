@@ -11,7 +11,7 @@ import {manualUI} from './manual.js'
 import {receivedPeers,removeRule,validRef,confirmOtherClass,chooseReference,resolveApart,parseList,links,importClassRows,fifthRoom} from './entry.js'
 import {roomEditor,updateRoom,teacherWork,roomName,classFile,mergeSubmissions,revise,reassign} from './workflow.js'
 import {enableBoard} from './board.js'
-import {fixedRoom,requiresHead,duplicateNames,normName,fields,tags,headCount,editPlacement,rosterNumbers,originalOrder as order,scoreOf,stats,allocate,rebalance,tables,parseRows,infer,keyOf} from './engine.js'
+import {fixedRoom,requiresHead,duplicateNames,normName,fields,tags,headCount,editPlacement,boardRows,departuresLast,rosterNumbers,originalOrder as order,scoreOf,stats,allocate,rebalance,tables,parseRows,infer,keyOf} from './engine.js'
 import {icon} from './icons.js'
 
 const practice=document.documentElement.hasAttribute('data-practice')
@@ -175,16 +175,17 @@ async function saveDraft(){
 }
 const drafts=practice?null:(await import('./drafts.js')).teacherDrafts({modal,manual,autosave:()=>!sharedPc(),onEdit:()=>{unsavedAt=Math.max(Date.now(),unsavedAt+1)},batch:()=>!!firebase.tenant,onSave:d=>teacherSync.push(d),onSettled:teacherSaved,school:()=>registration,getState:()=>s,getTab:()=>tab,record:studentForm,ranking:ranks,go})
 const conditionCount=state=>state.rules.length+state.people.reduce((n,p)=>n+(p.apartRefs?.length||0)+(p.togetherRefs?.length||0),0)
-const originText=p=>p.prev?(p.grade?p.grade.replace(/학년$/,'')+'-'+p.prev.replace(/반$/,''):fmtClass(p.prev)):'—'
+const originText=p=>fmtClass(p.prev)
 const teacherTitles=['우리 반 명단','우리 반 조건']
 const teacherActions=new Set(('leave tab load draft otherDevice forgetRoom forgetConfirm sendRoom backupRoom roomSave ranks downloadRoom unlockRoom excel add edit paste pasted template order rule unrule fix unfix undo redo submit nextStudent again delete cancel resolve fast namesOnly startGuide openMissing batchTraits setTraits lines fillNames applyGrid headerRow sheet allSheets import').split(' '))
 const schoolActions=new Set(['lookup','searchSchools','chooseSchool','pickSearchRoom','searchHead','unlockSearch','continueGuide','newSchool','registerSchool','joinSchool','goSchool','staffAddress','anotherSchool','retrySchool'])
 const homeActions=new Set(['forgetCleared','startRoom','newRoom','openCloudRoom','enterHead','checkPin','cancel'])
 const exerciseActions=new Set(('practiceTeacher practiceHead practiceAgain practiceReceive practiceFit practiceSize').split(' '))
-const practiceDenied=new Set(('join combine backupRoom downloadRoom unlockRoom excel load paste pasted import template save sharedAddress copySchool resetClass issueTemporary refresh renew renewAccess acceptRooms enterHead checkPin pinSettings startRoom newRoom storedRoom openCloudRoom changeClassPin rotateClass sendRoom reset export xlsx statsExcel demo example cleanup purgeNext purgeConfirm purgeGrade forgetHead forgetCleared').split(' '))
+const practiceDenied=new Set(('join combine backupRoom downloadRoom unlockRoom excel load paste pasted import template save sharedAddress copySchool resetClass issueTemporary refresh renew renewAccess acceptRooms enterHead checkPin pinSettings startRoom newRoom storedRoom openCloudRoom changeClassPin rotateClass sendRoom reset export xlsx saveForm statsExcel demo example cleanup purgeNext purgeConfirm purgeGrade forgetHead forgetCleared').split(' '))
 function canUse(act){
  if(schoolError)return ['anotherSchool','retrySchool'].includes(act)
  if(act==='exportInfo')return practice&&head()
+ if(act==='schoolForms')return head()&&!!plan()
  if(['headSync','keepHead','takeHead','cleanup','purgeNext','purgeConfirm','purgeGrade','forgetHead'].includes(act))return !practice&&head()
  if(act==='saveProfile')return !practice&&(head()||!!onboarding)
  if(['configureCriteria','saveCriteria'].includes(act))return head()
@@ -602,7 +603,7 @@ function students(){
  const prevs=[...new Set(s.people.map(p=>p.prev).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko',{numeric:true}))
  const roomFilter=teacher()?'':'<select id="filter" aria-label="기존 반 필터">'+opt('','기존 반 전체',filter)+prevs.map(x=>opt(x,fmtClass(x),filter)).join('')+'</select>'
  const bottom=teacher()?btn('tab:1','우리 반 조건','settings'):'<b>학급 수</b>'+steps()+btn('tab:1','배정 조건 설정','settings')
- $('#pane').innerHTML=roomTools()+'<section class="card tablebox"><div class="tools apart"><div class="row"><label class="search">'+icon('search')+'<input id="query" placeholder="이름 또는 번호 검색" value="'+esc(query)+'"></label>'+roomFilter+btn('order',byRank?'성적순':sortByClass?'현 반·번호순':'입력 순서','','text')+'</div><div class="row">'+btn('fast',teacher()?'빠른 입력':'빠른 추가','edit','soft')+btn('batchTraits','특성 입력','users')+(practice?'':btn('paste','붙여넣기','copy'))+btn('add','학생 추가','plus')+(practice?'':btn('excel','엑셀 불러오기','upload','soft'))+'</div></div><div class="scroll"><table><thead><tr><th>순번</th><th>학생 이름</th><th>성별</th><th>학년</th><th>기존 반</th><th>번호</th><th>점수</th><th>순위</th><th>5학년 반</th><th>지정 반</th><th>학생 특성</th>'+'<th>함께·분리</th>'+'<th>메모</th><th>수정</th></tr></thead><tbody id="roster"></tbody></table></div></section><div class="bottom apart"><div class="row">'+bottom+'</div><div class="row">'+(s.plans.length?btn('tab:2','배정표 보기','grid'):'')+nextButton()+'</div></div>'
+ $('#pane').innerHTML=roomTools()+'<section class="card tablebox"><div class="tools apart"><div class="row"><label class="search">'+icon('search')+'<input id="query" placeholder="이름 또는 번호 검색" value="'+esc(query)+'"></label>'+roomFilter+btn('order',byRank?'성적순':sortByClass?'현 반·번호순':'입력 순서','','text')+'</div><div class="row">'+btn('fast',teacher()?'빠른 입력':'빠른 추가','edit','soft')+btn('batchTraits','특성 입력','users')+(practice?'':btn('paste','붙여넣기','copy'))+btn('add','학생 추가','plus')+(practice?'':btn('excel','엑셀 불러오기','upload','soft'))+'</div></div><div class="scroll"><table><thead><tr><th>순번</th><th>학생 이름</th><th>성별</th><th>학년</th><th>출신 반</th><th>번호</th><th>점수</th><th>순위</th><th>5학년 반</th><th>지정 반</th><th>학생 특성</th>'+'<th>함께·분리</th>'+'<th>메모</th><th>수정</th></tr></thead><tbody id="roster"></tbody></table></div></section><div class="bottom apart"><div class="row">'+bottom+'</div><div class="row">'+(s.plans.length?btn('tab:2','배정표 보기','grid'):'')+nextButton()+'</div></div>'
  roster()
 }
 function fmtClass(x){return x?String(x).replace(/반$/,'')+'반':'—'}
@@ -624,7 +625,9 @@ function roster(){
  $('.tablebox').classList.toggle('no-grades',!s.people.some(p=>p.score!=null||p.rank))
  $('#roster').style.setProperty('--people',Math.max(1,s.people.length))
  const names=duplicateNames(s.people)
- $('#roster').innerHTML=(byRank?[...s.people].sort((a,b)=>(a.rank||Infinity)-(b.rank||Infinity)||order(a,b)):sortByClass?[...s.people].sort(order):s.people).map((p,i)=>{
+ const list=byRank?[...s.people].sort((a,b)=>(a.rank||Infinity)-(b.rank||Infinity)||order(a,b)):sortByClass?[...s.people].sort(order):[...s.people]
+ if(head())list.sort(departuresLast)
+ $('#roster').innerHTML=list.map((p,i)=>{
   if((filter&&filter!==p.prev)||query&&!(p.name+' '+p.num).includes(query))return ''
   return '<tr data-act="edit:'+p.id+'"><td>'+(i+1)+'</td><td><strong>'+esc(p.name)+'</strong>'+(names.has(normName(p))||gradeDuplicate(p)?' '+pill('동명이인','amber'):'')+'</td><td>'+sexBadge(p)+'</td>'+[p.grade,p.prev,p.num,p.score,p.rank?p.rank+'위':'',p.past,destination(p)?fmtClass(destination(p)):'',showTags(p)].map(x=>'<td>'+esc(x??'')+'</td>').join('')+peerSummary(p.id)+'<td>'+esc(p.note)+'</td><td>'+square('edit:'+p.id,'학생 수정','edit')+'</td></tr>'
  }).join('')||'<tr><td colspan="13">검색 결과가 없습니다.</td></tr>'
@@ -759,7 +762,7 @@ function submit(id,again,next){
  }
 }
 function optionsCard(){
- const flags=[['names','동명이인 분리','성이 달라도 이름이 같으면 다른 반으로 배정'],['ignoreOut','전출 예정 별도 계산','반마다 한 명씩 25번 부여 · 정원과 균형에서 제외'],['tags','학생 특성 분산','다문화·특수·생활지도 지원(집중·일반)·학습 지원·모범 행동'],['past','5학년 때 반 분산','같은 반이었던 학생을 골고루 배정']]
+ const flags=[['names','동명이인 분리','성이 달라도 이름이 같으면 다른 반으로 배정'],['ignoreOut','전출 예정 별도 계산','반마다 한 명씩 마지막에 배정(기본 25번) · 정원과 균형에서 제외'],['tags','학생 특성 분산','다문화·특수·생활지도 지원(집중·일반)·학습 지원·모범 행동'],['past','5학년 때 반 분산','같은 반이었던 학생을 골고루 배정']]
  const modes={split:'축구부와 배구부를 서로 다른 반에',team:'같은 종목끼리 반드시 다른 반에',even:'종목별로 골고루 분산',none:'적용 안 함'}
  return '<section class="card quick"><h2>우리 학교 배정 기준</h2><div class="schoolopts">'+flags.map(([k,t,h])=>'<label class="toggle"><div><b>'+t+'</b><small>'+h+'</small></div><input type="checkbox" data-balance="'+k+'" '+(s.balance[k]?'checked':'')+'><i></i></label>').join('')+'<label>축구·배구 조건<select id="sport">'+Object.entries(modes).map(([k,t])=>opt(k,t,s.balance.sport)).join('')+'</select></label><label>반별 최대 인원<select id="cap">'+opt(0,'자동 · 인원 차이 1명 이내',s.balance.cap)+Array.from({length:60},(_,i)=>opt(i+1,(i+1)+'명',s.balance.cap)).join('')+'</select></label></div><p class="hint">명단에서 학생 이름을 누르면 학생 특성과 전출 예정을 표시할 수 있습니다. 특성별 분산과 5학년 반 분산은 필수 조건 안에서 최대한 맞춥니다.</p></section>'
 }
@@ -887,12 +890,7 @@ function cardDetail(p,no,c){
  }
  return esc(about.filter(Boolean).join('  ·  '))
 }
-function boardList(group){
- const list=rosterNumbers(s,group)
- if(boardOrder==='name')list.sort((a,b)=>a.p.name.localeCompare(b.p.name,'ko'))
- if(boardOrder==='prev')list.sort((a,b)=>order(a.p,b.p))
- return list
-}
+const boardList=group=>boardRows(s,group,boardOrder)
 function orderPick(){
  return '<select id="boardOrder" aria-label="카드 정렬">'+opt('number','새 번호순',boardOrder)+opt('prev','현 반·번호순',boardOrder)+opt('name','이름순',boardOrder)+'</select>'
 }
@@ -921,7 +919,7 @@ function fitBoard(data,tabs){
    const origin=originText(p)
    return '<button type="button" '+studentAttrs(p,bad)+' data-detail="'+detail+'" aria-label="'+detail+'">'+
      '<span class="num '+sex+'">'+no+'<i>'+(p.sex||'–')+'</i></span><span class="identity'+(p.name.length>=4?' long-name':'')+'"><b>'+esc(p.name)+'</b>'+lockMark(p)+'</span>'+
-     ('<small class="origin" title="출신 '+esc(fullname(p))+'"><span>출신 </span>'+esc(origin)+'</small>')+shortFlags(p)+'</button>'
+     (p.prev?'<small class="origin" title="출신 '+esc(roomName(p))+'">'+esc(origin)+'</small>':'')+shortFlags(p)+'</button>'
   }).join('')
   return '<section data-target="'+c+'" aria-label="'+c+'반" class="classcard '+(lead?'leaderClass ':'')+(excess(t)?'over-cap':'')+'">'+
    '<div class="drop-header" data-add><button class="class-head" data-act="focus:'+c+'" title="'+c+'반 크게 보기"><span class="class-title"><b>'+(lead?'★ ':'')+c+'반</b><strong>'+t.n+'명'+(t.out&&s.balance.ignoreOut?' +'+t.out:'')+'</strong></span>'+
@@ -930,7 +928,7 @@ function fitBoard(data,tabs){
  }).join('')
  const totals=stats(s.people),out=s.people.length-counted().length
  const origins=[...new Set(s.people.map(p=>p.prev).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko',{numeric:true}))
- const originPicker='<select id="originFocus" aria-label="출신 반 강조">'+opt('','출신 학년-반 전체',originFocus)+origins.map(v=>opt(v,'출신 '+originText(s.people.find(p=>p.prev===v)),originFocus)).join('')+'</select>'
+ const originPicker='<select id="originFocus" aria-label="출신 반 강조">'+opt('','출신 반 전체',originFocus)+origins.map(v=>opt(v,fmtClass(v),originFocus)).join('')+'</select>'
  const info=issues.length?issues.join(' '):originFocus?fmtClass(originFocus)+' 출신 '+s.people.filter(p=>p.prev===originFocus).length+'명 강조 · 전출 포함':dropHint
  const jumps=summary.map((b,i)=>btn('jump:'+(i+1),(i+1)+'반','','','data-add data-target="'+(i+1)+'"')).join('')
  const actions='<div class="plan-options"><div class="group">'+tabs+'</div>'+btn('run',s.plans.length<3?'다른 안 만들기':'현재 안 다시 배정','lock')+'</div>'
@@ -1009,7 +1007,7 @@ function results(){
   const numberedGroup=boardList(group)
   const items=numberedGroup.map(({p,no})=>{
    const labels=showTagsOnCards?chips(p):''
-   return '<button '+studentAttrs(p,bad)+'><span class="identity"><span class="num">'+no+'번</span>'+sexBadge(p)+'<b>'+esc(p.name)+'</b>'+lockMark(p)+'<small>'+esc([p.prev?'출신 '+roomName(p):'출신 미입력',p.num?p.num+'번':''].filter(Boolean).join(' '))+'</small>'+icon('next')+'</span>'+(labels?'<span class="flags">'+labels+'</span>':'')+'</button>'
+   return '<button '+studentAttrs(p,bad)+'><span class="identity"><span class="num">'+no+'번</span>'+sexBadge(p)+'<b>'+esc(p.name)+'</b>'+lockMark(p)+'<small class="origin" title="출신 '+esc(roomName(p))+'">'+esc(originText(p))+'</small>'+icon('next')+'</span>'+(labels?'<span class="flags">'+labels+'</span>':'')+'</button>'
   }).join('')
   return '<section class="classcard '+(c===s.head?'leaderClass':'')+'" data-target="'+c+'"><div class="drop-header" data-add><div class="apart"><h2>'+c+'반 '+(c===s.head?pill('부장님','amber'):'')+' <small>'+t.n+'명'+(t.out?' · 전출 '+t.out+'명':'')+'</small></h2><span>남 '+t.m+' · 여 '+t.f+(t.u?' · 미입력 '+t.u:'')+'</span></div>'+addSpace(c,t)+'</div>'+(t.avg===null?'':'<div class="average">평균 점수 '+avg(t.avg)+'</div>')+'<div class="kids">'+(items||'<p class="hint">위의 ＋ 칸에 학생을 놓으세요.</p>')+'</div></section>'
  }).join('')
@@ -1297,14 +1295,19 @@ function applyImport(){
  const ranked=rows.filter(p=>p.rank).length
  modal.close();go(0);toast(rows.length+'명을 불러왔습니다.'+(ranked?' · 학급 순위 '+ranked+'명':''))
 }
-async function workbook(template,statsOnly=false){
- if(practice)return
- if(!template&&inspectResult(s,plan()).issues.length&&!confirm('배정 조건 경고가 있습니다. 검토용으로 저장할까요?'))return
+async function openExcel(){
  if(!window.XLSX)await new Promise((resolve,reject)=>{
   const tag=document.createElement('script')
   tag.onload=resolve;tag.onerror=()=>reject(Error('엑셀 저장 기능을 열지 못했습니다. 새로고침 전 작업을 저장해 주세요.'))
   tag.src='./vendor/xlsx.js';document.head.append(tag)
  })
+ if(!window.XLSX?.CFB)throw Error('엑셀 저장 기능을 열지 못했습니다. 다시 시도해 주세요.')
+ return window.XLSX
+}
+async function workbook(template,statsOnly=false){
+ if(practice)return
+ if(!template&&inspectResult(s,plan()).issues.length&&!confirm('배정 조건 경고가 있습니다. 검토용으로 저장할까요?'))return
+ await openExcel()
  const X=window.XLSX,book=X.utils.book_new()
  function add(name,data){
   const ws=X.utils.aoa_to_sheet(data)
@@ -1334,7 +1337,60 @@ async function workbook(template,statsOnly=false){
  if(modal.open)modal.close()
 }
 function exportDialog(){
- dialog('엑셀로 저장','<p>현재 '+(s.active+1)+'안의 전체 배정표, 반별 현황, 각 반 명단을 시트로 나눠 저장합니다.</p><label class="row"><input type="checkbox" id="includeDetails"> 점수·학생 특성·메모와 상세 통계 포함하기</label><p class="hint">엑셀 파일에는 학생 이름이 그대로 들어 있어요. 저장한 뒤 엑셀이나 한셀의 암호 설정(통합 문서 보호) 기능으로 암호를 걸고, 공용 PC에서는 저장한 파일을 쓴 뒤 지워 주세요. 이 화면에서 암호를 걸어 주는 기능은 아직 없어요.</p>',practice?btn('cancel','닫기'):finish('xlsx','엑셀 저장'))
+ dialog('엑셀로 저장','<div class="form-choice"><div><b>제출용 엑셀</b><small>이전 반·진급 반 기준 양식, 반별 배정표, 명렬표</small></div>'+btn('schoolForms','양식 선택','next','soft')+'</div><p>현재 '+(s.active+1)+'안의 전체 배정표, 반별 현황, 각 반 명단을 시트로 나눠 저장합니다.</p><label class="row"><input type="checkbox" id="includeDetails"> 점수·학생 특성·메모와 상세 통계 포함하기</label><p class="hint">엑셀 파일에는 학생 이름이 그대로 들어 있어요. 저장한 뒤 엑셀이나 한셀의 암호 설정(통합 문서 보호) 기능으로 암호를 걸고, 공용 PC에서는 저장한 파일을 쓴 뒤 지워 주세요. 이 화면에서 암호를 걸어 주는 기능은 아직 없어요.</p>',practice?btn('cancel','닫기'):finish('xlsx','엑셀 저장'))
+}
+// The official forms have their own privacy controls. The general workbook's
+// "include details" checkbox must never carry over into a submission file.
+const formKinds=['old','next','matrix','list']
+function schoolForms(){
+ const year=Number(s.source?.year||scope.year)+1||2027
+ const grade=Number(s.people.find(p=>p.grade)?.grade?.replace(/학년$/,''))||Number(scope.grade)||5
+ const rooms=[...new Set(s.people.map(p=>Number(p.prev?.replace(/반$/,''))).filter(n=>n>0&&n<=12))].sort((a,b)=>a-b)
+ const count=s.people.filter(p=>p.tags.includes('out')).length
+ const unknown=s.people.filter(p=>!p.sex).length
+ const choice=(i,label,hint)=>'<button type="button" class="form-option" data-act="saveForm:'+i+'" '+(practice?'disabled':'')+'><span><b>'+label+'</b><small>'+hint+'</small></span>'+icon('download')+'</button>'
+ const line='<div class="form-meta"><label>진급 학년도<input type="number" id="formYear" min="2000" max="2199" value="'+year+'"></label>'+
+  '<label>기존 학년<select id="formGrade">'+grades(grade)+'</select></label><label>진급 학년<select id="nextGrade">'+grades(grade===6?1:grade+1)+'</select></label></div>'
+ const list='<div class="form-list">'+choice(0,'이전 반 기준','기존 번호순 · 진급 반과 새 번호')+choice(1,'진급 반 기준','새 번호순 · 출신 반과 기존 번호')+
+  choice(2,'반별 배정표',s.k+'개 반을 가로로 나란히')+choice(3,'학생 명렬표','기존 반 · 성명 · 성별')+'</div>'+
+  '<label class="form-roster">명렬표 출력 범위<select id="formRoom">'+opt('','전체 · 반별 시트','')+rooms.map(c=>opt(c,c+'반')).join('')+'</select></label>'
+ const privacy='<div class="form-privacy"><b>지도 참고사항</b><span>전출 예정 '+count+'명은 빨간 글씨로 표시합니다.</span>'+
+  '<div class="row"><label class="row"><input type="checkbox" id="formNotes"> 메모 포함</label><label class="row"><input type="checkbox" id="formTraits"> 학생 특성·분류 포함</label></div>'+
+  '<small>명렬표에는 메모와 특성이 들어가지 않습니다. 학생 정보가 담긴 파일은 저장 후 암호를 설정해 주세요.</small></div>'
+ dialog('제출용 엑셀','<p>현재 <b>'+(s.active+1)+'안 · '+s.people.length+'명</b>　'+(practice?'연습에서는 파일을 저장할 수 없어요.':'원하는 양식을 누르면 각각 저장됩니다.')+'</p>'+line+privacy+
+  (unknown?'<p class="warnings">성별 미입력 '+unknown+'명은 진급 양식의 남녀 합계에서 빠집니다.</p>':'')+
+  list+'<p class="hint" id="formStatus" role="status"></p>',btn(practice?'exportInfo':'export','일반 엑셀로 돌아가기','','text')+btn('cancel','닫기'),'school-forms')
+ const update=()=>{
+  const y=Number($('#formYear').value)
+  const titles=$$('.form-option b')
+  titles[0].textContent=(y>2000?y-1+'년 ':'')+'이전 반 기준'
+  titles[1].textContent=(y>=2000?y+'년 ':'')+'진급 반 기준'
+  $('#formStatus').textContent=''
+ }
+ $('#formGrade').onchange=()=>{$('#nextGrade').value=+$('#formGrade').value%6+1}
+ $('#formYear').oninput=update
+ update()
+}
+function saveForm(i){
+ if(practice||!head()||!plan()||!formKinds[i])return
+ return lockTask('saveForm:'+i,async()=>{
+  const opts={kind:formKinds[i],year:$('#formYear').value,grade:$('#formGrade').value,nextGrade:$('#nextGrade').value,
+   notes:$('#formNotes').checked,traits:$('#formTraits').checked,room:$('#formRoom').value}
+  const status=$('#formStatus'),token=session
+  status.textContent=''
+  const warnings=inspectResult(s,plan()).issues
+  const pending=s.source&&pendingRooms().length
+  if((warnings.length||pending)&&!confirm((pending?'최신 저장본이 반영되지 않은 반이 있습니다. ':'')+(warnings.length?'배정 조건 경고가 '+warnings.length+'건 있습니다. ':'')+'현재 안을 검토용으로 저장할까요?'))return
+  const [X,{submissionFile}]=await Promise.all([openExcel(),import('./school-forms.js')])
+  if(!status.isConnected||token!==session||!modal.open)return
+  const {filename,bytes}=submissionFile(X,s,opts)
+  const link=document.createElement('a')
+  link.href=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}))
+  link.download=(warnings.length||pending?'검토용_':'')+filename
+  link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+  status.textContent='다운로드 · '+link.download
+ })
 }
 function printPlan(){
  dialog('배정 결과표 출력 · '+(s.active+1)+'안','<div class="pin-fields"><label>출력할 자료<select id="printType">'+opt('all','학년 전체 배정표 · 이름과 출신 반')+opt('rooms','전체 반별 명단 · 한 반씩 인쇄')+opt('stats','반별 통계와 조건별 인원')+Array.from({length:s.k},(_,i)=>opt(i+1,(i+1)+'반 명단')).join('')+'</select></label><p class="hint">인쇄 창에서 용지를 A4로 선택하세요. PDF로 저장할 수도 있습니다. 반별 명단에는 성별과 기존 학급 정보가 포함됩니다. PDF로 저장한 파일에도 학생 이름이 들어 있어요.</p></div>',finish('doPrint','인쇄 · PDF'))
@@ -2018,14 +2074,14 @@ function interim(){
  const time=showTime(Date.now())
  const title=room.year+'학년도 '+(isRoom?roomName(room):room.grade+'학년')+' 중간 현황'
  const table=(cols,rows)=>'<table><thead><tr>'+cols.map(v=>'<th>'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(line=>'<tr>'+line.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table>'
- const people=isRoom?draftRoster({state:s,editor:drafts.editor()}).state.people.map(p=>[roomName(room),p.num,p.name,p.sex||'—']):s.people.map(p=>[roomName(p),p.num,p.name,p.sex||'—',plan()?.[p.id]?fmtClass(plan()[p.id]):'미배정'])
+ const people=isRoom?draftRoster({state:s,editor:drafts.editor()}).state.people.map(p=>[fmtClass(room.prev),p.num,p.name,p.sex||'—']):[...s.people].sort(departuresLast).map(p=>[fmtClass(p.prev),p.num,p.name,p.sex||'—',plan()?.[p.id]?fmtClass(plan()[p.id]):'미배정'])
  const total=progress.reduce((sum,row)=>sum+(parseInt(row[2])||0),0)
  const intro=isRoom?'작성 중인 학생 '+people.length+'명 · 출력해도 제출되지 않습니다.':
   '입력 '+total+'명 · '+inboxCounts()+' · 현재 작업 '+people.length+'명 · '+(plan()?'현재 '+(s.active+1)+'안':'배정 전')+' · 중간 저장본 포함'
  const section=(name,note,body)=>'<section class="result-page"><div><h2>'+esc(name)+'</h2><span>'+time+'</span></div><p>'+esc(note)+'</p>'+body+'</section>'
  let html=isRoom?'':section(title,intro,table(['출신 반','진행 상태','입력 인원','최근 저장','현재 수합'],progress))
  if(isRoom||people.length){
-  const cols=['출신 학년·반','기존 번호','이름','성별',...(isRoom?[]:['새 반'])]
+  const cols=['출신 반','기존 번호','이름','성별',...(isRoom?[]:['새 반'])]
   for(let i=0;i<people.length||!i;i+=28)html+=section(title+' · 명단 '+(Math.floor(i/28)+1),intro,table(cols,people.slice(i,i+28)))
  }
  if(!isRoom&&plan())html+=printReport(s,'all')
@@ -2925,7 +2981,7 @@ const acts={
  focus:c=>{focusClass=focusClass===c?0:c;results();window.scrollTo(0,0)},
  plan:i=>{recent=[];lastChanges=[];s.active=i;checkpointHead();focusClass=0;results()},
  print:printPlan,doPrint:()=>output($('#printType').value),statsPrint:()=>output('stats'),statsExcel:()=>workbook(false,true),export:exportDialog,exportInfo:exportDialog,
- xlsx:()=>workbook(false)
+ schoolForms,saveForm,xlsx:()=>workbook(false)
 }
 document.addEventListener('click',async e=>{
  const el=e.target.closest('[data-act]')
