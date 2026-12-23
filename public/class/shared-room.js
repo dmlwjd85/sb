@@ -2,7 +2,7 @@ import {mergeMarks,difference} from './criteria.js'
 // A grade has its own IDs. Only classroom-local IDs and teacher-editable
 // fields cross the boundary. Plans, locks and the head's keys stay private.
 import {mergeRules,resolveApart,entryToken,identify} from './entry.js'
-import {allocate,inspect} from './engine.js'
+import {allocate,inspect,planWithLocks} from './engine.js'
 
 export const roomKey=r=>[r.year,r.grade,r.prev].join('-')
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
@@ -132,6 +132,7 @@ export function alignDraft(source,before,after,room){
    editor.flags=p.tags
    for(const key of Object.keys(v))if(key.startsWith('mark-'))v[key]=String(p.marks?.[key.slice(5)]||'')
    editor.refs=p.apartRefs||[]
+   editor.withRefs=p.togetherRefs||[]
    if(peerChanged(id)||after.people.some(q=>old.get(q.id)?.name!==q.name||old.get(q.id)?.num!==q.num)){
     for(const [k,withPeer] of [['apart',false],['together',true]]){
      const names=after.rules.filter(r=>r.same===withPeer&&(r.a===id||r.b===id))
@@ -234,9 +235,11 @@ export function reconcileGrade(base,items){
   for(const p of state.people){
    const existing=byId.get(p.id),id=existing?.id||++serial
    ids.set(p.id,id)
-   const values={...cleanPerson(p,room,p.id),roomId:p.id,roomKey:key,id,lead:!!existing?.lead&&p.fixed===out.head}
+   const values={...cleanPerson(p,room,p.id),roomId:p.id,roomKey:key,id,lead:!!existing?.lead&&(!p.fixed||p.fixed===out.head)}
+   // A resubmitted classroom may predate the head's selection.
+   if(values.lead)values.fixed=out.head
    if(existing){
-    if(existing.fixed!==p.fixed)for(const locks of out.locks)delete locks[id]
+    if(existing.fixed!==values.fixed)for(const locks of out.locks)delete locks[id]
     Object.assign(existing,values)
    }else additions.push(values)
   }
@@ -257,7 +260,7 @@ export function reconcileGrade(base,items){
  resolveApart(out)
  out.plans=out.plans.map((plan,i)=>{
   if(!structural&&!inspect(out,plan).conflicts.length)return plan
-  const locked={...out,people:out.people.map(p=>({...p,fixed:p.fixed||out.locks[i][p.id]||0}))}
+  const locked=planWithLocks(out,i)
   const next=allocate(locked,plan,16)
   if(out.seats?.[i])for(const id in plan)if(plan[id]!==next[id])delete out.seats[i][id]
   return next

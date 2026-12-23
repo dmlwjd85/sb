@@ -870,7 +870,7 @@ dialog.room-manager{width:min(780px,96vw)}
 .room-manager tr[data-act]:hover{background:#eff6f0}
 
 .received-peer{background:#e0f2ed;color:#125846;border-radius:4px;line-height:1.45}
-#receivedRecord,#peerPicker .received-peer{font-size:13px;padding:6px 8px;margin-block:5px;overflow-wrap:anywhere}
+#receivedRecord,#receivedTogether,#peerPicker .received-peer{font-size:13px;padding:6px 8px;margin-block:5px;overflow-wrap:anywhere}
 .batch .peer-col small.received-peer{display:block;width:100%;white-space:normal;font-weight:600;text-align:left;line-height:1.32;padding:1px 3px;font-size:12px;overflow-wrap:anywhere}
 .peer-summary:has(.received-peer){white-space:normal;line-height:1.6;min-width:142px}
 .peer-summary .received-peer{display:inline-block;white-space:normal}

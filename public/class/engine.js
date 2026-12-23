@@ -1,4 +1,4 @@
-import {dimensions,measurements} from './criteria.js'
+import {dimensions,measurements,markedForHead} from './criteria.js'
 export const tags={multi:'다문화',special:'특수교육 대상',high:'생활 지원 집중',mid:'생활 지원 일반',support:'학습 지원',model:'모범 행동',soccer:'축구',volley:'배구',out:'전출 예정'}
 const basics={name:'이름',sex:'성별',grade:'학년',prev:'기존 반',num:'번호',score:'점수',rank:'학급 순위(석차)',past:'5학년 때 반',note:'메모'}
 export const fields={...basics,...tags,life:'생활지도 등급',sport:'운동부',labels:'특성 묶음',apart:'떨어뜨릴 학생',together:'같이 둘 학생',fixed:'지정 반'}
@@ -172,6 +172,27 @@ function allRules({people,k,rules,balance}){
  }
  return list
 }
+// A teacher's checkbox follows the head's chosen destination. Do not store
+// that destination on the student's original record when deriving a plan.
+export const requiresHead=(state,p)=>!!p.lead||markedForHead(state.criteria,p)
+export const fixedRoom=(state,p)=>p.fixed||(requiresHead(state,p)?state.head:0)||0
+// Called on a working copy only. A newly required classroom supersedes
+// an older manual move, just like changing the numeric destination.
+export function planWithLocks(draft,i){
+ const locks=draft.locks[i]
+ const people=draft.people.map(p=>{
+  const fixed=fixedRoom(draft,p)
+  if(fixed&&locks[p.id]&&locks[p.id]!==fixed)delete locks[p.id]
+  return {...p,fixed:fixed||locks[p.id]||0}
+ })
+ return {...draft,people}
+}
+function headError(state,p){
+ if(!requiresHead(state,p))return ''
+ if(!state.head||state.head>state.k)return '부장님 반 필수 학생이 있습니다. 배정 조건에서 부장님 반을 먼저 선택하세요.'
+ if(p.fixed&&p.fixed!==state.head)return p.name+' 학생의 지정 반('+p.fixed+'반)과 부장님 반('+state.head+'반)이 다릅니다. 지정 반이나 필수 조건을 확인하세요.'
+ return ''
+}
 export function inspect(state,plan){
  const {people,k,balance}=state
  const rules=allRules(state)
@@ -181,7 +202,11 @@ export function inspect(state,plan){
   const c=plan[p.id]
   if(!groups[c-1])throw Error('배정되지 않은 학생이 있습니다.')
   groups[c-1].push(p)
-  if(p.fixed&&p.fixed!==c){issues.push(p.name+' 학생의 지정 반은 '+p.fixed+'반입니다.');bad.add(p.id)}
+  const error=headError(state,p),fixed=fixedRoom(state,p)
+  if(error||fixed&&fixed!==c){
+   issues.push(error||p.name+' 학생의 지정 반은 '+fixed+'반입니다.')
+   bad.add(p.id)
+  }
  }
  for(const {a,b,same,reason} of rules){
   if((plan[a]===plan[b])!==same){
@@ -222,7 +247,12 @@ export function performance(people){
 }
 // Collapse together groups, then color the separation graph with capacity limits.
 export function allocate(state,prior=null,movePenalty=120){
- const {k,balance}=state,people=performance(state.people)
+ const {k,balance}=state,people=performance(state.people).map(p=>{
+  const error=headError(state,p)
+  if(error)throw Error(error)
+  const fixed=fixedRoom(state,p)
+  return fixed===p.fixed?p:{...p,fixed}
+ })
  const rules=allRules(state)
  const active=people.filter(p=>headCount(p,balance))
  if(balance.cap&&active.length>k*balance.cap)throw Error('배정 기준 인원 '+active.length+'명이 전체 정원 '+k*balance.cap+'명을 넘습니다. 학급 수 또는 반별 정원을 조정하세요.')
@@ -387,8 +417,8 @@ export function rebalance(state,prior,pins,id,to){
  const {balance}=state
  const from=prior[id], source=state.people.find(p=>p.id===id)
  if(!source||!Number.isInteger(to)||to<1||to>state.k)throw Error('이동할 반을 확인하세요.')
- if(source.fixed)throw Error('지정된 학생입니다. 배정 조건에서 지정을 해제하세요.')
- const people=state.people.map(p=>({...p,fixed:p.fixed||(p.id===id?to:pins[p.id])||0}))
+ if(fixedRoom(state,source))throw Error('지정된 학생입니다. 배정 조건에서 지정을 해제하세요.')
+ const people=state.people.map(p=>({...p,fixed:fixedRoom(state,p)||(p.id===id?to:pins[p.id])||0}))
  const locked={...state,people}
  const candidate={...prior,[id]:to}
  if(!inspect(locked,candidate).issues.length)return candidate

@@ -29,8 +29,8 @@ export function draftRoster({state,editor,fields}){
   try{
    // The raw editor can contain a partial name. Only explicit room numbers
    // or names already confirmed in the editor may reach the grade roster.
-   const known=approved||p.apartRefs||[]
-   const {local,refs}=splitApart(input,room.prev,key==='apart'?work.people:null,known)
+   const known=approved||p[key+'Refs']||[]
+   const {local,refs}=splitApart(input,room.prev,work.people,known)
    if(refs.some(ref=>bareName(ref)&&!known.includes(ref)))throw Error()
    work.rules=editPeers(work.people,work.rules,id,key,local,add)
    p[key+'Refs']=refs
@@ -80,7 +80,7 @@ export function draftRoster({state,editor,fields}){
    if(Object.keys(patch).length)p.marks=mergeMarks(p.marks,patch)
    if(editor.id)work.people=work.people.map(other=>other.id===p.id?p:other)
    else work.people.push(p)
-   for(const k of ['apart','together'])sync(p.id,k,v[k]||'',false,editor.refs)
+   for(const k of ['apart','together'])sync(p.id,k,v[k]||'',false,k==='apart'?editor.refs:editor.withRefs)
   }else if(editor.id)notes.add('수정 중인 이름은 기존 이름 사용')
  }else if(editor?.kind==='ranking'){
   for(const p of work.people){

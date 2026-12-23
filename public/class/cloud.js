@@ -408,7 +408,7 @@ export function classCloud(config,send=fetch){
   if(stored&&(stored.record.alias||'')!==alias)throw Error('학교 공통 주소에서 담임 비밀번호로 다시 들어오세요.')
   if(!stored&&identity.selfService&&!pin.startsWith('p1:'))throw Error('첫 저장이 끝나지 않았습니다. 처음 입력한 기기에서 다시 저장하세요.')
   const data=stored?await parseBox(box,stored):{}
-  const session={identity,box,registrar:user,watched:raw(stored?.record),revision:stored?.revision||null,state:data.state,draft:data.draft,incoming:data.incoming||[],namesakes:data.namesakes||[],actor:data.actor,summary:data.summary,opened:Date.now()}
+  const session={identity,box,registrar:user,watched:raw(stored?.record),revision:stored?.revision||null,state:data.state,draft:data.draft,incoming:data.incoming||[],incomingTogether:data.incomingTogether||[],namesakes:data.namesakes||[],actor:data.actor,summary:data.summary,opened:Date.now()}
   if(next!==undefined){
    if(stored&&!identity.temporary)throw Error('사용 중인 반입니다. 현재 학급 비밀번호로 입장하세요.')
    await changeClass(session,pin,next)
@@ -451,8 +451,8 @@ export function classCloud(config,send=fetch){
   if(stored&&!stored.record)throw Object.assign(Error('저장한 학급 명단이 없습니다.'),{cleared:true})
   if(!stored||stored.revision===session.revision)return null
   if((stored.record.alias||'')!==identity.alias)throw Error('기기 연결이 변경되었습니다. 다시 연결하세요.')
-  const {state,draft,actor,summary,incoming=[],namesakes=[]}=await parseBox(box,stored)
-  return {...session,state,draft,actor,summary,incoming,namesakes,watched:raw(stored.record),revision:stored.revision}
+  const {state,draft,actor,summary,incoming=[],incomingTogether=[],namesakes=[]}=await parseBox(box,stored)
+  return {...session,state,draft,actor,summary,incoming,incomingTogether,namesakes,watched:raw(stored.record),revision:stored.revision}
  }
  async function editRoom(room,delta,head,cache){
   const slot=cache.get(address(room))
@@ -490,7 +490,7 @@ export function classCloud(config,send=fetch){
   restoreRoom({slot,state,draft},box.room)
   const access=session.access??=await classAccess(box.seed)
   const summary=session.state?roomDelta(session.state,state).summary:'명단 '+state.people.length+'명'
-  const data=await seal({slot,state,draft,notice,actor,summary,incoming:session.incoming||[],namesakes:session.namesakes||[]},assignmentPublicKey,access)
+  const data=await seal({slot,state,draft,notice,actor,summary,incoming:session.incoming||[],incomingTogether:session.incomingTogether||[],namesakes:session.namesakes||[]},assignmentPublicKey,access)
   if(identity.alias)data.alias=identity.alias
   const updated=await box.store.write(box.token,data,revision)
   Object.assign(session,{revision:updated,watched:raw(data),state,draft,actor,summary})
@@ -602,18 +602,21 @@ export function classCloud(config,send=fetch){
  // mailbox. Keep the teacher's original save time, draft and submission state.
  // A concurrent write invalidates this snapshot. Never reapply a stale list.
  async function deliverNotices(scope,items,cache){
+  // Older clients interpret every entry in incoming as a separation.
   const incoming=separationNotices(scope,items)
+  const together=separationNotices(scope,items,true)
   const duplicates=duplicateNames(items.flatMap(item=>item.state.people))
   for(const {room,revision,state} of items){
-   const slot=cache.get(address(room)),notes=incoming.get(room.prev)
+   const slot=cache.get(address(room)),notes=incoming.get(room.prev),withNotes=together.get(room.prev)
    // Send only identifiers of this classroom's own namesakes. An automatic
    // duplicate-name flag does not disclose another pupil's identity.
    const namesakes=state.people.filter(p=>duplicates.has(normName(p))).map(p=>({id:p.id,name:p.name}))
    if(!slot?.snapshot||JSON.stringify(slot.snapshot.incoming||[])===JSON.stringify(notes)&&
+      JSON.stringify(slot.snapshot.incomingTogether||[])===JSON.stringify(withNotes)&&
       JSON.stringify(slot.snapshot.namesakes||[])===JSON.stringify(namesakes))continue
    const {box,revision:base,snapshot,alias}=slot
    const access=slot.access??=await classAccess(box.seed)
-   const data={...snapshot,incoming:notes,namesakes}
+   const data={...snapshot,incoming:notes,incomingTogether:withNotes,namesakes}
    const record=await seal(data,assignmentPublicKey,access)
    record.submitted=revision
    if(alias)record.alias=alias

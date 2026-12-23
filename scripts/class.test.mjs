@@ -1269,3 +1269,125 @@ test('처음 쓰던 학교 연결에는 마스터 승인과 원래 식별번호�
   await assert.rejects(originalInvitation(base,{},{...card,removed:true},()=>assert.fail()))
  }finally{issuer.verify=previous}
 })
+
+test('함께 배정도 다른 반 이름을 확인하고, 분리와 따로 기억한다',()=>{
+ let prompt=''
+ assert.throws(()=>confirmOtherClass(['가상라'],[],text=>{prompt=text;return false},'together'),/등록하지 않았/)
+ assert.match(prompt,/같은 반/)
+ confirmOtherClass(['가상라'],['가상라'],()=>assert.fail('이미 확인한 친구'),'together')
+ for(const kind of ['record','grid']){
+  const {first}=syncRooms()
+  const editor=kind==='record'?{kind,id:1,values:{'f-name':'가상가','f-num':'1','f-together':'가상라'},flags:[]}:
+   {kind,rules:[],rows:first.people.map(p=>({uid:p.id,fields:{num:[p.num],name:[p.name],together:p.id===1?['가상라','edit']:['']}}))}
+  const draft={state:first,editor},target=kind==='grid'?editor.rows[0]:editor
+  target.refs=['가상라']
+  const pending=draftRoster(draft)
+  assert.match(pending.notice,/조건 확인/)
+  assert.deepEqual(pending.state.people[0].togetherRefs||[],[])
+  target.withRefs=['가상라']
+  const saved=draftRoster(draft)
+  assert.equal(saved.notice,'')
+  assert.deepEqual(saved.state.people[0].togetherRefs,['가상라'])
+ }
+})
+test('함께 조건은 수합 대기 후 양쪽에서 적어도 한 쌍만 만들고 상대 반에 분리와 구분해 알린다',()=>{
+ const {grade,first,second}=syncRooms()
+ first.people[0].togetherRefs=['가상라']
+ const waiting=mergeSubmissions(practiceInit(),[first]).state
+ const [pending]=resolveApart(waiting,false)
+ assert.ok(pending.same)
+ assert.deepEqual(pending.matches,[])
+ const rooms=[first,second].map(state=>({state,room:state.room}))
+ assert.deepEqual(separationNotices(grade.source,rooms).get('2'),[])
+ const received=separationNotices(grade.source,rooms,true).get('2')
+ assert.deepEqual(receivedPeers(received,second.people[0]),['1반 1번 가상가'])
+ assert.deepEqual(receivedPeers(received,second.people[1]),[])
+ second.people[0].togetherRefs=['가상가']
+ for(const parts of [[first,second],[second,first]]){
+  const s=mergeSubmissions(practiceInit(),parts).state
+  assert.equal(s.rules.length,1)
+  assert.ok(s.rules[0].same&&s.rules[0].fromClass)
+  s.k=2
+  const plan=allocate(s)
+  assert.equal(plan[1],plan[4])
+  removeRule(s,0)
+  assert.ok(s.people.every(p=>!p.togetherRefs?.length))
+ }
+})
+test('엑셀 함께 열은 타 반 이름을 보관하며 동명이인은 부장이 선택할 때까지 보류한다',()=>{
+ const {first,second,grade}=syncRooms()
+ const rows=[...first.people,...second.people].map((p,i)=>({...p,together:i?'':'가상라'}))
+ const partial=importClassRows([],[],rows.slice(0,3),0,2,true)
+ assert.deepEqual(partial.people[0].togetherRefs,['가상라'])
+ const full=importClassRows([],[],rows,0,2)
+ assert.deepEqual(full.rules,[{a:1,b:4,same:true,fromClass:true}])
+ grade.people[0].togetherRefs=['가상라']
+ grade.people.push({...grade.people[3],id:7,prev:'3',roomKey:'2026-5-3'})
+ const [pending]=resolveApart(grade)
+ assert.deepEqual(pending.matches,[4,7])
+ assert.ok(pending.same)
+ assert.equal(grade.rules.length,0)
+ chooseReference(grade,pending,7)
+ assert.deepEqual(grade.people[0].togetherRefs,['3반 1번'])
+ assert.ok(grade.rules[0].same)
+})
+import {requiresHead} from '../public/class/engine.js'
+const leadId='x1234567890abcdef',leadMark={['c'+leadId]:1}
+const leadRubric=(name='부장님 반 필수조건',hidden=false)=>criteria({items:[{name,id:leadId,hidden}]})
+test('부장님 반 필수 체크만 강제하고 비슷한 문구, 숨긴 항목, 등급, 체크 해제는 일반 조건으로 둔다',()=>{
+ const {grade}=syncRooms(),p=grade.people[0]
+ p.marks=leadMark
+ for(const label of ['부장님 반 필수조건','부장반','부장님반(필수)','부장교사 반 배정 필수']){
+  grade.criteria=leadRubric(label)
+  assert.equal(requiresHead(grade,p),true)
+ }
+ for(const config of [leadRubric('부장님 반 제외'),leadRubric('부장반 추천'),leadRubric('부장반',true),{...leadRubric(),advanced:true}]){
+  grade.criteria=config
+  assert.equal(requiresHead(grade,p),false)
+ }
+ grade.criteria=leadRubric()
+ p.marks={}
+ assert.equal(requiresHead(grade,p),false)
+})
+test('부장님 반 필수 학생과 다른 반 친구가 함께 배정되고, 새 안과 재배정·맞교환에서도 지정이 유지된다',()=>{
+ const {grade}=syncRooms(),p=grade.people[0]
+ grade.criteria=leadRubric()
+ grade.balance.tags=false
+ p.marks=leadMark
+ p.togetherRefs=['가상라']
+ resolveApart(grade)
+ assert.throws(()=>allocate(grade),/부장님 반을 먼저 선택/)
+ for(const head of [1,2,1,2]){
+  grade.head=head
+  const plan=allocate(grade)
+  assert.equal(plan[1],head)
+  assert.equal(plan[4],head)
+  assert.ok(!p.fixed)
+  const other=3-head
+  const partner=grade.people.find(q=>plan[q.id]===other)
+  grade.plans=[plan];grade.locks=[{}]
+  assert.ok(inspect(grade,{...plan,1:other}).issues.some(v=>v.includes('지정 반')))
+  assert.throws(()=>editPlacement(grade,1,other,partner.id))
+  assert.throws(()=>rebalance(grade,plan,{},1,other))
+ }
+ p.fixed=1
+ assert.throws(()=>allocate(grade),/지정 반.*부장님 반/)
+})
+test('수합 뒤 담임의 필수 체크가 예전 이동 고정보다 앞서고, 부장의 직접 지정도 담임 수정 후 유지된다',()=>{
+ const {grade,first}=syncRooms()
+ grade.criteria=first.criteria=leadRubric()
+ grade.head=2
+ grade.plans=[{1:1,2:1,3:1,4:2,5:2,6:2}];grade.locks=[{1:1}]
+ first.people[0].marks=leadMark
+ first.people[0].togetherRefs=['가상라']
+ const next=reconcileGrade(grade,[{state:first,room:first.room,revision:'added'}])
+ assert.equal(next.plans[0][1],2)
+ assert.equal(next.plans[0][4],2)
+ assert.ok(!next.locks[0][1])
+ assert.equal(grade.locks[0][1],1)
+ next.people[1].lead=true;next.people[1].fixed=2
+ first.people[1].note='가상 수정'
+ const again=reconcileGrade(next,[{state:first,room:first.room,revision:'note'}])
+ assert.ok(again.people[1].lead)
+ assert.equal(again.plans[0][2],2)
+})

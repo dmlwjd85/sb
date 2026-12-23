@@ -30,34 +30,36 @@ export function peerGrid(body,initial,esc,edited,room,people=[],received=()=>[],
   let count=0
   const names=duplicateNames(pupils())
   for(const row of rows()){
-   const input=field(row,'apart'),name=field(row,'name')
+   const name=field(row,'name')
    const pupil={id:rowId(row),name:name.value.trim(),num:field(row,'num').value}
    const duplicate=!!pupil.name&&(names.has(normName(pupil))||gradeDuplicate(pupil))
    name.classList.toggle('same-given-name',duplicate)
    name.title=duplicate?'동명이인 · 성이 달라도 이름이 같은 학생이 있습니다.':''
-   const labels=received(pupil)
-   let notice=input.parentElement.querySelector('.received-peer')
-   if(!labels.length){
-    notice?.remove()
-    input.removeAttribute('aria-describedby')
-    input.removeAttribute('placeholder')
-    continue
+   for(const key of keys){
+    const input=field(row,key),labels=received(pupil,key==='together')
+    let notice=input.parentElement.querySelector('.received-peer')
+    if(!labels.length){
+     notice?.remove()
+     input.removeAttribute('aria-describedby')
+     input.removeAttribute('placeholder')
+     continue
+    }
+    count+=labels.length
+    if(!notice){
+     notice=document.createElement('small')
+     notice.className='received-peer'
+     notice.id='incoming-'+key+'-'+rowId(row)
+     input.setAttribute('aria-describedby',notice.id)
+     input.placeholder=' '
+     input.after(notice)
+    }
+    notice.textContent='↳ '+labels.join(', ')
+    notice.classList.toggle('one-peer',labels.length===1)
+    notice.title='다른 반에서 입력한 '+(key==='together'?'함께':'분리')+' 조건 · '+labels.join(', ')
    }
-   count+=labels.length
-   if(!notice){
-    notice=document.createElement('small')
-    notice.className='received-peer'
-    notice.id='incoming-'+rowId(row)
-    input.setAttribute('aria-describedby',notice.id)
-    input.placeholder=' '
-    input.after(notice)
-   }
-   notice.textContent='↳ '+labels.join(', ')
-   notice.classList.toggle('one-peer',labels.length===1)
-   notice.title='다른 반에서 입력한 분리 조건 · '+labels.join(', ')
   }
   const n=rules.length+[...remote.values(),...together.values()].flat().length
-  dialog.querySelector('#linkCount').textContent=(n?'함께·분리 '+n+'건':'다른 반도 이름으로 분리')+(count?' · 받은 분리 '+count+'건':'')
+  dialog.querySelector('#linkCount').textContent=(n?'함께·분리 '+n+'건':'다른 반도 이름으로 입력')+(count?' · 받은 요청 '+count+'건':'')
   if(active)showPicker()
  }
  function sync(){
@@ -81,17 +83,16 @@ export function peerGrid(body,initial,esc,edited,room,people=[],received=()=>[],
   const row=input.closest('tr'),key=input.dataset.key
   try{
    if(input.value.trim()&&!field(row,'name').value.trim())throw Error('먼저 이 줄에 학생 이름을 입력하세요.')
-   const list=pupils(),id=rowId(row),known=remote.get(id)||[]
-   const {local,refs}=splitApart(input.value,room.prev,key==='apart'?list:null,known)
+   const saved=key==='apart'?remote:together
+   const list=pupils(),id=rowId(row),known=saved.get(id)||[]
+   const {local,refs}=splitApart(input.value,room.prev,list,known)
    const next=editPeers(list,rules,id,key,local,input.dataset.pending==='add')
-   if(key==='apart'){
-    try{confirmOtherClass(refs,known)}catch(e){input.dataset.declined='1';throw e}
-    remote.set(id,refs)
-   }else together.set(id,refs)
+   try{confirmOtherClass(refs,known,undefined,key)}catch(e){input.dataset.declined='1';throw e}
+   saved.set(id,refs)
    rules=next
    input.removeAttribute('data-pending')
    input.removeAttribute('aria-invalid')
-   if(key==='apart'&&refs.some(ref=>!known.includes(ref)))input.dispatchEvent(new Event('peer-confirmed',{bubbles:true}))
+   if(refs.some(ref=>!known.includes(ref)))input.dispatchEvent(new Event('peer-confirmed',{bubbles:true}))
    return true
   }catch(e){
    input.title=e.message
@@ -109,15 +110,15 @@ export function peerGrid(body,initial,esc,edited,room,people=[],received=()=>[],
   const list=pupils(),id=rowId(active.closest('tr')),key=active.dataset.key
   const pupil=list.find(p=>p.id===id)
   let terms=active.value,refs=[]
-  const known=remote.get(id)||[]
-  try{({local:terms,refs}=splitApart(terms,room.prev,key==='apart'?list:null,known))}catch{}
+  const known=(key==='apart'?remote:together).get(id)||[]
+  try{({local:terms,refs}=splitApart(terms,room.prev,list,known))}catch{}
   const {ids,problems}=resolveList(list,terms,id)
   const help=!pupil?'기본 정보에서 이름을 입력하세요.':active.getAttribute('aria-invalid')?active.title:
-   problems.length?problems[0].term+' · '+problems[0].error:refs.length?refs.join(', ')+(key==='apart'&&refs.some(v=>bareName(v)&&!known.includes(v))?' · 입력을 마치면 다른 반 학생인지 확인합니다.':' · 학년 수합 시 연결'):key==='apart'?'다른 반은 성명만 입력하세요. 성명까지 같으면 2반 3번처럼 적으세요.':'이름을 누르거나 번호를 쉼표로 구분해 입력하세요.'
-  const incoming=key==='apart'?received(pupil):[]
+   problems.length?problems[0].term+' · '+problems[0].error:refs.length?refs.join(', ')+(refs.some(v=>bareName(v)&&!known.includes(v))?' · 입력을 마치면 다른 반 학생인지 확인합니다.':' · 학년 수합 시 연결'):'다른 반은 성명만 입력하세요. 성명까지 같으면 2반 3번처럼 적으세요.'
+  const incoming=received(pupil,key==='together')
   panel.dataset.kind=key
   panel.innerHTML='<button type="button" class="close-picker" aria-label="학생 선택 닫기">×</button><strong>'+(pupil?esc(pupil.num+'번 '+pupil.name)+' · ':'')+labels[key]+'</strong>'+
-   (incoming.length?'<div class="received-peer">다른 반에서 입력한 분리 조건 · '+esc(incoming.join(', '))+'</div>':'')+
+   (incoming.length?'<div class="received-peer">다른 반에서 입력한 '+(key==='together'?'함께':'분리')+' 조건 · '+esc(incoming.join(', '))+'</div>':'')+
    '<p role="status" class="'+(problems.length||active.getAttribute('aria-invalid')?'warn':'')+'">'+esc(help)+'</p>'+
    '<div class="peer-buttons">'+list.filter(p=>p.id!==id).map(p=>'<button type="button" data-choose="'+p.id+'" aria-pressed="'+ids.includes(p.id)+'" '+(!pupil?'disabled':'')+'><small>'+esc(p.num)+'</small><span>'+esc(p.name)+'</span></button>').join('')+'</div>'
  }

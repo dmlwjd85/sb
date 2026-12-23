@@ -9,6 +9,14 @@ export const scale=['매우 긍정','긍정','보통','부정','매우 부정']
 const known=new Set(defaults.map(x=>x.id))
 const validId=id=>known.has(id)||/^x[a-f0-9]{16}$/.test(id)
 export const custom=id=>!known.has(id)
+// Only explicit, affirmative head-class labels in checkbox mode are binding.
+// Ratings, hidden columns and similarly named notes remain ordinary criteria.
+export function headCriterion(item){
+ if(!custom(item.id)||item.hidden)return false
+ const name=item.name.normalize('NFC').replace(/[\s·_()[\]＊*]/g,'')
+ return /^부장(?:님|교사|선생님)?(?:반|학급)(?:필수(?:조건)?(?:배정|지정)?|(?:배정|지정)(?:필수(?:조건)?)?)?$/.test(name)
+}
+export const markedForHead=(rubric,p)=>!!(p.marks&&!rubric?.advanced&&rubric?.items?.some(item=>p.marks['c'+item.id]===1&&headCriterion(item)))
 export function criteria(value){
  const items=value?.items??defaults
  if(!Array.isArray(items)||items.length>64)throw Error('분류 항목 수를 확인하세요.')
@@ -50,7 +58,7 @@ export const captions=(rubric,p)=>axes(rubric).filter(x=>p.marks?.[x.key]).map(x
 // value contributes neither a score nor a count. Separate counts per level
 // distinguish a 1+5 pair from two 3s even when the averages match.
 export function dimensions(rubric,active,balance){
- const columns=axes(rubric)
+ const columns=axes(rubric).filter(item=>rubric?.advanced||!headCriterion(item))
  if(!columns.length||!rubric.advanced&&!balance.tags)return []
  return columns.flatMap(({key})=>{
   const values=active.map(p=>p.marks?.[key]).filter(Boolean)

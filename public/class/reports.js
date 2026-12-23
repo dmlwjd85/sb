@@ -1,5 +1,5 @@
 import {axes,scale} from './criteria.js'
-import {duplicateNames,normName,stats,headCount,tags,inspect,rosterNumbers} from './engine.js'
+import {duplicateNames,normName,stats,headCount,tags,inspect,rosterNumbers,fixedRoom,requiresHead} from './engine.js'
 import {resolveApart} from './entry.js'
 
 // Show unresolved cross-class links on previews without changing the solver.
@@ -42,7 +42,7 @@ export function breakdown(s,data=inspect(s,s.plans[s.active])){
    ['1~5위',p=>p.rank&&p.rank<=5],['6~10위',p=>p.rank>=6&&p.rank<=10],['11~15위',p=>p.rank>=11&&p.rank<=15],['16~20위',p=>p.rank>=16&&p.rank<=20],['21위 이하',p=>p.rank>=21],['순위 미입력',p=>!p.rank]
   ])]:[]),
   section('지정과 관계 조건 · 전출 포함',[
-   ['지정 반',p=>p.fixed,true],['부장님 반 지정',p=>p.lead,true],['이동 고정',p=>s.locks[s.active]?.[p.id],true],
+   ['지정 반',p=>fixedRoom(s,p),true],['부장님 반 지정',p=>requiresHead(s,p),true],['이동 고정',p=>s.locks[s.active]?.[p.id],true],
    ['함께 배정',p=>together.has(p.id),true],['분리 배정',p=>apart.has(p.id),true],['동명이인',p=>names.has(normName(p)),true]
   ]),byClass('prev','기존 반별 분산'),byClass('past','5학년 때 반별 분산')
  ].filter(g=>g.rows.length)
