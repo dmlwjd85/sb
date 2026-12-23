@@ -454,20 +454,19 @@ export function numbered(group,balance,compare){
 
 export const originalOrder=(a,b)=>a.prev.localeCompare(b.prev,'ko',{numeric:true})||a.num.localeCompare(b.num,'ko',{numeric:true})||a.name.localeCompare(b.name,'ko')
 
-// Initial numbers follow the original roster. Keep the same numbering in both
-// views, saved plans, printed rosters and workbooks after a manual exchange.
+// A pin fixes the assigned class, never the new number. Legacy seat maps
+// remain readable but cannot override the Korean name order after a swap.
+const byName=new Intl.Collator('ko',{numeric:true})
+const nameOrder=(a,b)=>byName.compare(a.name,b.name)||originalOrder(a,b)||byName.compare(a.id,b.id)
 export function rosterNumbers(state,group){
- const positions=state.seats?.[state.active]
- return numbered(group,state.balance,(a,b)=>
-   ((positions?.[a.id]??Number.MAX_SAFE_INTEGER)-(positions?.[b.id]??Number.MAX_SAFE_INTEGER)) || originalOrder(a,b))
+ return numbered(group,state.balance,nameOrder)
 }
 
-// Changing the visible sort must never alter seats or the assigned numbers.
+// Changing the visible sort must never alter the assigned numbers.
 export function boardRows(state,group,mode='number'){
  const list=rosterNumbers(state,group)
- if(mode==='number')return list
- return list.sort(({p:a},{p:b})=>departuresLast(a,b)||
-  (mode==='name'?a.name.localeCompare(b.name,'ko'):originalOrder(a,b)))
+ if(mode!=='prev')return list
+ return list.sort(({p:a},{p:b})=>departuresLast(a,b)||originalOrder(a,b))
 }
 
 // Only the identities named by the drop can change classes. Never fall back
@@ -482,10 +481,8 @@ export function editPlacement(state,id,to,partner=null){
  if(conflicts.length)throw Error(conflicts.join(' '))
  const seats={...state.seats?.[state.active]}
  for(const c of [from,to]){
-  const group=state.people.filter(p=>prior[p.id]===c)
+  const group=state.people.filter(p=>next[p.id]===c)
   rosterNumbers(state,group).forEach(({p,no})=>{seats[p.id]=no})
  }
- if(partner!==null)[seats[id],seats[partner]]=[seats[partner],seats[id]]
- else seats[id]=summary[to-1].total
  return {next,seats,summary}
 }

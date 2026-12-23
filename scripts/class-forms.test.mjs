@@ -2,7 +2,9 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
-import {allocate,editPlacement} from '../public/class/engine.js'
+import {excelFile,excelName,excelMime} from '../public/class/excel-file.js'
+import {printReport} from '../public/class/reports.js'
+import {allocate,editPlacement,boardRows} from '../public/class/engine.js'
 import {simulatedYear} from '../public/class/practice.js'
 import {submissionFile} from '../public/class/school-forms.js'
 
@@ -133,4 +135,75 @@ test('진급 양식의 실제 XML에서 전출 행만 빨간 글씨이고 생략
  assert.match(sheet,/orientation="portrait"/)
  assert.match(sheet,/width="40.875"/)
  assert.match(sheet,/ht="21.6"/)
+})
+
+test('엑셀은 정확한 확장자와 형식으로 만들고 수정 후 다시 열 수 있다',()=>{
+ const s=assigned()
+ s.locks=[{}]
+ const copy=structuredClone(s)
+ for(const name of ['반배정표.xlsx.xlsx','반배정표.XLS','반배정표.xlsm.xlsx','반배정표'])assert.equal(excelName(name),'반배정표.xlsx')
+ assert.equal(excelMime,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+ for(const [kind,title] of [['template','학생 명단'],['roster','학생 명단'],['result','전체 배정표'],['stats','반별 현황']]){
+  const f=excelFile(X,s,kind)
+  assert.equal(f.type,excelMime)
+  assert.match(f.filename,/^[^.]+\.xlsx$/)
+  assert.deepEqual([...f.bytes.slice(0,4)],[80,75,3,4])
+  const book=read(f)
+  assert.equal(book.SheetNames[0],title)
+  if(kind==='result')assert.equal(book.SheetNames.length,11)
+  const sheet=book.Sheets[title]
+  assert.equal(sheet['!protect'],undefined)
+  sheet.A1={t:'s',v:'가상 수정'}
+  assert.equal(read({bytes:X.write(book,{type:'array',bookType:'xlsx'})}).Sheets[title].A1.v,'가상 수정')
+ }
+ assert.deepEqual(copy,s)
+})
+test('담임의 명단과 부장의 기본 배정표는 상세 정보를 제외하고 선택한 경우만 포함한다',()=>{
+ const s=assigned(72)
+ s.locks=[{}]
+ const p=s.people[0]
+ p.note='가상 비공개 메모'
+ const room={grade:'5',prev:'1'}
+ const roster={room,people:[p],plans:[],active:0}
+ const f=excelFile(X,roster,'roster')
+ assert.equal(f.filename,'5학년_1반_학생명단.xlsx')
+ const teacher=read(f).Sheets['학생 명단']
+ assert.equal(teacher.D2.v,p.name)
+ assert.equal(teacher['!ref'],'A1:E2')
+ for(const details of [false,true]){
+  const sheet=read(excelFile(X,s,'result',{details})).Sheets['전체 배정표']
+  assert.equal(JSON.stringify(sheet).includes(p.note),details)
+  assert.equal(JSON.stringify(sheet).includes('학급 순위'),details)
+ }
+})
+test('220명 새 번호가 카드, 인쇄, 수합·기본·상세 엑셀, 진급 양식, 반별 가로표에서 일치한다',()=>{
+ const s=assigned(),byOld=collect(make(s,'old')),byNew=collect(make(s,'next'))
+ s.locks=[{}]
+ const matrix=read(make(s,'matrix'))
+ const roster=read(excelFile(X,s,'roster')).Sheets['학생 명단']
+ const lookup=new Map(s.people.map((_,i)=>[roster['D'+(i+2)].v,[roster['F'+(i+2)].v,roster['G'+(i+2)].v]]))
+ for(const details of [false,true]){
+  const book=read(excelFile(X,s,'result',{details}))
+  let index=2
+  for(let c=1;c<=s.k;c++){
+   const group=s.people.filter(p=>s.plans[0][p.id]===c)
+   const list=boardRows(s,group)
+   const regular=group.filter(p=>!p.tags.includes('out')).map(p=>p.name).sort((a,b)=>a.localeCompare(b,'ko',{numeric:true}))
+   assert.deepEqual(list.slice(0,24).map(x=>x.p.name),regular)
+   const print=printReport(s,String(c))
+   for(const {p,no} of list){
+    const next=[c,no]
+    assert.deepEqual(lookup.get(p.name),next)
+    assert.deepEqual(byNew.pupils.get(p.name).slice(1,3),next)
+    assert.deepEqual(byOld.pupils.get(p.name).slice(6,8),next)
+    assert.equal(matrix.Sheets[matrix.SheetNames[0]][X.utils.encode_col(4*(c-1)+1)+(no+1)].v,p.name)
+    assert.ok(print.includes('<td>'+no+'</td><td>'+p.name+'</td>'))
+    for(const [sheet,n] of [['전체 배정표',index++],[c+'반',no+1]]){
+     const sh=book.Sheets[sheet]
+     assert.deepEqual([sh['A'+n].v,sh['B'+n].v,sh['F'+n].v],[c,no,p.name])
+    }
+   }
+  }
+  assert.equal(index,222)
+ }
 })
