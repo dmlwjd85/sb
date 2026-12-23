@@ -441,15 +441,13 @@ export function rebalance(state,prior,pins,id,to){
  return best||allocate(locked,prior)
 }
 
-// Leaving students always follow their classmates, even if included in the
-// balance. Reserve 25 when possible, then extend past it for larger classes.
+// Counting a departure for balancing is independent of numbering. Give every
+// pupil a consecutive number, with departures last even after a manual move.
 export const departing=p=>!!p.tags?.includes('out')
 export const departuresLast=(a,b)=>Number(departing(a))-Number(departing(b))
-export function numbered(group,balance,compare){
+export function numbered(group,_balance,compare){
  const ordered=[...group].sort((a,b)=>departuresLast(a,b)||compare(a,b))
- const leaving=ordered.findIndex(departing)
- const gap=balance.ignoreOut&&leaving>=0?Math.max(0,24-leaving):0
- return ordered.map((p,i)=>({p,no:i+1+(i>=leaving?gap:0)}))
+ return ordered.map((p,i)=>({p,no:i+1}))
 }
 
 export const originalOrder=(a,b)=>a.prev.localeCompare(b.prev,'ko',{numeric:true})||a.num.localeCompare(b.num,'ko',{numeric:true})||a.name.localeCompare(b.name,'ko')

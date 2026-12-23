@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {detect,grid,hasSlots,prepare,put,roomOf,rosters} from '../public/class/template-map.js'
+import {batchOutput,defaultScope} from '../public/class/template-batch.js'
 import {openTemplate,maxFile} from '../public/class/template-file.js'
 import {layout,checkBlank} from '../public/class/template-library.js'
 import * as codec from './form-codec.js'
@@ -42,18 +43,18 @@ test('열 순서를 따르고 알 수 없는 열과 점수·순위는 직접 고
  const s=sample(),before=structuredClone(s)
  const j=plan(s,g).jobs[0]
  assert.equal(j.edits.length,30)
- assert.deepEqual(j.preview.find(x=>x.red).line,['여','가상0',1,25,'전출 예정'])
+ assert.deepEqual(j.preview.find(x=>x.red).line,['여','가상0',1,3,'전출 예정'])
  assert.equal(plan(s,g,{notes:true,traits:true}).jobs[0].preview.find(x=>x.red).line.at(-1),'전출 예정 · 모범 행동 · 가상메모')
  assert.deepEqual(s,before)
 })
-test('번호가 미리 적혀 있는 양식은 빈 줄을 유지하고 전출 학생을 25번에 쓴다',()=>{
+test('번호가 미리 적힌 양식도 일반 학생 2명 다음인 3번에 전출 학생을 쓴다',()=>{
  const g=sheet('1반')
  for(let i=1;i<=30;i++)put(g,i+4,6,i)
  assert.equal(opts(g).slots,true)
  const s=sample(),j=plan(s,g,{scope:'1'})
- assert.deepEqual(j.jobs[0].preview.map(x=>x.r),[5,6,29])
+ assert.deepEqual(j.jobs[0].preview.map(x=>x.r),[5,6,7])
  assert.equal(j.changed,0)
- put(g,29,6,'2')
+ put(g,7,6,'2')
  assert.throws(()=>plan(s,g,{scope:'1'}),/번호를 확인/)
  assert.equal(plan(s,g,{scope:'1',slots:false}).count,3)
 })
@@ -151,4 +152,51 @@ test('학교에 등록할 원본은 다른 반과 사용하지 않는 마지막 
  put(a,4,1,'직접 연결')
  put(a,6,1,'가상예시')
  assert.throws(()=>checkBlank(doc,map,2027),/1반의 6행 성명/)
+})
+
+test('제목과 열 순서가 다른 100가지 가상 양식에서 이름·성별과 기존/진급 학적을 구분한다',()=>{
+ const names=['성 명','학생 이름','학생성명','이름(필수)','아동명','학생 성함(한글)','성명(한글)','한글 성명','학생명','Student Name']
+ const sex=['성별','남/여','남녀','남녀 구분','성 별(남,여)','성별 (남/여)','남/녀','성구분','학생 성별','Gender']
+ const s=sample()
+ for(const [i,name] of names.entries())for(const [j,gender] of sex.entries()){
+  const list=[[name,'name'],[gender,'sex'],['기존 학급 번호','oldNo'],['현재 반','prev'],['진급후 반','room'],['새 출석번호','no'],['연락처','skip'],['학급 순위','skip'],['점수','skip']]
+  list.push(...list.splice(0,(i*3+j)%list.length))
+  const g=sheet('진급 명단',list.map(v=>v[0]))
+  const o=opts(g)
+  assert.deepEqual(o.keys,list.map(v=>v[1]))
+  const rows=plan(s,g).jobs[0].preview
+  assert.equal(rows.length,6)
+  const vals=Object.fromEntries(o.keys.filter(k=>k!=='skip').map((k,n)=>[k,rows.find(x=>x.red).line[n]]))
+  assert.deepEqual(vals,{name:'가상0',sex:'여',oldNo:1,prev:1,room:1,no:3})
+ }
+})
+test('번호가 적힌 한 반 양식은 반마다 채우고 반 이름이나 시트 구성이 분명하면 해당 반에 맞춘다',()=>{
+ const s=sample(),g=sheet('명단')
+ const scope=(base,slots,space=30)=>defaultScope(s,{grids:[g],base},g,'next',space,slots)
+ assert.equal(scope('전체',false),'all')
+ assert.equal(scope('명단',true),'bundle')
+ assert.equal(scope('명단',false,3),'bundle')
+ assert.equal(scope('학생_2반',false),'2')
+ assert.equal(scope('학생_3반',false),'')
+ const a=sheet('1반'),b=sheet('2반')
+ assert.equal(defaultScope(s,{grids:[b,a],base:'한 학년'},a,'next',30,false),'auto')
+})
+test('여러 양식의 ZIP은 원본 이름이 같아도 보존하고 실패한 양식의 일부 반과 미확인 덮어쓰기는 제외한다',async()=>{
+ const s=sample(),g=sheet('명단')
+ const entry=(scope='all')=>({ready:true,options:{...opts(g),sheet:0,scope}})
+ const entries=[entry(),entry(),entry('bundle'),entry('bundle'),entry(),{ready:false}]
+ const doc=item=>{
+  const data=sheet('명단')
+  if(item===entries[4])put(data,5,1,'이미 있는 값')
+  return {base:'동일',ext:'xlsx',grids:[data],write(jobs){
+   if(item===entries[2]&&jobs[0].room===2)throw Error('2반 작성 실패')
+   return new Uint8Array([jobs[0].preview.length])
+  }}
+ }
+ const out=await batchOutput(s,entries,doc,codec,()=>{})
+ assert.equal(out.completed,3)
+ assert.equal(out.failures.length,2)
+ const files=codec.unpack(out.bytes)
+ assert.deepEqual(Object.keys(files),['01_동일_전체_작성완료.xlsx','02_동일_전체_작성완료.xlsx','04_1반_동일.xlsx','04_2반_동일.xlsx'])
+ assert.deepEqual(Object.values(files).map(b=>b[0]),[6,6,3,3])
 })

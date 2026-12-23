@@ -1047,10 +1047,30 @@ button.form-option:is(:hover,:focus-visible){background:#edf5ec;border-color:#46
 .template-link{width:100%;margin:8px 0 4px}
 #modal.template-editor{width:min(820px,96vw)}
 #templateEditor :is(.template-file,.template-map label,.template-cols label,.template-range label){display:grid;gap:5px;min-width:0;font-size:14px}
-#templateEditor .template-file{grid-template-columns:auto 1fr;align-items:center;background:#f0f5ed;border:1px dashed #92b09d;border-radius:10px;padding:12px 16px}
-#templateEditor .template-file span{text-align:right;color:#486557;font-size:13px}
-#templateFile{grid-column:1/-1;font-size:14px;width:100%;background:white}
-#templateFile::file-selector-button{border:0;padding:6px 12px;background:#245344;color:white;border-radius:6px;cursor:pointer;margin-right:10px}
+#templateEditor .template-file{position:relative;grid-template-columns:auto 1fr;align-items:center;gap:16px;cursor:pointer;background:#f1f6ee;border:1.5px dashed #86a68c;border-radius:10px;padding:22px;color:#234b3f;line-height:1.6;word-break:keep-all}
+#templateEditor .template-file b{font-size:16px}
+#templateEditor .template-file small{display:block}
+#templateEditor .tpl-pick{background:#245344;color:white;border-radius:7px;padding:8px 16px;font-weight:700}
+#templateFile{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+#templateEditor .template-file:focus-within,#templateEditor .template-file:hover,#templateEditor.template-drag .template-file,.template-drag[data-act=customTemplate]{border-color:#19634a;outline:2px solid #438568;outline-offset:2px;background:#e4f1df}
+#view.template-drag::after{content:"여기에 엑셀·한글 학교 양식을 놓으세요";pointer-events:none;position:fixed;z-index:250;inset:12px;display:grid;place-items:center;padding:20px;background:#eef8edee;border:3px dashed #39795c;color:#134a38;font-size:clamp(18px,2.2vw,32px);font-weight:750;text-align:center;border-radius:14px}
+#templateEditor.scanning :is(#templateBody,#templateResult){visibility:hidden}
+#tplQueue{margin:14px 0 18px}
+#templateEditor #tplSkipped:not(:empty){display:block;color:#874e27;overflow-wrap:anywhere;margin:8px 0}
+.template-map label:has(option:checked[value="skip"]) select{border-color:#cbb490;background:#fffbf2}
+#tplQueue .apart{flex-wrap:wrap;gap:4px;font-size:14px;margin-bottom:6px}
+#tplQueue [data-review]{font-size:14px;color:#934526;min-height:30px;padding:3px 6px}
+#tplProgress:not(:empty){margin:12px 0;font-size:14px;color:#23583f;font-weight:650;overflow-wrap:anywhere}
+.tpl-items{position:relative;display:grid;gap:4px;max-height:176px;overflow:auto}
+.tpl-item{display:grid;grid-template-columns:1fr auto;border-radius:7px;border:1px solid #dfe3db;background:#fff}
+.tpl-item.selected{background:#f0f6ed;border-color:#6e967e}
+.tpl-item button{min-width:0;min-height:36px;background:transparent;border:0;font-size:14px;padding:6px 10px;height:auto}
+.tpl-item [data-pick]{display:flex;justify-content:space-between;flex-wrap:wrap;text-align:left;white-space:normal;gap:3px 9px;overflow-wrap:anywhere}
+.tpl-item [data-remove]{font-size:18px;color:#667264}
+.tpl-item .ready,.tpl-item .review{font-size:13px;color:#276447}
+.tpl-item .review{color:#98391c}
+.template-editor .dfoot{flex-wrap:wrap}
+.template-editor .dfoot [hidden],#tplQueue[hidden]{display:none}
 #templateEditor :is(.template-cols,.template-range,.template-map){display:grid;gap:10px;margin:10px 0;grid-template-columns:repeat(3,minmax(0,1fr))}
 #templateEditor :is(.template-range,.template-map){grid-template-columns:repeat(4,minmax(0,1fr))}
 #templateEditor :is(select,input[type=number]){width:100%;min-width:0;height:36px;min-height:36px;font-size:14px;padding:5px 8px}
@@ -1070,13 +1090,13 @@ button.form-option:is(:hover,:focus-visible){background:#edf5ec;border-color:#46
 @media(max-width:620px){
  #templateEditor :is(.template-map,.template-cols,.template-range){grid-template-columns:1fr 1fr}
  #templateEditor .template-cols label:last-child{grid-column:1/-1}
- #templateEditor .template-file{grid-template-columns:1fr}
- #templateEditor .template-file span{text-align:left}
- .template-editor .dfoot{flex-wrap:wrap}
+ #templateEditor .template-file{grid-template-columns:1fr;justify-items:center;text-align:center;gap:8px;padding:14px}
+ #templateEditor .template-file b{font-size:15px}
+ .template-editor .dfoot button{font-size:13px;min-height:34px;padding:5px 8px}
 }
 
 /* School-specific blank originals and column mappings. */
-#templateEditor .tpl-library{margin-bottom:14px;padding:0 0 12px;border-bottom:1px solid #dce4da}
+#templateEditor .tpl-library{margin:16px 0 14px;padding:0 0 12px;border-bottom:1px solid #dce4da}
 #templateEditor .tpl-library .apart{gap:8px;flex-wrap:wrap}
 #templateEditor .tpl-library .text{padding:5px 8px;min-height:34px;font-size:14px}
 #templateEditor .tpl-library-row{display:flex;align-items:end;gap:8px;margin:6px 0}

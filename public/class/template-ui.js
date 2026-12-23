@@ -1,6 +1,7 @@
 import {openTemplate,maxFile} from './template-file.js'
-import {columns,detect,destinations,fields,hasSlots,MAX_COLUMNS,prepare,roomOf,rosters} from './template-map.js'
+import {columns,detect,destinations,fields,hasSlots,MAX_COLUMNS,prepare,rosters} from './template-map.js'
 import {templateStorage,layout,checkBlank} from './template-library.js'
+import {batchOutput,completedName,defaultScope,singleOutput} from './template-batch.js'
 import {column} from './form-xlsx.js'
 
 const input=(id,title,value,max=5000)=>'<label>'+title+'<input type="number" id="'+id+'" min="1" max="'+max+'" value="'+value+'"></label>'
@@ -12,18 +13,26 @@ export function templateDialog({s,year,grade,nextGrade,config,auth,shared,dialog
  const action='fillTemplate'
  const library=templateStorage(config,auth)
  const school=esc(config.displayName||config.profile?.name||config.name||'우리 학교')
- const body='<div id="templateEditor"><section class="tpl-library"><div class="apart"><b>'+school+' · 양식 보관함</b>'+
+ const body='<div id="templateEditor">'+
+  '<label class="template-file" id="tplDrop"><span class="tpl-pick">파일 선택</span>'+
+  '<span><b>클릭해서 빈 양식을 선택하거나 여기에 끌어다 놓으세요</b>'+
+  '<small>엑셀 XLSX·XLS / 한글 HWPX·HWP 5.0 · 여러 파일 선택 가능 · 파일당 20MB</small></span>'+
+  '<input type="file" multiple id="templateFile" aria-label="학교 양식 파일 선택" accept=".xlsx,.xls,.hwpx,.hwp"></label>'+
+  '<div id="tplProgress" role="status"></div><div id="tplQueue" hidden></div>'+
+  '<section class="tpl-library"><div class="apart"><b>'+school+' · 양식 보관함</b>'+
   btn('refreshTemplates','새로고침','','text')+'</div><div id="tplList"></div>'+
   '<div id="tplNotice" role="status">학교 양식을 불러오는 중입니다.</div></section>'+
-  '<label class="template-file"><b>학교에서 받은 빈 양식</b>'+
-  '<span>엑셀 XLSX · XLS　한글 HWPX · HWP 5.0</span><input type="file" id="templateFile" accept=".xlsx,.xls,.hwpx,.hwp"></label>'+
-  '<p class="hint">20MB 이하의 빈 명단 표를 선택하세요. 학교에 저장할 때만 빈 원본과 열 연결을 전송합니다. 작성한 명단은 이 브라우저에서만 파일로 만듭니다.</p>'+
+  '<p class="hint">학교에 저장할 때만 빈 원본과 열 연결을 전송합니다. 작성한 명단은 이 브라우저에서만 파일로 만듭니다.</p>'+
   '<div id="templateBody"></div><p id="templateResult" role="status"></p></div>'
  dialog('우리 학교 양식 채우기',body,btn('schoolForms','기본 양식','','text')+btn('cancel','닫기')+
-  btn(action,'작성한 파일 받기','download','primary','disabled'),'template-editor')
+  btn(action,'작성한 파일 받기','download','soft','disabled')+
+  btn('fillBatch','한꺼번에 받기','download','primary','hidden disabled'),'template-editor')
  const root=document.getElementById('templateEditor'),modal=root.closest('dialog')
  const $=id=>modal.querySelector('#'+id),button=modal.querySelector('[data-act="'+action+'"]')
+ const batch=modal.querySelector('[data-act=fillBatch]'),inputFile=$('templateFile')
  let doc,g,codec,valid,source,active,waiting,items=[],loading=false
+ const queue=[]
+ let current=null,scanning=false
  const notice=text=>{$('tplNotice').textContent=text}
  const loaded=()=>root.isConnected&&modal.open
  function drawList(selected){
@@ -40,7 +49,7 @@ export function templateDialog({s,year,grade,nextGrade,config,auth,shared,dialog
    if(!loaded())return
    items=result
    drawList(active?.id)
-   notice(items.length?'학년도와 학년이 달라도 이 학교의 부장이 함께 쓸 수 있어요.':'아직 저장한 양식이 없습니다. 아래에서 빈 양식을 선택하세요.')
+   notice(items.length?'학년도와 학년이 달라도 이 학교의 부장이 함께 쓸 수 있어요.':'아직 저장한 양식이 없습니다. 위에서 빈 양식을 선택하세요.')
   }catch(e){if(loaded())notice(e.message+' 새로고침으로 다시 시도하세요.')}
   finally{loading=false}
  }
@@ -80,6 +89,7 @@ export function templateDialog({s,year,grade,nextGrade,config,auth,shared,dialog
    button.disabled=!!changed
    button.textContent=o.scope==='bundle'?'반별 ZIP 받기':'작성한 '+doc.ext.toUpperCase()+' 받기'
   }catch(e){$('templateResult').textContent=e.message}
+  track()
  }
  function mapping(saved){
   const width=num('tplWidth')
@@ -97,15 +107,18 @@ export function templateDialog({s,year,grade,nextGrade,config,auth,shared,dialog
  function scopeChoices(){
   const groups=rosters(s,$('tplBase').value)
   const auto=destinations(doc,groups,g)
-  const first=groups.find(v=>v.room===roomOf(g))||groups.find(v=>v.people.length)
-  const defaultChoice=auto?'auto':s.people.length<=num('tplEnd')-num('tplFirst')+1?'all':first?.room
-  $('tplScope').innerHTML=(auto?opt('auto','시트별로 자동 · '+groups.length+'개 반',defaultChoice):'')+
+  const base=$('tplBase').value
+  const keys=columns(g,num('tplHeader'),base,num('tplYear'),Math.min(MAX_COLUMNS,num('tplWidth'))).map(v=>v.key)
+  const slots=hasSlots(g,{keys,base,first:num('tplFirst')})
+  const defaultChoice=defaultScope(s,doc,g,base,num('tplEnd')-num('tplFirst')+1,slots)
+  $('tplScope').innerHTML=(defaultChoice?'':opt('','반을 선택하세요',''))+(auto?opt('auto','시트별로 자동 · '+groups.length+'개 반',defaultChoice):'')+
    opt('all','전체 학생 한 표 · '+s.people.length+'명',defaultChoice)+groups.map(({room,people})=>opt(room,room+'반 · '+people.length+'명',defaultChoice)).join('')+
    (groups.length>1&&groups.every(v=>v.room>0)?opt('bundle','반별로 파일 나누기 · ZIP',defaultChoice):'')
  }
  function selectGrid(saved){
   g=doc.grids[num('tplGrid')]
   const a=saved?{...saved,width:saved.keys.length}:detect(g,doc.base,num('tplYear'))
+  if(!saved&&g.expandable&&g.height<a.first)a.end=a.first+Math.max(s.people.length,30)-1
   $('tplHeader').value=a.header;$('tplFirst').value=a.first;$('tplEnd').value=a.end;$('tplWidth').value=a.width
   $('tplBase').value=a.base
   scopeChoices()
@@ -122,7 +135,8 @@ export function templateDialog({s,year,grade,nextGrade,config,auth,shared,dialog
  }
  function configure(){
   const best=doc.grids.map(v=>detect(v,doc.base,year).best)
-  const index=active?.map.sheet??best.indexOf(Math.max(...best))
+  const stored=current?.options||active?.map
+  const index=stored?.sheet??best.indexOf(Math.max(...best))
   if(!doc.grids[index])throw Error('저장한 표를 찾지 못했습니다. 빈 양식을 다시 선택하세요.')
   const grades=n=>Array.from({length:6},(_,i)=>opt(i+1,i+1+'학년',n)).join('')
   $('templateBody').innerHTML=(doc.converted?'<p class="warnings">XLS는 XLSX로 변환합니다. 그림과 일부 서식이 달라질 수 있어요.</p>':'')+
@@ -132,14 +146,28 @@ export function templateDialog({s,year,grade,nextGrade,config,auth,shared,dialog
    '<details id="tplRange"><summary>학년도와 입력 위치 조정</summary><div class="template-cols">'+input('tplYear','진급 학년도',year,2199)+
    '<label>기존 학년<select id="tplGrade">'+grades(grade)+'</select></label><label>진급 학년<select id="tplNext">'+grades(nextGrade)+'</select></label></div>'+
    '<div class="template-range">'+input('tplHeader','제목 마지막 줄',1)+input('tplFirst','학생 첫 줄',2)+input('tplEnd','학생 마지막 줄',30)+input('tplWidth','열 수',5,MAX_COLUMNS)+'</div></details>'+
-   '<b>양식의 열에 넣을 내용</b><div class="template-map" id="tplMap"></div><div class="template-checks">'+
+   '<b>양식의 열에 넣을 내용</b><div class="template-map" id="tplMap"></div><small id="tplSkipped"></small><div class="template-checks">'+
    check('tplSlots','양식에 적힌 번호에 맞추기')+check('tplNotes','메모 포함')+check('tplTraits','특성·분류 포함')+'</div>'+
    '<small>전출 예정은 빨간색으로 표시합니다. 메모와 특성은 ‘지도 참고사항’에만 들어갑니다.</small>'+
    '<div class="tpl-save"><div class="tpl-library-row"><label>양식 이름<input id="tplTitle" maxlength="80" value="'+esc(active?.title||doc.base)+'"></label>'+
    btn('saveTemplate',active?'변경 저장':'학교 양식으로 저장','save','soft')+'</div>'+
    '<small id="tplSaveHint" role="status"></small></div>'+
    '<div id="tplPreview"></div><label class="row warnings" hidden><input type="checkbox" id="tplOverwrite"><span id="tplOverwriteText"></span></label>'
-  selectGrid(active?.map)
+  if(current?.options){
+   $('tplYear').value=stored.year
+   $('tplGrade').value=stored.grade
+   $('tplNext').value=stored.nextGrade
+   $('tplNotes').checked=stored.notes
+   $('tplTraits').checked=stored.traits
+   $('tplTitle').value=current.title
+  }
+  const confirmed=current?.confirmed
+  selectGrid(stored)
+  if(confirmed&&valid?.plan.changed){
+   $('tplOverwrite').checked=true
+   button.disabled=false
+  }
+  track()
   saveHint()
  }
  function saveHint(){
@@ -169,7 +197,7 @@ export function templateDialog({s,year,grade,nextGrade,config,auth,shared,dialog
   configure()
  }
  async function run(task){
-  if(!loaded()||modal.dataset.busy||$('templateFile').disabled)return
+  if(!loaded()||modal.dataset.busy||inputFile.disabled)return
   if(loading){notice('보관함을 불러온 뒤 다시 눌러 주세요.');return}
   modal.dataset.busy='true'
   root.setAttribute('aria-busy','true')
@@ -199,6 +227,7 @@ export function templateDialog({s,year,grade,nextGrade,config,auth,shared,dialog
    })
    if(!updated||!loaded())return
    items=updated;active=items[0]
+   if(current){current.item=active;current.title=active.title}
    drawList(active.id)
    $('tplTitle').value=active.title
    modal.querySelector('[data-act=saveTemplate]').textContent='변경 저장'
@@ -213,7 +242,12 @@ export function templateDialog({s,year,grade,nextGrade,config,auth,shared,dialog
    if(!confirm('‘'+item.title+'’ 양식을 학교 보관함에서 삭제할까요? 다른 기기에서도 목록에서 사라집니다. 학생 명단과 배정안은 그대로 유지됩니다.'))return
    items=await library.remove(item)
    if(!loaded())return
-   if(active?.id===item.id)resetEditor()
+   for(const entry of queue)if(entry.item?.id===item.id)entry.item=null
+   if(active?.id===item.id){
+    active=null
+    modal.querySelector('[data-act=saveTemplate]').textContent='학교 양식으로 저장'
+    saveHint()
+   }
    if(waiting?.id===item.id)waiting=null
    drawList()
    notice('학교 양식을 삭제했습니다.')
@@ -224,45 +258,152 @@ export function templateDialog({s,year,grade,nextGrade,config,auth,shared,dialog
   if(fresh?.version!==item.version)throw Error('다른 기기에서 양식이 바뀌었습니다. 보관함을 새로고침하세요.')
   const bytes=await library.original(fresh)
   if(!loaded())return
-  resetEditor();$('templateFile').value=''
+  inputFile.value=''
   waiting=bytes?null:item
   if(waiting){
-   notice('이 기기에는 원본이 없습니다. 아래에서 ‘'+item.filename+'’ 원본을 선택하면 저장한 열 연결을 적용합니다.')
+   current=null;resetEditor();drawQueue()
+   notice('이 기기에는 원본이 없습니다. 위에서 ‘'+item.filename+'’ 원본을 선택하면 저장한 열 연결을 적용합니다.')
    return
   }
-  await openFile(item.filename,bytes,item)
+  await addFiles([new File([bytes],item.filename)],item)
   if(loaded())notice('‘'+item.title+'’의 열 연결을 불러왔습니다. 현재 학년도와 배정안으로 미리 봅니다.')
  })
- $('templateFile').onchange=async()=>{
-  const input=$('templateFile'),file=input.files[0]
-  if(!file)return
+ function track(){
+  if(!current||!doc)return
+  current.options={sheet:num('tplGrid'),...options()}
+  const skipped=[...$('tplMap').querySelectorAll('select')].filter(el=>el.value==='skip')
+  $('tplSkipped').textContent=skipped.length?'작성하지 않는 열 '+skipped.map(el=>el.getAttribute('aria-label')).join(', ')+' · 필요한 항목은 직접 선택하세요.':''
+  current.skipped=skipped.length
+  current.title=$('tplTitle').value
+  current.confirmed=$('tplOverwrite').checked
+  current.ready=!!valid&&!button.disabled
+  current.status=current.ready?(valid.o.scope==='bundle'?'반별 파일':valid.o.scope==='auto'?'시트별':valid.o.scope==='all'?'전체':valid.o.scope+'반')+' · '+valid.plan.count+'명 작성 가능':
+   valid?'기존 값 덮어쓰기 확인 필요':$('templateResult').textContent
+  if(!scanning)drawQueue()
+ }
+ function drawQueue(){
+  const list=$('tplQueue'),ready=queue.filter(entry=>entry.ready).length
+  const multiple=queue.length>1
+  const pending=queue.filter(entry=>!entry.ready)
+  list.hidden=!queue.length
+  batch.hidden=!multiple
+  batch.disabled=!ready||scanning
+  batch.textContent='준비된 '+ready+'개 ZIP 받기'
+  button.classList.toggle('primary',!multiple)
+  button.classList.toggle('soft',multiple)
+  const top=list.querySelector('.tpl-items')?.scrollTop||0
+  const checkNext=pending.length?'<button type="button" class="text" data-review>확인 필요 '+pending.length+'개 보기</button>':'<small>파일을 선택해 열 연결과 미리보기를 확인하세요.</small>'
+  list.innerHTML=(multiple?'<div class="apart"><b>작성 가능 '+ready+'개 / 전체 '+queue.length+'개</b>'+checkNext+'</div>':'')+
+   '<div class="tpl-items">'+queue.map((entry,i)=>
+    '<div class="tpl-item'+(entry===current?' selected':'')+'"><button type="button" data-pick="'+i+'" aria-pressed="'+(entry===current)+'">'+
+    '<b>'+esc(entry.file.name)+'</b><span class="'+(entry.ready?'ready':'review')+'">'+esc(entry.status)+(entry.ready&&entry.skipped?' · 제외 '+entry.skipped+'열':'')+'</span></button>'+
+    '<button type="button" data-remove="'+i+'" aria-label="'+esc(entry.file.name)+' 목록에서 빼기" title="목록에서 빼기">×</button></div>').join('')+'</div>'
+  const box=list.querySelector('.tpl-items')
+  box.scrollTop=top
+  const selected=box.querySelector('.selected')
+  if(selected&&(selected.offsetTop<box.scrollTop||selected.offsetTop+selected.offsetHeight>box.scrollTop+box.clientHeight))box.scrollTop=selected.offsetTop
+ }
+ async function readBytes(file){
+  if(file.size>maxFile)throw Error('20MB 이하의 빈 양식을 선택하세요.')
+  if(!/\.(xlsx?|hwpx?)$/i.test(file.name))throw Error('엑셀(.xlsx, .xls) 또는 한글(.hwpx, .hwp) 양식을 선택하세요.')
+  return new Uint8Array(await file.arrayBuffer())
+ }
+ async function selectFile(entry){
+  current=entry
   resetEditor()
-  input.disabled=true
-  $('error').hidden=true
-  if(!waiting)notice('새 양식을 등록하거나 저장하지 않고 바로 작성할 수 있습니다.')
-  const status=$('templateResult')
-  status.textContent='표와 제목 줄을 찾는 중입니다.'
+  if(!entry)return
   try{
-   if(file.size>maxFile)throw Error('20MB 이하의 빈 양식을 선택하세요.')
-   const bytes=new Uint8Array(await file.arrayBuffer())
-   const match=waiting&&await library.matches(waiting,bytes)
-   if(waiting&&!match)throw Error('저장한 원본과 다른 파일입니다. 같은 원본을 선택하거나 보관함을 새로고침하고 새 양식으로 등록하세요.')
-   await openFile(file.name,bytes,waiting)
-   if(loaded()&&waiting)notice('저장한 열 연결을 적용했습니다. 이 기기에도 원본을 보관하려면 변경 저장을 눌러 주세요.')
-   waiting=null
+   const bytes=await readBytes(entry.file)
+   if(!loaded())return
+   await openFile(entry.file.name,bytes,entry.item)
   }catch(e){
    if(!loaded())return
    resetEditor()
-   status.textContent=/[가-힣]/.test(e.message)?e.message:'파일을 열지 못했습니다. 암호가 없는 빈 양식을 사용해 주세요.'
-   input.value=''
-  }finally{input.disabled=false}
+   entry.ready=false
+   entry.status=/[가-힣]/.test(e.message)?e.message:'파일을 열지 못했습니다. 암호가 없는 빈 양식을 사용해 주세요.'
+   $('templateResult').textContent=entry.status
+  }
+ }
+ async function scan(fn){
+  if(scanning||!loaded())return
+  scanning=true
+  inputFile.disabled=true
+  $('error').hidden=true
+  root.classList.add('scanning')
+  button.inert=true
+  $('templateBody').inert=true
+  $('tplQueue').inert=true
+  batch.disabled=true
+  try{await fn()}
+  catch(e){
+   if(loaded())$('templateResult').textContent=/[가-힣]/.test(e.message)?e.message:'양식을 읽지 못했습니다. 파일을 확인하세요.'
+  }finally{
+   scanning=false
+   if(loaded()){
+    root.classList.remove('scanning')
+    $('tplProgress').textContent=''
+    inputFile.disabled=false
+    button.inert=false
+    $('templateBody').inert=false
+    $('tplQueue').inert=false
+    drawQueue()
+   }
+  }
+ }
+ async function addFiles(files,item=null){
+  await scan(async()=>{
+   if(waiting){
+    if(files.length!==1||!await library.matches(waiting,await readBytes(files[0])))throw Error('저장한 원본과 다른 파일입니다. 같은 원본 한 개를 선택하거나 보관함을 새로고침하고 새 양식으로 등록하세요.')
+    item=waiting
+    waiting=null
+    if(!loaded())return
+    notice('저장한 열 연결을 적용했습니다. 이 기기에도 원본을 보관하려면 변경 저장을 눌러 주세요.')
+   }
+   const entries=files.map(file=>({file,item,ready:false,status:'확인 중'}))
+   queue.push(...entries)
+   for(const [i,entry] of entries.entries()){
+    if(!loaded())return
+    $('tplProgress').textContent='양식 확인 중 · '+(i+1)+' / '+entries.length+'　'+entry.file.name
+    await selectFile(entry)
+    if(entries.length>1&&i%5===0)await new Promise(resolve=>setTimeout(resolve,0))
+   }
+   if(entries.length>1&&loaded()){
+    const first=entries.find(v=>!v.ready)||entries[0]
+    if(first!==current)await selectFile(first)
+   }
+  })
+ }
+ root.pickFiles=files=>{
+  if(!files.length||modal.dataset.busy||scanning)return
+  inputFile.value=''
+  return addFiles(files)
+ }
+ inputFile.onchange=()=>root.pickFiles([...inputFile.files])
+ $('tplQueue').onclick=e=>{
+  const el=e.target.closest('button')
+  if(!el||modal.dataset.busy||scanning)return
+  if(el.hasAttribute('data-review')){
+   const index=queue.indexOf(current)
+   const entry=queue.find((v,i)=>i>index&&!v.ready)||queue.find(v=>!v.ready)
+   if(entry)scan(()=>selectFile(entry))
+   return
+  }
+  const remove=el.dataset.remove!==undefined
+  const index=Number(el.dataset.remove??el.dataset.pick)
+  const entry=queue[index]
+  if(!entry)return
+  if(remove){
+   queue.splice(index,1)
+   if(current!==entry)return drawQueue()
+  }else if(entry===current)return
+  scan(()=>selectFile(queue[Math.min(index,queue.length-1)]))
  }
  refreshLibrary()
  $('templateBody').addEventListener('change',e=>{
   const id=e.target.id
-  if(id==='tplTitle'){saveHint();return}
+  if(id==='tplTitle'){saveHint();track();return}
   if(id==='tplGrid')return selectGrid(active?.map.sheet===num('tplGrid')?active.map:null)
-  if(id==='tplOverwrite'){button.disabled=!valid||!e.target.checked;return}
+  if(id==='tplOverwrite'){button.disabled=!valid||!e.target.checked;track();return}
   if(id==='tplBase')scopeChoices()
   if(id==='tplFirst')$('tplSlots').checked=hasSlots(g,options())
   if(id==='tplGrade')$('tplNext').value=num('tplGrade')%6+1
@@ -271,24 +412,37 @@ export function templateDialog({s,year,grade,nextGrade,config,auth,shared,dialog
   preview()
  })
  root.save=async()=>{
-  if(!valid||!root.isConnected)return
+  if(!valid||!root.isConnected||scanning)return
   const {o,plan}=valid
   if(plan.changed&&!$('tplOverwrite').checked)return
   const prefix=showWarning()
   if(prefix===null)return
-  let out,ext=doc.ext
-  if(o.scope==='bundle'){
-   const files=Object.create(null)
-   let total=0
-   for(const job of plan.jobs){
-    const bytes=doc.write([job])
-    if((total+=bytes.length)>80*1024*1024)throw Error('묶음 파일이 너무 큽니다. 한 반씩 저장해 주세요.')
-    files[job.room+'반_'+doc.base+'.'+ext]=bytes
-   }
-   out=codec.pack(files);ext='zip'
-  }else out=doc.write(plan.jobs)
-  const suffix=o.scope==='bundle'?'반별':Number(o.scope)?o.scope+'반':'전체'
-  download(out,prefix+doc.base+'_'+suffix+'_작성완료.'+ext,mime[ext])
+  const out=singleOutput(doc,plan,o,codec)
+  download(out,prefix+completedName(doc,o),mime[o.scope==='bundle'?'zip':doc.ext])
   $('templateResult').textContent='작성한 '+plan.count+'명의 파일을 내려받았습니다. 제출 전 반과 번호를 확인하세요.'
+ }
+ root.updateQueue=drawQueue
+ root.saveBatch=async()=>{
+  if(scanning||!loaded())return
+  const prefix=showWarning()
+  if(prefix===null)return
+  const X=await openExcel()
+  if(!loaded())return
+  const state=structuredClone(s)
+  const output=await batchOutput(state,queue,async entry=>{
+   const bytes=await readBytes(entry.file)
+   return openTemplate(X,codec,entry.file.name,bytes)
+  },codec,i=>{
+   if(!loaded())throw Error('양식 창이 닫혔습니다.')
+   $('tplProgress').textContent='파일 작성 중 · '+(i+1)+' / '+queue.length
+  })
+  if(!loaded())return
+  for(const {entry,message} of output.failures){
+   entry.ready=false
+   entry.status=message
+  }
+  if(output.bytes)download(output.bytes,prefix+'학교양식_'+output.completed+'개_작성완료.zip',mime.zip)
+  const skipped=queue.length-output.completed
+  $('tplProgress').textContent='전체 '+queue.length+'개 중 '+output.completed+'개 작성 완료'+(skipped?' · 제외된 '+skipped+'개는 목록에서 확인해 주세요.':'')
  }
 }

@@ -74,7 +74,7 @@ test('추가로 23명·25명 허용, 전출을 맨 끝 번호로 이동, 초과 
  assert.match(issues.join(' '),/2반.*1명 초과/)
  assert.deepEqual(rows(s)[1].at(-1),[218,26])
  assert.deepEqual(rows(s)[1].slice(0,2),[[44,1],[11,2]]) // 학생0, 학생10
- assert.equal(rows(s)[0].at(-1)[0],217)
+ assert.deepEqual(rows(s)[0].at(-1),[217,24])
  drop(s,11,1)
  assert.deepEqual(inspect(s,s.plans[0]).issues,[])
  assert.deepEqual(s.plans[0],prior)
@@ -100,7 +100,7 @@ test('교체는 두 학생의 반만 변경하고 새 번호는 두 반 모두 �
  assert.deepEqual(rows(s),expected)
  assert.deepEqual(rows(JSON.parse(JSON.stringify(s))),expected)
  drop(s,218,1,217)
- assert.deepEqual(rows(s)[0].at(-1),[218,25])
+ assert.deepEqual(rows(s)[0].at(-1),[218,24])
  assert.deepEqual(rows(s)[1].at(-1),[217,26])
 })
 test('지정 반·함께·분리·동명이인·전출 조건에 어긋나는 추가와 교체는 원본 유지',()=>{
@@ -1413,7 +1413,7 @@ test('실시간 전출 표시와 해제, 임의 좌석과 모든 카드 정렬�
  for(const mode of ['number','name','prev']){
   const last=boardRows(s,group,mode).at(-1)
   assert.equal(last.p.id,group[0].id)
-  assert.equal(last.no,25)
+  assert.equal(last.no,24)
  }
  s.balance.ignoreOut=false
  group[1].tags=['out']
@@ -1432,7 +1432,7 @@ test('새 번호는 출신 반과 저장된 자리보다 가나다순을 우선�
   student(4,'나가상',3,2),student(5,'가가상',2,5),student(6,'가가상',2,1),student(7,'가가람',1,2,true)]
  const s={active:0,seats:{0:{1:1,5:2,7:3}},balance:{ignoreOut:true}}
  const order=(mode,group=people)=>boardRows(s,group,mode).map(({p,no})=>[p.id,no])
- const sorted=[[6,1],[5,2],[2,3],[4,4],[3,5],[1,6],[7,25]]
+ const sorted=[[6,1],[5,2],[2,3],[4,4],[3,5],[1,6],[7,7]]
  assert.deepEqual(order('number'),sorted)
  assert.deepEqual(order('name',[...people].reverse()),sorted)
  assert.deepEqual(order('prev').sort((a,b)=>a[1]-b[1]),sorted)
@@ -1441,5 +1441,20 @@ test('새 번호는 출신 반과 저장된 자리보다 가나다순을 우선�
  people[0].name='가가가'
  assert.deepEqual(order('number')[0],[1,1])
  people[0].tags=['out']
- assert.deepEqual(order('number').at(-1),[1,25])
+ assert.deepEqual(order('number').at(-1),[1,7])
+})
+
+test('전출 별도 계산과 과거에 저장된 25번에 관계없이 새 번호는 1부터 마지막까지 이어진다',()=>{
+ for(const count of [0,1,5,22,23,24,25,29,30,31,59]){
+  for(const ignoreOut of [false,true]){
+   const out={id:1,name:'가상가',tags:['out']}
+   const regular=Array.from({length:count},(_,i)=>({id:i+2,name:'가상나'+(count-i),tags:[]}))
+   const group=[out,...regular]
+   const state={balance:{ignoreOut},active:0,seats:{0:{1:25}}}
+   const rows=rosterNumbers(state,group)
+   assert.deepEqual(rows.map(r=>r.no),Array.from({length:count+1},(_,i)=>i+1))
+   assert.deepEqual(rows.at(-1),{p:out,no:count+1})
+   assert.equal(group[0],out)
+  }
+ }
 })

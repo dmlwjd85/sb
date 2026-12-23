@@ -182,12 +182,12 @@ const teacherActions=new Set(('rosterExcel leave tab load draft otherDevice forg
 const schoolActions=new Set(['lookup','searchSchools','chooseSchool','pickSearchRoom','searchHead','unlockSearch','continueGuide','newSchool','registerSchool','joinSchool','goSchool','staffAddress','anotherSchool','retrySchool'])
 const homeActions=new Set(['firstGuide','forgetCleared','startRoom','newRoom','openCloudRoom','enterHead','checkPin','cancel'])
 const exerciseActions=new Set(('practiceTeacher practiceHead practiceAgain practiceReceive practiceFit practiceSize').split(' '))
-const practiceDenied=new Set(('rosterExcel quickExcel backupWork join combine backupRoom downloadRoom unlockRoom excel load paste pasted import template save sharedAddress copySchool resetClass issueTemporary refresh renew renewAccess acceptRooms enterHead checkPin pinSettings startRoom newRoom storedRoom openCloudRoom changeClassPin rotateClass sendRoom reset export xlsx saveForm customTemplate fillTemplate saveTemplate loadTemplate refreshTemplates deleteTemplate statsExcel demo example cleanup purgeNext purgeConfirm purgeGrade forgetHead forgetCleared').split(' '))
+const practiceDenied=new Set(('rosterExcel quickExcel backupWork join combine backupRoom downloadRoom unlockRoom excel load paste pasted import template save sharedAddress copySchool resetClass issueTemporary refresh renew renewAccess acceptRooms enterHead checkPin pinSettings startRoom newRoom storedRoom openCloudRoom changeClassPin rotateClass sendRoom reset export xlsx saveForm customTemplate fillTemplate fillBatch saveTemplate loadTemplate refreshTemplates deleteTemplate statsExcel demo example cleanup purgeNext purgeConfirm purgeGrade forgetHead forgetCleared').split(' '))
 function canUse(act){
  if(schoolError)return ['anotherSchool','retrySchool'].includes(act)
  if(act==='exportInfo')return practice&&head()
  if(act==='schoolForms')return head()&&!!plan()
- if(['customTemplate','fillTemplate','saveTemplate','loadTemplate','refreshTemplates','deleteTemplate'].includes(act))return !practice&&head()&&!!headAuth&&!!plan()
+ if(['customTemplate','fillTemplate','fillBatch','saveTemplate','loadTemplate','refreshTemplates','deleteTemplate'].includes(act))return !practice&&head()&&!!headAuth&&!!plan()
  if(['headSync','keepHead','takeHead','cleanup','purgeNext','purgeConfirm','purgeGrade','forgetHead'].includes(act))return !practice&&head()
  if(act==='saveProfile')return !practice&&(head()||!!onboarding)
  if(['configureCriteria','saveCriteria'].includes(act))return head()
@@ -802,7 +802,7 @@ function submit(id,again,next){
  }
 }
 function optionsCard(){
- const flags=[['names','동명이인 분리','성이 달라도 이름이 같으면 다른 반으로 배정'],['ignoreOut','전출 예정 별도 계산','반마다 한 명씩 마지막에 배정(기본 25번) · 정원과 균형에서 제외'],['tags','학생 특성 분산','다문화·특수·생활지도 지원(집중·일반)·학습 지원·모범 행동'],['past','5학년 때 반 분산','같은 반이었던 학생을 골고루 배정']]
+ const flags=[['names','동명이인 분리','성이 달라도 이름이 같으면 다른 반으로 배정'],['ignoreOut','전출 예정 별도 계산','반마다 한 명씩 빈 번호 없이 맨 마지막에 배정 · 정원과 균형에서 제외'],['tags','학생 특성 분산','다문화·특수·생활지도 지원(집중·일반)·학습 지원·모범 행동'],['past','5학년 때 반 분산','같은 반이었던 학생을 골고루 배정']]
  const modes={split:'축구부와 배구부를 서로 다른 반에',team:'같은 종목끼리 반드시 다른 반에',even:'종목별로 골고루 분산',none:'적용 안 함'}
  return '<section class="card quick"><h2>우리 학교 배정 기준</h2><div class="schoolopts">'+flags.map(([k,t,h])=>'<label class="toggle"><div><b>'+t+'</b><small>'+h+'</small></div><input type="checkbox" data-balance="'+k+'" '+(s.balance[k]?'checked':'')+'><i></i></label>').join('')+'<label>축구·배구 조건<select id="sport">'+Object.entries(modes).map(([k,t])=>opt(k,t,s.balance.sport)).join('')+'</select></label><label>반별 최대 인원<select id="cap">'+opt(0,'자동 · 인원 차이 1명 이내',s.balance.cap)+Array.from({length:60},(_,i)=>opt(i+1,(i+1)+'명',s.balance.cap)).join('')+'</select></label></div><p class="hint">명단에서 학생 이름을 누르면 학생 특성과 전출 예정을 표시할 수 있습니다. 특성별 분산과 5학년 반 분산은 필수 조건 안에서 최대한 맞춥니다.</p></section>'
 }
@@ -950,7 +950,9 @@ function addSpace(c,t){
 const dropHint='반 상단 ＋ 칸에 놓으면 추가 · 다른 반 학생 위에 놓으면 두 학생만 교체'
 function resultActions(){
  const files=practice?btn('exportInfo','엑셀 저장','download','primary'):
-  btn('quickExcel','엑셀 받기','download','primary','title="수정·저장 가능한 Excel 파일 (.xlsx)"')+btn('export','양식·상세','','soft')
+  btn('quickExcel','엑셀 받기','download','primary','title="수정·저장 가능한 Excel 파일 (.xlsx)"')+
+  btn('customTemplate','학교 양식','upload','soft','title="빈 엑셀·한글 양식 여러 개를 선택하거나 배정표에 끌어다 놓으세요"')+
+  btn('export','양식·상세','','quiet','title="기본 제출 양식과 상세 엑셀"')
  return files+btn('print','인쇄','print','','title="인쇄 · PDF"')
 }
 function fitBoard(data,tabs){
@@ -1186,17 +1188,40 @@ function moveDialog(id){
  (locked?btn('unlock:'+id,'이동 고정 해제','','text left'):'')+(destination(p)?btn('cancel','닫기'):finish('transfer:'+id,'적용')))
 }
 const cancelBoardDrag=enableBoard(view,place,(id,c,partner)=>excess(editPlacement(s,id,c,partner).summary[c-1]))
-function clearDrag(){for(const el of $$('.over'))el.classList.remove('over')}
+// File drops on a result board are school forms. Keep roster imports on
+// the roster screen and leave internal pointer-based card moves alone.
+function templateTarget(){
+ if(!canUse('customTemplate'))return null
+ return modal.open?$('#templateEditor')||modal.querySelector('[data-act=customTemplate]'):
+  tab===2?view.querySelector('[data-act=customTemplate]'):null
+}
+function clearDrag(){
+ for(const el of $$('.over,.template-drag'))el.classList.remove('over','template-drag')
+}
 document.ondragover=e=>{
- if(modal.open)return
+ if(!e.dataTransfer.types.includes('Files'))return
  e.preventDefault()
- $('#drop')?.classList.add('over')
+ const target=templateTarget()
+ if(target){
+  e.dataTransfer.dropEffect='copy'
+  const zone=modal.open?target:view
+  zone.classList.add('template-drag')
+ }else if(!modal.open&&!practice)$('#drop')?.classList.add('over')
 }
 document.ondragleave=e=>{if(!e.relatedTarget)clearDrag()}
-document.ondrop=e=>{
+document.addEventListener('dragend',clearDrag)
+window.addEventListener('blur',clearDrag)
+document.ondrop=async e=>{
  e.preventDefault();clearDrag()
- if(practice||role==='home'||modal.open||!e.dataTransfer.files.length)return
+ if(practice||role==='home'||!e.dataTransfer.files.length)return
  const files=[...e.dataTransfer.files]
+ const target=templateTarget()
+ if(target&&(modal.open||!files.every(f=>/\.json$/i.test(f.name)))){
+  if(modal.dataset.busy)return
+  if(target.id==='templateEditor')return target.pickFiles(files)
+  return customTemplate(files)
+ }
+ if(modal.open)return
  if(files.some(f=>/\.json$/i.test(f.name))){
   if(head())gather(files)
   else if(files.length===1)load(files[0])
@@ -1370,7 +1395,7 @@ async function workbook(kind,details=false){
   toast(filename+' · 엑셀에서 열어 수정하고 저장할 수 있어요.')
  }catch(e){if(token===session)message(e.message)}
 }
-const customButton=()=>btn('customTemplate','고급 기능 · 우리 학교 양식 채우기','upload','soft template-link',practice?'disabled':'')
+const customButton=()=>btn('customTemplate','우리 학교 양식 불러오기 · 엑셀·한글','upload','soft template-link',practice?'disabled':'')
 function exportDialog(){
  dialog('엑셀로 저장','<div class="form-choice"><div><b>제출용 엑셀</b><small>이전 반·진급 반 기준 양식, 반별 배정표, 명렬표</small></div>'+btn('schoolForms','양식 선택','next','soft')+'</div>'+customButton()+'<p>현재 '+(s.active+1)+'안의 전체 배정표, 반별 현황, 각 반 명단을 시트로 나눠 저장합니다.</p><label class="row"><input type="checkbox" id="includeDetails"> 점수·학생 특성·메모와 상세 통계 포함하기</label><p class="hint">엑셀 파일에는 학생 이름이 그대로 들어 있어요. 저장한 뒤 엑셀이나 한셀의 암호 설정(통합 문서 보호) 기능으로 암호를 걸고, 공용 PC에서는 저장한 파일을 쓴 뒤 지워 주세요. 이 화면에서 암호를 걸어 주는 기능은 아직 없어요.</p>',practice?btn('cancel','닫기'):finish('xlsx','엑셀 받기 (.xlsx)'))
 }
@@ -1422,14 +1447,21 @@ function downloadForm(bytes,filename,type){
   setTimeout(()=>URL.revokeObjectURL(link.href),30000)
  }
 }
-async function customTemplate(){
- if(practice||!head()||!plan())return
+async function customTemplate(files){
+ const source=templateTarget()
+ if(!source||source.id==='templateEditor')return
  const year=Number($('#formYear')?.value)||Number(s.source?.year||scope.year)+1
  const grade=Number($('#formGrade')?.value)||parseInt(s.people.find(p=>p.grade)?.grade)||Number(scope.grade)||5
  const nextGrade=Number($('#nextGrade')?.value)||grade%6+1
- const token=session,source=modal.querySelector('[data-act=customTemplate]')
- const {templateDialog}=await import('./template-ui.js')
- if(source?.isConnected&&token===session&&modal.open)templateDialog({s,year,grade,nextGrade,config:firebase,auth:headAuth,shared:sharedPc(),dialog,btn,opt,esc,openExcel,showWarning:submissionWarning,download:downloadForm})
+ const token=session
+ try{
+  const {templateDialog}=await import('./template-ui.js')
+  if(token!==session||source!==templateTarget())return
+  templateDialog({s,year,grade,nextGrade,config:firebase,auth:headAuth,shared:sharedPc(),dialog,btn,opt,esc,openExcel,showWarning:submissionWarning,download:downloadForm})
+  if(files)await $('#templateEditor').pickFiles(files)
+ }catch(e){
+  if(token===session)message('학교 양식 화면을 열지 못했습니다. 연결 상태를 확인한 뒤 다시 시도하세요.')
+ }
 }
 function saveForm(i){
  if(practice||!head()||!plan()||!formKinds[i])return
@@ -1470,6 +1502,7 @@ async function save(){
  dialog('파일 받기','<p><b>'+(assigned?'현재 '+(s.active+1)+'안의 배정표와 반별 명단':'현재 수합한 학생 명단과 진행 현황')+'</b></p>'+
   '<p>엑셀에서 열어 수정하고 저장할 수 있어요. 파일에는 학생 이름이 들어 있으니 보관에 주의하세요.</p>'+
   btn(assigned?'quickExcel':'rosterExcel','엑셀 파일 받기 (.xlsx)','download','primary','autofocus')+
+  (assigned?customButton():'')+
   '<p class="hint">반배정 노트에서 명단과 조건을 다시 불러올 때는 작업 백업(.json)을 사용하세요.</p>',
   btn('backupWork','작업 백업 (.json)','lock','soft')+btn(assigned?'print':'interim','인쇄 · PDF','print'),'file-menu')
 }
@@ -3045,7 +3078,13 @@ const acts={
  focus:c=>{focusClass=focusClass===c?0:c;results();window.scrollTo(0,0)},
  plan:i=>{recent=[];lastChanges=[];s.active=i;checkpointHead();focusClass=0;results()},
  print:printPlan,doPrint:()=>output($('#printType').value),statsPrint:()=>output('stats'),statsExcel:()=>workbook('stats'),export:exportDialog,exportInfo:exportDialog,
- customTemplate,fillTemplate:()=>lockTask('fillTemplate',()=>$('#templateEditor')?.save()),
+ customTemplate:()=>customTemplate(),fillTemplate:()=>lockTask('fillTemplate',()=>$('#templateEditor')?.save()),
+ fillBatch:async()=>{
+  const editor=$('#templateEditor')
+  if(!editor||modal.dataset.busy)return
+  await lockTask('fillBatch',()=>editor.saveBatch())
+  if(editor.isConnected)editor.updateQueue()
+ },
  saveTemplate:()=>$('#templateEditor')?.library('save'),loadTemplate:()=>$('#templateEditor')?.library('load'),
  refreshTemplates:()=>$('#templateEditor')?.library('refresh'),deleteTemplate:()=>$('#templateEditor')?.library('remove'),
  schoolForms,saveForm,xlsx:()=>workbook('result',!!$('#includeDetails')?.checked)
