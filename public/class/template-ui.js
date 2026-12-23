@@ -2,6 +2,8 @@ import {openTemplate,maxFile} from './template-file.js'
 import {columns,detect,destinations,fields,hasSlots,MAX_COLUMNS,prepare,rosters} from './template-map.js'
 import {templateStorage,layout,checkBlank} from './template-library.js'
 import {batchOutput,completedName,defaultScope,singleOutput} from './template-batch.js'
+import {labelProposal,withLabels} from './template-labels.js'
+import {reviewLabels} from './template-review.js'
 import {column} from './form-xlsx.js'
 
 const input=(id,title,value,max=5000)=>'<label>'+title+'<input type="number" id="'+id+'" min="1" max="'+max+'" value="'+value+'"></label>'
@@ -85,7 +87,7 @@ export function templateDialog({s,year,grade,nextGrade,config,auth,shared,dialog
     $('tplOverwrite').parentElement.hidden=false
     $('tplOverwriteText').textContent='기존 값이 있는 '+changed+'칸을 덮어씁니다. 원본을 확인했습니다.'
    }
-   valid={plan,o}
+   valid={plan,o,labels:labelProposal(doc,plan,o)}
    button.disabled=!!changed
    button.textContent=o.scope==='bundle'?'반별 ZIP 받기':'작성한 '+doc.ext.toUpperCase()+' 받기'
   }catch(e){$('templateResult').textContent=e.message}
@@ -175,7 +177,7 @@ export function templateDialog({s,year,grade,nextGrade,config,auth,shared,dialog
   if(!hint)return
   const changed=active&&($('tplTitle').value.trim()!==active.title||JSON.stringify(currentMap())!==JSON.stringify(active.map))
   hint.textContent=changed?'열 연결이나 설정을 다음에도 쓰려면 ‘변경 저장’을 눌러 주세요.':
-   active?'저장된 양식 · '+active.filename+' · 제출 전 원본의 학년도와 제목을 확인하세요.':
+   active?'저장된 양식 · '+active.filename+' · 파일명과 시트 표기에 수정할 내용이 있으면 다운로드 전에 확인합니다.':
    '빈 원본, 열 연결, 입력 범위와 번호 맞춤을 기억합니다. 메모와 특성 포함 여부는 저장하지 않아요.'
  }
  function currentMap(){
@@ -270,6 +272,7 @@ export function templateDialog({s,year,grade,nextGrade,config,auth,shared,dialog
  })
  function track(){
   if(!current||!doc)return
+  current.labels=valid?.labels
   current.options={sheet:num('tplGrid'),...options()}
   const skipped=[...$('tplMap').querySelectorAll('select')].filter(el=>el.value==='skip')
   $('tplSkipped').textContent=skipped.length?'작성하지 않는 열 '+skipped.map(el=>el.getAttribute('aria-label')).join(', ')+' · 필요한 항목은 직접 선택하세요.':''
@@ -279,6 +282,7 @@ export function templateDialog({s,year,grade,nextGrade,config,auth,shared,dialog
   current.ready=!!valid&&!button.disabled
   current.status=current.ready?(valid.o.scope==='bundle'?'반별 파일':valid.o.scope==='auto'?'시트별':valid.o.scope==='all'?'전체':valid.o.scope+'반')+' · '+valid.plan.count+'명 작성 가능':
    valid?'기존 값 덮어쓰기 확인 필요':$('templateResult').textContent
+  if(current.ready&&current.labels.changes.length)current.status+=' · 표기 확인 '+current.labels.changes.length+'건'
   if(!scanning)drawQueue()
  }
  function drawQueue(){
@@ -417,8 +421,11 @@ export function templateDialog({s,year,grade,nextGrade,config,auth,shared,dialog
   if(plan.changed&&!$('tplOverwrite').checked)return
   const prefix=showWarning()
   if(prefix===null)return
-  const out=singleOutput(doc,plan,o,codec)
-  download(out,prefix+completedName(doc,o),mime[o.scope==='bundle'?'zip':doc.ext])
+  const approved=await reviewLabels([current],esc)
+  if(!approved||!loaded())return
+  const output=withLabels(doc,plan,approved.get(current))
+  const out=singleOutput(output.doc,output.plan,o,codec)
+  download(out,prefix+completedName(output.doc,o),mime[o.scope==='bundle'?'zip':doc.ext])
   $('templateResult').textContent='작성한 '+plan.count+'명의 파일을 내려받았습니다. 제출 전 반과 번호를 확인하세요.'
  }
  root.updateQueue=drawQueue
@@ -426,6 +433,8 @@ export function templateDialog({s,year,grade,nextGrade,config,auth,shared,dialog
   if(scanning||!loaded())return
   const prefix=showWarning()
   if(prefix===null)return
+  const approved=await reviewLabels(queue.filter(entry=>entry.ready),esc)
+  if(!approved||!loaded())return
   const X=await openExcel()
   if(!loaded())return
   const state=structuredClone(s)
@@ -435,7 +444,7 @@ export function templateDialog({s,year,grade,nextGrade,config,auth,shared,dialog
   },codec,i=>{
    if(!loaded())throw Error('양식 창이 닫혔습니다.')
    $('tplProgress').textContent='파일 작성 중 · '+(i+1)+' / '+queue.length
-  })
+  },approved)
   if(!loaded())return
   for(const {entry,message} of output.failures){
    entry.ready=false

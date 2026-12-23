@@ -25,7 +25,7 @@ export function openTemplate(X,codec,name,bytes){
  }
  if(!doc.grids.length)throw Error('작성할 표가 없습니다. 행과 열로 만든 명단 표가 있는 파일을 선택하세요.')
  const base=name.replace(/\.[^.]+$/,'').replace(/[\\/:?*"<>|\x00-\x1f]/g,'_').slice(0,80)
- return {ext:doc.ext,grids:doc.grids,base,converted,write(jobs){
+ return {ext:doc.ext,grids:doc.grids,base,converted,sheetNames:doc.sheetNames,structureLocked:doc.structureLocked,write(jobs){
   const out=doc.write(jobs)
   return doc.ext==='hwp'?out:codec.pack(out)
  }}

@@ -1,7 +1,9 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {detect,grid,hasSlots,prepare,put,roomOf,rosters} from '../public/class/template-map.js'
-import {batchOutput,defaultScope} from '../public/class/template-batch.js'
+import {labelProposal,rosterTitle,withLabels,checkSelection} from '../public/class/template-labels.js'
+import {renameReferences} from '../public/class/template-xml.js'
+import {batchOutput,completedName,defaultScope,singleOutput} from '../public/class/template-batch.js'
 import {openTemplate,maxFile} from '../public/class/template-file.js'
 import {layout,checkBlank} from '../public/class/template-library.js'
 import * as codec from './form-codec.js'
@@ -199,4 +201,86 @@ test('여러 양식의 ZIP은 원본 이름이 같아도 보존하고 실패한 
  const files=codec.unpack(out.bytes)
  assert.deepEqual(Object.keys(files),['01_동일_전체_작성완료.xlsx','02_동일_전체_작성완료.xlsx','04_1반_동일.xlsx','04_2반_동일.xlsx'])
  assert.deepEqual(Object.values(files).map(b=>b[0]),[6,6,3,3])
+})
+
+test('공통 파일명은 이전·진급 기준에 맞는 학년도, 학년, 학급 수를 넣고 학년도와 학년을 구분한다',()=>{
+ const o={year:2027,base:'old',grade:5,nextGrade:6}
+ const name='2026학년도 진급학년 편성 자료_25년 학급기준 ㅇ학년 ㅇ학급'
+ assert.equal(rosterTitle(name,o,0,10),'2027학년도 진급학년 편성 자료_26년 학급기준 5학년 10학급')
+ o.base='next'
+ assert.equal(rosterTitle(name,o,0,9),'2027학년도 진급학년 편성 자료_27년 학급기준 6학년 9학급')
+ for(const text of ['0학년 1반','ㅇ학년1반','○학년 ○반','00학년 00반','０학년 ０반','5학년 1반']){
+  assert.equal(rosterTitle(text,o,1,9),'6학년 1반',text)
+ }
+ for(const text of ['학년 반','학생 명렬표','진급학년 편성 자료','6학년1반','2027학년도'])assert.equal(rosterTitle(text,o,1,9),text)
+ assert.equal(rosterTitle('2026 반편성내역(  학년  반)',o,9,9),'2027 반편성내역(6학년 9반)')
+})
+
+test('작성할 시트만 제안하고 원본·학적 열 제목·안내문·학생 데이터는 유지한다',()=>{
+ const s=sample(),a=sheet('0학년 1반'),b=sheet('0학년 2반'),spare=sheet('0학년 3반')
+ const doc={grids:[a,b,spare],ext:'xlsx',base:'ㅇ학년 ㅇ학급_'}
+ const o={...opts(a),scope:'auto',base:'next'}
+ const p=prepare(s,doc,a,o)
+ for(const g of doc.grids){
+  const caption=(r,text)=>g.rows.set(r,new Map([[1,{caption:text,value:text,locked:true}]]))
+  caption(1,'2026 반편성내역(  학년  반)')
+  caption(2,'2026학년도')
+  caption(3,'2026학년도 교육청 지침 참조')
+  caption(29,'0학년 1반')
+ }
+ const before=structuredClone({doc,p,s})
+ const proposal=labelProposal(doc,p,o)
+ const [file,tab,title,tab2,title2]=proposal.changes
+ assert.deepEqual(proposal.changes.map(v=>v.kind),['file','sheet','title','sheet','title'])
+ assert.deepEqual([file.after,tab.after,tab2.after],['6학년 2학급','6학년 1반','6학년 2반'])
+ assert.equal(title2.after,'2027 반편성내역(6학년 2반)')
+ assert.equal(withLabels(doc,p).plan,p)
+ const output=withLabels(doc,p,[file,tab,title2])
+ assert.equal(completedName(output.doc,o),'6학년 2학급.xlsx')
+ assert.equal(output.plan.jobs[0].rename,tab.after)
+ assert.equal(output.plan.jobs[1].rename,undefined)
+ assert.equal(output.plan.jobs[0].edits.length,p.jobs[0].edits.length)
+ assert.deepEqual(output.plan.jobs[1].edits.at(-1),{r:1,c:1,value:title2.after})
+ assert.deepEqual({doc,p,s},before)
+ assert.throws(()=>withLabels(doc,p,[{...title,before:'다른 제목'}]),/변경/)
+ assert.deepEqual(labelProposal({...doc,structureLocked:true},p,o).changes,[file,title,title2])
+ assert.equal(labelProposal({...doc,ext:'hwpx'},p,o).changes.length,1)
+ assert.equal(labelProposal({...doc,ext:'hwp',base:'명단'},p,o).changes.length,0)
+})
+
+test('숨긴 시트와 이름이 겹치거나 31자를 넘는 변경은 받기 전에 막는다',()=>{
+ const proposal={names:['0학년 1반','6학년 1반']}
+ const sheet={kind:'sheet',before:'0학년 1반',after:'6학년 1반'}
+ assert.throws(()=>checkSelection(proposal,[sheet]),/겹칩니다/)
+ assert.throws(()=>checkSelection(proposal,[{...sheet,after:'가'.repeat(32)}]),/31자/)
+ assert.doesNotThrow(()=>checkSelection(proposal,[]))
+ assert.doesNotThrow(()=>checkSelection({names:[sheet.before],bundle:true},[sheet,{...sheet,after:'6학년 2반'}]))
+})
+
+test('시트 수식·인쇄 범위는 함께 바꾸고 문자열 리터럴이나 외부 파일은 유지한다',()=>{
+ const map=new Map([['0학년 1반','6학년 1반'],['0학년2반','6학년 2반'],["a'b","C'D"]])
+ const change=s=>renameReferences(s,map)
+ assert.equal(change("'0학년 1반'!$A$1:$K$30"),"'6학년 1반'!$A$1:$K$30")
+ assert.equal(change('=IF(0학년2반!B1,"0학년2반!B1",0)'),"=IF('6학년 2반'!B1,\"0학년2반!B1\",0)")
+ assert.equal(change("SUM('0학년 1반:0학년2반'!A1)"),"SUM('6학년 1반:6학년 2반'!A1)")
+ assert.equal(change("'A''B'!A1"),"'C''D'!A1")
+ assert.equal(change("'[other.xlsx]0학년 1반'!A1"),"'[other.xlsx]0학년 1반'!A1")
+})
+
+test('반별 나누기와 여러 양식 ZIP에서 승인한 파일 이름과 반별 탭만 바꾼다',async()=>{
+ const s=sample(),g=sheet('0학년 0반'),o={...opts(g),sheet:0,base:'next',scope:'bundle'}
+ const doc={grids:[g],base:'0학년 0반 학생 명단',ext:'xlsx',write:jobs=>new TextEncoder().encode(jobs[0].rename||g.name)}
+ const p=prepare(s,doc,g,o)
+ const {changes}=labelProposal(doc,p,o)
+ const out=withLabels(doc,p,changes)
+ const read=value=>new TextDecoder().decode(value)
+ const files=codec.unpack(singleOutput(out.doc,out.plan,o,codec))
+ assert.equal(read(files['6학년 1반 학생 명단.xlsx']),'6학년 1반')
+ assert.equal(read(files['6학년 2반 학생 명단.xlsx']),'6학년 2반')
+ const entries=[{ready:true,options:o},{ready:true,options:o}]
+ const result=await batchOutput(s,entries,()=>doc,codec,()=>{},new Map([[entries[0],changes]]))
+ const batch=codec.unpack(result.bytes)
+ assert.equal(Object.keys(batch).length,4)
+ assert.equal(read(batch['01_6학년 1반 학생 명단.xlsx']),'6학년 1반')
+ assert.equal(read(batch['02_2반_0학년 0반 학생 명단.xlsx']),'0학년 0반')
 })

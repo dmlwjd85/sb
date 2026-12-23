@@ -214,9 +214,9 @@ export function prepare(s,doc,g,options){
   const sheets=destinations(doc,groups,g)
   if(!sheets)throw Error('반별 시트가 일치하지 않습니다. 반을 직접 선택하세요.')
   const expected=columns(g,options.header,options.base,year,options.keys.length)
-  jobs=groups.map(({people},i)=>{
+  jobs=groups.map(({people,room},i)=>{
    const target=sheets[i]
-   if(target===g)return job(g,people,options)
+   if(target===g)return {...job(g,people,options),room}
    const current=columns(target,options.header,options.base,year,options.keys.length)
    const keys=current.map(({key,label,parent},j)=>{
     const custom=options.keys[j]!==expected[j].key
@@ -226,7 +226,7 @@ export function prepare(s,doc,g,options){
    })
    const signature=items=>items.filter(k=>k!=='skip').sort().join(',')
    if(signature(keys)!==signature(options.keys)||guessBasis(target,doc.base,year)!==guessBasis(g,doc.base,year))throw Error(target.name+'의 열 구성이 다릅니다. 해당 표를 따로 선택하거나 동일한 양식을 사용하세요.')
-   return job(target,people,{...options,keys})
+   return {...job(target,people,{...options,keys}),room}
   })
  }else if(scope==='bundle'){
   jobs=groups.filter(gr=>gr.people.length).map(({people,room})=>({...job(g,people,options),room}))
@@ -234,5 +234,5 @@ export function prepare(s,doc,g,options){
   const people=scope==='all'?groups.flatMap(room=>room.people):groups.find(group=>group.room===+scope)?.people||[]
   jobs=[job(g,people,options)]
  }
- return {jobs,changed:jobs.reduce((n,j)=>n+j.replaced,0),count:jobs.reduce((n,j)=>n+j.preview.length,0)}
+ return {jobs,rooms:groups.map(v=>v.room),changed:jobs.reduce((n,j)=>n+j.replaced,0),count:jobs.reduce((n,j)=>n+j.preview.length,0)}
 }

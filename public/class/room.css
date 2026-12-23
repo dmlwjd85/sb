@@ -1113,3 +1113,35 @@ button.form-option:is(:hover,:focus-visible){background:#edf5ec;border-color:#46
  #templateEditor .tpl-library-row button{flex:1}
 }
 #templateEditor[aria-busy=true]{opacity:.75;cursor:progress}
+
+/* Review only proposed label edits before generating a copy. */
+#labelReview{width:min(820px,96vw);background:#fffefa}
+#labelReview .dhead,#labelReview .dfoot{background:#f6f5ed}
+#labelReview .dfoot{flex-wrap:wrap;gap:8px}
+#labelReview .dhead h2{font-size:20px}
+#labelReview .dbody{font-size:15px;line-height:1.55;overflow-wrap:anywhere}
+#labelReview .dbody>p{color:#425a4e}
+#labelReview label{display:flex;align-items:flex-start;gap:10px;cursor:pointer}
+#labelReview input{width:17px;height:17px;flex-shrink:0;margin:3px 0 0;accent-color:#245344}
+#labelReview .label-all{margin:12px 0;color:#245344}
+#labelReview .label-all b{margin-left:auto}
+.label-file{border:1px solid #d6e0d8;border-radius:10px;overflow:hidden;margin:10px 0}
+.label-file summary{cursor:pointer;background:#eef4ed;color:#234b3f;padding:12px 16px;font-weight:700}
+.label-file small{display:block;color:#577165;font-size:13px;font-weight:550}
+.label-file summary small{margin-left:18px}
+#labelReview .label-edit{padding:10px 15px;border-top:1px solid #e6e9e3;font-size:14px}
+#labelReview .label-edit:hover{background:#f7faf4}
+.label-edit>span{flex:1;min-width:0}
+.label-pair{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center;color:#68726e;white-space:pre-wrap}
+.label-pair strong{color:#17523c}
+.label-edit:has(:not(:checked)[data-index]) .label-pair{opacity:.62}
+#labelReview [role=alert]{padding:10px;color:#933818;background:#fff1dc}
+@media(max-width:600px){
+ #labelReview .dbody,#labelReview .dhead,#labelReview .dfoot{padding:12px}
+ #labelReview .dhead h2{font-size:17px}
+ #labelReview .dfoot button{min-height:34px;padding:6px 8px;font-size:13px}
+ #labelReview .label-edit{padding:9px 10px}
+ .label-pair{grid-template-columns:1fr;gap:2px}
+ .label-pair [aria-hidden]{display:none}
+ .label-pair strong::before{content:"→ "}
+}
