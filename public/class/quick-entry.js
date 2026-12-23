@@ -6,13 +6,14 @@ import {parts} from './entry.js'
 export function quickRows(text,target='name',room={}){
  const lines=text.replace(/\r\n?/g,'\n').replace(/\n+$/,'').split('\n')
  if(!lines.some(v=>v.trim()))return []
- if(!text.includes('\t')&&target==='name'&&/[,，]/.test(text))return parts(text).map(name=>({name}))
+ const commaNames=!text.includes('\t')&&target==='name'&&/[,，]/.test(text)
  const table=lines.map(line=>line.split('\t').map(v=>v.trim()))
- const first=table[0].map(keyOf)
+ const first=(commaNames?parts(lines[0]):table[0]).map(keyOf)
+ if(commaNames&&!first.includes('rank'))return parts(text).map(name=>({name}))
  if(table.length>3001)throw Error('한 작업당 3,000명까지 가능합니다.')
  const width=Math.max(...table.map(row=>row.length))
  let keys
- if(first.includes('name')||(first.filter(Boolean).length>=2)||(table.length>1&&width===1&&['score','num','sex','past','note','apart','together','fixed'].includes(first[0]))){
+ if(first.includes('name')||first.includes('rank')||(first.filter(Boolean).length>=2)||(table.length>1&&width===1&&['score','rank','num','sex','past','note','apart','together','fixed'].includes(first[0]))){
   keys=first
   table.shift()
  }else if(width===1)keys=[target]
@@ -29,6 +30,7 @@ export function quickRows(text,target='name',room={}){
   if(!next||scoreOf(next)===null)keys.push('sex')
   keys.push('score','past','note')
  }
+ if(keys.includes('rank'))throw Error('석차·순위 열은 빠른 입력에서 붙여넣을 수 없습니다. 엑셀 불러오기나 ‘순위 입력’을 이용하세요.')
  if(width>keys.length||keys.some(k=>!k)||new Set(keys).size!==keys.length)
   throw Error('열을 구분하기 어렵습니다. 필요한 열만 복사하거나 명단 화면에서 ‘표 붙여넣기’를 이용하세요.')
  keys=keys.slice(0,width)
