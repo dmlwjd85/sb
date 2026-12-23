@@ -430,11 +430,20 @@ function skipIntro(){
 function firstGuide(){
  if(practice||role!=='home'||schoolError||modal.open)return
  const connected=registration||schoolLabel
- const section=(title,ic,first,second)=>'<section><h3>'+icon(ic)+title+'</h3><ul><li>'+first+'</li><li>'+second+'</li></ul></section>'
+ const section=(title,ic,steps)=>'<section><h3>'+icon(ic)+title+'</h3><ul>'+steps.map(line=>'<li>'+line+'</li>').join('')+'</ul></section>'
  dialog('처음 오신 선생님께',
-  section('담임 선생님','edit',(connected?'담임 선생님':'학교 검색')+' → 현재 학년·반 선택','명단과 배정 조건 입력 → 중간 저장')+
-  section('부장 선생님','users',connected?'부장 선생님 → 배정 비밀번호 입력 → 명단 수합':'학교 검색 → 부장 입장 → 명단 수합','자동 반배정 → 조정 → 결과표 출력')+
-  '<p>중간 저장만 해도 부장님이 볼 수 있어요. <strong>제출은 선택입니다.</strong></p>'+
+  section('담임 선생님','edit',[
+   (connected?'담임 선생님':'학교 검색')+' → 현재 학년·반 선택',
+   '첫 입장 비밀번호 입력 → 담임 비밀번호 설정 <small>(처음 한 번)</small>',
+   '명단·조건 입력 → 중간 저장 <small>(제출은 선택)</small>'
+  ])+
+  section('부장 선생님','users',[
+   ...(connected?[]:['새 학교는 마스터가 발급한 개설 코드로 등록']),
+   '<strong>첫 입장 비밀번호</strong> <small>(숫자 6~12자리)</small> 설정 → 담임에게 공유',
+   connected?'부장 선생님 → 배정 비밀번호 입력 → 명단 수합':'학교 검색 → 부장 입장 → 명단 수합',
+   '자동 반배정 → 조정 → 결과표 출력'
+  ])+
+  '<p>학교 등록 시 공통 주소와 <strong>학교 코드(32자)</strong>가 자동 발급됩니다.</p>'+
   '<small id="introWarning" role="status" hidden>이 브라우저에서 설정을 저장할 수 없어요.</small>',
   '<label><input type="checkbox" id="skipIntro">다음부터 열지 않기</label>'+btn('cancel','확인','','primary','autofocus'),'first-guide')
  const skip=$('#skipIntro')
