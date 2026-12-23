@@ -65,14 +65,14 @@ function drop(s,...args){
  s.plans[0]=next
  s.seats[0]=seats
 }
-test('추가로 23명·25명 허용, 전출 25번 유지, 초과 표시와 해소',()=>{
+test('추가로 23명·25명 허용, 전출을 맨 끝 번호로 이동, 초과 표시와 해소',()=>{
  const s=manualFixture(),prior=s.plans[0]
  drop(s,11,2)
  assert.deepEqual(s.plans[0],{...prior,11:2})
  const {issues,summary}=inspect(s,s.plans[0])
  assert.deepEqual(summary.map(t=>t.n),[23,25,24,24,24,24,24,24,24])
  assert.match(issues.join(' '),/2반.*1명 초과/)
- assert.deepEqual(rows(s)[1].slice(-2),[[218,25],[11,26]])
+ assert.deepEqual(rows(s)[1].slice(-2),[[11,25],[218,26]])
  drop(s,11,1)
  assert.deepEqual(inspect(s,s.plans[0]).issues,[])
  assert.deepEqual(s.plans[0],prior)
@@ -91,7 +91,7 @@ test('교체는 두 자리만 변경하고 초과된 반에서도 다른 학생�
  assert.deepEqual(rows(JSON.parse(JSON.stringify(s))),expected)
  drop(s,218,1,217)
  assert.deepEqual(rows(s)[0].at(-1),[218,25])
- assert.deepEqual(rows(s)[1][24],[217,25])
+ assert.deepEqual(rows(s)[1].at(-1),[217,26])
 })
 test('지정 반·함께·분리·동명이인·전출 조건에 어긋나는 추가와 교체는 원본 유지',()=>{
  const s=manualFixture(),before=structuredClone(s)
@@ -684,11 +684,12 @@ test('학년도와 학년이 다른 제출본은 현재 작업에 반영하지 �
  assert.throws(()=>mergeSubmissions(base,[one]),/학년도/)
  assert.equal(base.people.length,0)
 })
-test('전체 결과표에 출신 학년과 반이 표시되고 자동 통계 자막은 10초씩 보인다',()=>{
+test('전체 결과표에 출신 반만 표시되고 자동 통계 자막은 10초씩 보인다',()=>{
  const state=practiceSession(practiceInit,220,true).head()
  state.plans=[allocate(state)];state.locks=[{}]
  const html=printReport(state,'all')
- assert.equal((html.match(/\(5-\d+\)/g)||[]).length,220)
+ assert.equal((html.match(/\(\d+반\)/g)||[]).length,220)
+ assert.doesNotMatch(html,/\(5-\d+\)/)
  for(const title of ['남녀 비율','학생 특성','지정·함께·분리','기존 반별 분산']){
   const cue=statCue(title,1)
   assert.equal(cue.ms,10000)
@@ -1390,4 +1391,27 @@ test('수합 뒤 담임의 필수 체크가 예전 이동 고정보다 앞서고
  const again=reconcileGrade(next,[{state:first,room:first.room,revision:'note'}])
  assert.ok(again.people[1].lead)
  assert.equal(again.plans[0][2],2)
+})
+
+import {boardRows} from '../public/class/engine.js'
+test('실시간 전출 표시와 해제, 임의 좌석과 모든 카드 정렬에서 전출은 마지막이다',()=>{
+ const s=manualFixture()
+ const group=s.people.filter(p=>s.plans[0][p.id]===5)
+ group[0].tags=['out']
+ group[0].name='가상가'
+ s.seats={0:{[group[0].id]:1}}
+ for(const mode of ['number','name','prev']){
+  const last=boardRows(s,group,mode).at(-1)
+  assert.equal(last.p.id,group[0].id)
+  assert.equal(last.no,25)
+ }
+ s.balance.ignoreOut=false
+ group[1].tags=['out']
+ const result=boardRows(s,group)
+ assert.deepEqual(result.slice(-2).map(r=>r.no),[23,24])
+ assert.equal(result.filter(r=>r.p.tags.includes('out')).length,2)
+ assert.ok(result.slice(-2).every(r=>r.p.tags.includes('out')))
+ group[0].tags=[]
+ assert.equal(boardRows(s,group)[0].p.id,group[0].id)
+ assert.deepEqual(s.seats,{0:{[group[0].id]:1}})
 })
