@@ -22,7 +22,7 @@ export function put(g,r,c,value,locked=false,down=1,across=1){
  g.extent=Math.max(c,g.extent)
  if(value!==''&&value!=null)g.width=Math.max(c,g.width)
 }
-const norm=t=>String(t??'').normalize('NFC').toLowerCase().replace(/[\s·:./_()\-※*[\]【】]+/g,'')
+const norm=t=>String(t??'').normalize('NFKC').toLowerCase().replace(/[\s·,:./_()\-※*[\]【】]+/g,'')
 export const at=(g,r,c)=>g.rows.get(r)?.get(c)
 const val=(g,r,c)=>at(g,r,c)?.value||''
 function headerAt(g,r,c){
@@ -36,8 +36,8 @@ function headerAt(g,r,c){
  }
  return ''
 }
-const old=/기존|출신|현재|현행|종전|이전|전학년|구학적|원적|진급전|전년도|금년|전반기준/
-const promoted=/진급|배정|새로운|새학|신학|다음|내년|차기|편성후|새반|새번호|신반|신번호/
+const old=/기존|출신|현재|현행|종전|이전|지난학년|원래|전학년|구학적|원적|진급전|배정전|편성전|전년도|금년|전반기준|^(구|현|전)(반|번호|학년|학급|학반|번)|^(old|previous|current)/
+const promoted=/진급|배정|새로운|신규|새학|신학|다음|내년|차기|편성후|새반|새번호|신반|신번호|^(new|next|assigned)/
 function side(text,base,year){
  if(old.test(text))return 'old'
  const y=text.match(/^(?:20)?(\d{2})(?:학년도|년)/)
@@ -47,18 +47,21 @@ function side(text,base,year){
  return base
 }
 function field(label,parent,base,year){
- const k=norm(label)
+ const k=norm(label).replace(/(?:필수입력|필수|한글|띄어쓰기없이|기입)$/,'')
  if(!k)return 'skip'
- if(/^(성명|학생명|학생성명|이름|학생이름|한글성명|성명한글|성명필수|이름필수|name)$/.test(k))return 'name'
- if(/^(성별|남녀|성구분|성별남여|성별남녀|sex|gender)$/.test(k))return 'sex'
- if(/^(순|순번|연번|일련번호|no|번호순|순서|연번호)$/.test(k))return 'seq'
- if(/^(전출|전학예정|전출예정|전출여부|전출예정여부)$/.test(k))return 'out'
- if(/^(비고|참고사항|참고|특이사항|메모|특기사항|지도사항|학생특성|유의사항)|지도시참고사항|지도참고사항/.test(k))return 'remark'
+ if(/^(?:(?:학생|아동|한글|진급학생|대상학생|신입생|재학생|해당학생|학생의|아동의)?(?:성명|이름|성함)|학생명|아동명|성명이름|이름성명|(?:student|full|studentfull)?name)$/.test(k))return 'name'
+ if(/^(?:학생|아동)?(?:(?:성별|성구분|남녀구분|성별구분)(?:남여|남녀|남자여자|mf)?|남녀|남여|남자여자|sex|gender)$/.test(k))return 'sex'
+ if(/^(순|순번|연번|일련번호|no|번호순|순서|연번호|번호순서|일련순번|연번no|serialno|seq)$/.test(k))return 'seq'
+ if(/^(전출|전학예정|전출예정|전출여부|전출예정여부|전출예정자|전출예정학생|전출유무)$/.test(k))return 'out'
+ if(/^(비고|참고사항|참고|특이사항|메모|특기사항|지도사항|학생특성|유의사항|remarks?|notes?)|지도시참고사항|지도참고사항/.test(k))return 'remark'
  if(/^(학번|나이스번호|주민등록번호|학생번호뒤|전화번호|연락처)/.test(k))return 'skip'
  const key=k.replace(/^(?:20)?\d\d(?:학년도|년)?/,'')
+   .replace(/^(?:진급전|배정전|편성전|종전|현행|금년|이전학년|지난학년|원래|old|current|previous)(?=학년|학반|학급|반|번호|번|grade|class|number|no$)/,'')
+   .replace(/^(?:진급후|배정후|편성후|차기|다음|내년|신규|새로운|배정된|진급할|new|next|assigned)(?=학년|학반|학급|반|번호|번|grade|class|number|no$)/,'')
+   .replace(/출석번호$|명렬번호$|출결번호$|학급번호$|반번호$|학급내번호$|배정번호$|^no$/,'번호')
  const direction=side(k,side(norm(parent),base,year),year)
  const prior=direction==='old'
- if(/학년반$/.test(key))return prior?'oldClass':'newClass'
+ if(/학년반$|학년학급$/.test(key))return prior?'oldClass':'newClass'
  if(/^(?:신|구|현|전|새|학생|원|반|학급|배정|진급|기존|이전|원적|출신|현재|진급전|진급후|새학년|신학년|다음학년|전학년|전년도|배정학급|진급학급|기존학급|기존학년|출신학년|현재학년|진급학년|배정학년|진급반|기존반|이전반|출신반|현학년|학급내)?(?:학년|반|학급|학반|번호|번|class|grade|number)$/.test(key)){
   const isOld=prior||/^(구|현|전|원)/.test(key)
   if(/학년$|grade$/.test(key))return isOld?'grade':'nextGrade'
@@ -73,8 +76,10 @@ export function guessBasis(g,filename='',year){
  if(/진급반기준|새반기준|배정반기준/.test(text))return 'next'
  const basis=norm(filename).match(/(?:20)?\d\d(?:학년도|년)(?:학급|반)기준/)
  if(basis&&year)return side(basis[0],'next',year)
- if(/진급학적|진급학급|진급후학적/.test(text))return 'old'
+ if(/진급학적|진급후학적/.test(text))return 'old'
  if(/이전학적|기존학적|출신학적/.test(text))return 'next'
+ if(/이전반기준|기존반기준|출신반기준|구반기준|현재반기준/.test(norm(filename)))return 'old'
+ if(/진급반기준|새반기준|배정반기준|신반기준/.test(norm(filename)))return 'next'
  return /이전반|기존반|출신반|명렬/.test(norm(filename+g.name))?'old':'next'
 }
 export function columns(g,header,base,year,width){

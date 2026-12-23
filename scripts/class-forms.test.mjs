@@ -207,3 +207,22 @@ test('220명 새 번호가 카드, 인쇄, 수합·기본·상세 엑셀, 진급
   assert.equal(index,222)
  }
 })
+
+test('전출이 있는 반에서 한 명을 옮기면 마지막 번호가 25에서 24로 줄고 모든 출력에 반영된다',()=>{
+ const s=assigned()
+ s.locks=[{}]
+ const out=s.people.find(p=>p.tags.includes('out')),room=s.plans[0][out.id]
+ const moving=s.people.find(p=>s.plans[0][p.id]===room&&p!==out)
+ const {next,seats}=editPlacement(s,moving.id,room===1?2:1)
+ s.plans[0]=next
+ s.seats[0]=seats
+ const sh=read(excelFile(X,s,'result')).Sheets[room+'반']
+ assert.equal(sh.B25.v,24)
+ assert.equal(sh.F25.v,out.name)
+ assert.equal(sh.B26,undefined)
+ assert.equal(collect(make(s,'old')).pupils.get(out.name)[7],24)
+ assert.equal(collect(make(s,'next')).pupils.get(out.name)[2],24)
+ const matrix=read(make(s,'matrix'))
+ assert.equal(matrix.Sheets[matrix.SheetNames[0]][X.utils.encode_col(4*(room-1)+1)+'25'].v,out.name)
+ assert.ok(printReport(s,String(room)).includes('<td>24</td><td>'+out.name+'</td>'))
+})
