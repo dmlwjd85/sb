@@ -1073,3 +1073,22 @@ button.form-option:is(:hover,:focus-visible){background:#edf5ec;border-color:#46
  #templateEditor .template-file span{text-align:left}
  .template-editor .dfoot{flex-wrap:wrap}
 }
+
+/* School-specific blank originals and column mappings. */
+#templateEditor .tpl-library{margin-bottom:14px;padding:0 0 12px;border-bottom:1px solid #dce4da}
+#templateEditor .tpl-library .apart{gap:8px;flex-wrap:wrap}
+#templateEditor .tpl-library .text{padding:5px 8px;min-height:34px;font-size:14px}
+#templateEditor .tpl-library-row{display:flex;align-items:end;gap:8px;margin:6px 0}
+#templateEditor .tpl-library-row :is(select,label){flex:1;min-width:0;font-size:14px}
+#templateEditor .tpl-library-row button{min-height:36px;flex-shrink:0;font-size:14px;padding:6px 12px}
+#templateEditor .tpl-library-row [data-act=deleteTemplate]{color:#9b4034}
+#templateEditor .tpl-save{margin:12px 0;padding:4px 14px 10px;border-radius:8px;background:#f0f5ed}
+#tplTitle{width:100%;display:block;min-height:36px;height:36px;font-size:14px;padding:4px 8px;margin-top:4px}
+#tplNotice{font-size:13px;color:#436354;overflow-wrap:anywhere}
+#tplSaveHint{display:block;overflow-wrap:anywhere}
+@media(max-width:540px){
+ #templateEditor .tpl-library-row{flex-wrap:wrap}
+ #templateEditor .tpl-library-row :is(select,label){flex-basis:100%}
+ #templateEditor .tpl-library-row button{flex:1}
+}
+#templateEditor[aria-busy=true]{opacity:.75;cursor:progress}

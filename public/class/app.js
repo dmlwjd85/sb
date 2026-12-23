@@ -181,12 +181,12 @@ const teacherActions=new Set(('leave tab load draft otherDevice forgetRoom forge
 const schoolActions=new Set(['lookup','searchSchools','chooseSchool','pickSearchRoom','searchHead','unlockSearch','continueGuide','newSchool','registerSchool','joinSchool','goSchool','staffAddress','anotherSchool','retrySchool'])
 const homeActions=new Set(['forgetCleared','startRoom','newRoom','openCloudRoom','enterHead','checkPin','cancel'])
 const exerciseActions=new Set(('practiceTeacher practiceHead practiceAgain practiceReceive practiceFit practiceSize').split(' '))
-const practiceDenied=new Set(('join combine backupRoom downloadRoom unlockRoom excel load paste pasted import template save sharedAddress copySchool resetClass issueTemporary refresh renew renewAccess acceptRooms enterHead checkPin pinSettings startRoom newRoom storedRoom openCloudRoom changeClassPin rotateClass sendRoom reset export xlsx saveForm customTemplate fillTemplate statsExcel demo example cleanup purgeNext purgeConfirm purgeGrade forgetHead forgetCleared').split(' '))
+const practiceDenied=new Set(('join combine backupRoom downloadRoom unlockRoom excel load paste pasted import template save sharedAddress copySchool resetClass issueTemporary refresh renew renewAccess acceptRooms enterHead checkPin pinSettings startRoom newRoom storedRoom openCloudRoom changeClassPin rotateClass sendRoom reset export xlsx saveForm customTemplate fillTemplate saveTemplate loadTemplate refreshTemplates deleteTemplate statsExcel demo example cleanup purgeNext purgeConfirm purgeGrade forgetHead forgetCleared').split(' '))
 function canUse(act){
  if(schoolError)return ['anotherSchool','retrySchool'].includes(act)
  if(act==='exportInfo')return practice&&head()
  if(act==='schoolForms')return head()&&!!plan()
- if(['customTemplate','fillTemplate'].includes(act))return !practice&&head()&&!!plan()
+ if(['customTemplate','fillTemplate','saveTemplate','loadTemplate','refreshTemplates','deleteTemplate'].includes(act))return !practice&&head()&&!!headAuth&&!!plan()
  if(['headSync','keepHead','takeHead','cleanup','purgeNext','purgeConfirm','purgeGrade','forgetHead'].includes(act))return !practice&&head()
  if(act==='saveProfile')return !practice&&(head()||!!onboarding)
  if(['configureCriteria','saveCriteria'].includes(act))return head()
@@ -1392,7 +1392,7 @@ async function customTemplate(){
  const nextGrade=Number($('#nextGrade')?.value)||grade%6+1
  const token=session,source=modal.querySelector('[data-act=customTemplate]')
  const {templateDialog}=await import('./template-ui.js')
- if(source?.isConnected&&token===session&&modal.open)templateDialog({s,year,grade,nextGrade,dialog,btn,opt,esc,openExcel,showWarning:submissionWarning,download:downloadForm})
+ if(source?.isConnected&&token===session&&modal.open)templateDialog({s,year,grade,nextGrade,config:firebase,auth:headAuth,shared:sharedPc(),dialog,btn,opt,esc,openExcel,showWarning:submissionWarning,download:downloadForm})
 }
 function saveForm(i){
  if(practice||!head()||!plan()||!formKinds[i])return
@@ -1912,9 +1912,11 @@ function cleanup(){
  const ready=inbox.stamp&&!inbox.loading&&!headCopy().loading
  dialog('자료 정리','<section><h3>이 기기에서 지우기</h3>'+
   '<p>이 브라우저에 남은 부장 작업 복사본과 담임 중간 저장을 지웁니다. 학교에 저장된 자료는 그대로이며, 다시 입장하려면 배정 비밀번호가 필요합니다. 학교에 저장하지 못한 변경은 사라집니다.</p>'+
+  '<p class="hint">‘원본 별도’로 표시된 큰 양식은 이 기기의 원본도 지워집니다. 다음에 열 때 같은 파일을 선택하세요.</p>'+
   btn('forgetHead','이 기기에서 지우기','','danger')+
   '<p class="hint">다운로드한 파일(.json·엑셀·PDF)은 이 버튼으로 지워지지 않아요. 직접 삭제해 주세요.</p></section>'+
   '<section><h3>학년말 학교 자료 완전 삭제</h3><p>학교(클라우드)에 저장된 이 학년도·학년의 학생 명단과 부장 작업본을 영구 삭제합니다. 삭제하면 담임도, 부장도, 마스터도 되살릴 수 없습니다. 학교 검색 등록은 그대로 남습니다. (마스터 화면의 ‘학교 삭제’는 검색 목록에서 빼는 것일 뿐 학생 자료를 지우지 않습니다.)</p>'+
+  '<p class="hint">학교 양식 보관함의 빈 양식과 열 연결은 다음 학년도에도 사용할 수 있습니다.</p>'+
   btn('purgeNext','삭제 준비','trash','danger',ready?'':'disabled')+
   (ready?'':'<p class="warnings">'+refreshBeforePurge+'</p>')+'</section>',btn('cancel','닫기'),'cleanup')
 }
@@ -3000,6 +3002,8 @@ const acts={
  plan:i=>{recent=[];lastChanges=[];s.active=i;checkpointHead();focusClass=0;results()},
  print:printPlan,doPrint:()=>output($('#printType').value),statsPrint:()=>output('stats'),statsExcel:()=>workbook(false,true),export:exportDialog,exportInfo:exportDialog,
  customTemplate,fillTemplate:()=>lockTask('fillTemplate',()=>$('#templateEditor')?.save()),
+ saveTemplate:()=>$('#templateEditor')?.library('save'),loadTemplate:()=>$('#templateEditor')?.library('load'),
+ refreshTemplates:()=>$('#templateEditor')?.library('refresh'),deleteTemplate:()=>$('#templateEditor')?.library('remove'),
  schoolForms,saveForm,xlsx:()=>workbook(false)
 }
 document.addEventListener('click',async e=>{
