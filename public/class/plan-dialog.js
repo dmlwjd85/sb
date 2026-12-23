@@ -1,4 +1,4 @@
-import {balanceChecks,sportModes} from './balance-options.js'
+import {balanceChecks,sportModes,traitChecklist,bindTraitChecklist} from './balance-options.js'
 import {headCount} from './engine.js'
 import {captureSettings} from './plan-settings.js'
 import {groupFor,planLabel,planNumber} from './plan-sets.js'
@@ -25,6 +25,7 @@ export function planDialog(s,{dialog,btn,opt,esc,fullname,message},preset={}){
   field('부장님 반','newHead','')+'</div><div id="planEstimate" role="status"></div>'+
   '<h3>배정 기준</h3><div class="variant-flags">'+balanceChecks(b,true)+'</div>'+
   field('축구·배구','newSport',Object.entries(sportModes).map(([key,label])=>opt(key,label,b.sport)).join(''))+
+  traitChecklist(s.criteria,b)+
   '<details id="variantMore"><summary>학생별 지정 반 · 함께 · 분리 조건</summary>'+
    '<p class="hint">명단에 있는 함께·분리 조건 '+s.rules.length+'건과 부장님 반 필수 조건은 유지합니다. 여기서 추가한 조건은 새 안에만 적용됩니다.</p>'+
    '<div class="variant-add"><select id="newKind" aria-label="조건 종류">'+opt('same','함께 배정')+opt('apart','분리 배정')+opt('fixed','지정 반')+opt('lead','부장님 반')+'</select>'+
@@ -34,6 +35,7 @@ export function planDialog(s,{dialog,btn,opt,esc,fullname,message},preset={}){
   btn('cancel','취소')+btn('createPlan','새 안 추가','plus','primary'),'variant-editor')
  const root=document.querySelector('#modal.variant-editor')
  const get=id=>root.querySelector('#'+id)
+ const readTraits=bindTraitChecklist(root)
  if(preset.placements)get('variantMore').open=true
  const action=root.querySelector('[data-act=createPlan]')
  const num=id=>Number(get(id).value)
@@ -106,6 +108,7 @@ export function planDialog(s,{dialog,btn,opt,esc,fullname,message},preset={}){
  body.readVariant=()=>{
   if(get('newNames').value.trim())addRule()
   const settings=structuredClone(cfg)
+  settings.balance.traits=readTraits()
   for(const p of settings.placements)if(p.lead)p.fixed=settings.head
   return {k:num('newCount'),settings}
  }

@@ -1487,14 +1487,77 @@ test('기존 생활 지원 집중·일반과 생활지도 필요 상·중은 같
   }
  }
 })
-test('추천 조건 여섯 가지를 기본 체크하고 다른 안에서는 선택을 그대로 이어받는다',async()=>{
- const {balanceChecks,defaultBalance}=await import('../public/class/balance-options.js')
+test('기본 균형 조건과 학생 특성 추천을 각각 표시하고 새 안에 이어받는다',async()=>{
+ const {balanceChecks,defaultBalance,traitChecklist}=await import('../public/class/balance-options.js')
  const form=balanceChecks(defaultBalance)
- assert.equal(form.match(/checked/g).length,6)
- assert.equal(form.match(/\(추천\)/g).length,6)
+ assert.equal(form.match(/checked/g).length,5)
+ assert.equal(form.match(/\(추천\)/g).length,5)
+ assert.doesNotMatch(form,/data-balance="tags"/)
+ const grade=traitChecklist()
+ assert.equal(grade.match(/checked/g).length,9)
+ assert.equal(grade.match(/\(추천\)/g).length,6)
+ const variant=traitChecklist({traits:['special','out','high']},{...defaultBalance,traits:['high']})
+ assert.match(variant,/value="high" checked/)
+ assert.match(variant,/value="special"/)
+ assert.doesNotMatch(variant,/value="special" checked|value="out"|value="mid"/)
  assert.doesNotMatch(form,/data-balance="score" checked/)
  const saved=balanceChecks({...defaultBalance,score:true,names:false},true)
  assert.match(saved,/data-variant="score" checked/)
  assert.doesNotMatch(saved,/data-variant="names" checked/)
  assert.ok(defaultBalance.names)
+})
+
+test('학년별 특성 설정은 비어 있는 선택과 이전 저장본을 구별한다',async()=>{
+ const {criteria}=await import('../public/class/criteria.js')
+ const {inputTraits,distributedTraits,inputField}=await import('../public/class/traits.js')
+ const original=criteria()
+ assert.equal(inputTraits(original).length,9)
+ assert.equal(original.traits,undefined)
+ assert.deepEqual(distributedTraits(original,{tags:false,sport:'even'}),['soccer','volley'])
+ const none=criteria({traits:[]})
+ assert.deepEqual(inputTraits(none),[])
+ assert.deepEqual(distributedTraits(none,{tags:true,sport:'team'}),[])
+ assert.equal(inputField(none,'labels'),false)
+ const chosen=criteria(JSON.parse(JSON.stringify({...original,traits:['mid','special','out']})))
+ assert.deepEqual(inputTraits(chosen),['special','mid','out'])
+ assert.deepEqual(distributedTraits(chosen,{traits:['mid','high','out']}),['mid'])
+ assert.deepEqual(['name','life','sport','mid','high','labels'].filter(key=>inputField(chosen,key)),['name','life','mid','labels'])
+ for(const traits of [['high','high'],['unknown'],'special'])assert.throws(()=>criteria({traits}),/학생 특성/)
+})
+test('담임은 선택한 특성만 편집하고 숨긴 값과 전출 처리는 유지한다',async()=>{
+ const {editTags,visibleTags}=await import('../public/class/traits.js')
+ const {quickRows}=await import('../public/class/quick-entry.js')
+ const {nameBadge,shortFlags}=await import('../public/class/card-labels.js')
+ const rubric={traits:['special','mid']}
+ const previous=['high','special','multi','out']
+ assert.deepEqual(visibleTags(rubric,previous),['special'])
+ assert.deepEqual(editTags(rubric,previous,['special']),previous)
+ assert.deepEqual(editTags(rubric,previous,[]),['high','multi','out'])
+ assert.deepEqual(editTags(rubric,previous,['mid']),['multi','out','mid'])
+ const row=quickRows('이름\t다문화\t특수교육 대상\t생활지도 필요 상\t생활지도 필요 중\n가상가\tO\tO\tO\tO','name',{},rubric)[0]
+ assert.deepEqual(row.tags,['special','mid'])
+ const p={id:1,name:'가상가',tags:previous}
+ assert.doesNotMatch(nameBadge(p,true,rubric),/care-high|생활지도/)
+ const html=shortFlags({criteria:rubric,rules:[]},p,0)
+ assert.match(html,/특수교육 대상/)
+ assert.doesNotMatch(html,/다문화|전출/)
+})
+test('체크한 항목만 분산하고 해제한 운동부 조건은 배정과 점검에서 제외한다',async()=>{
+ const {breakdown}=await import('../public/class/reports.js')
+ const s=fixture(3,72,0)
+ s.rules=[]
+ s.locks=[{}];s.active=0
+ s.people.forEach((p,i)=>{p.tags=i<12?['special','soccer']:['soccer'];p.fixed=0})
+ Object.assign(s.balance,{prev:false,sex:false,names:false,past:false,score:false,sport:'team'})
+ s.criteria={traits:['special']}
+ s.plans=[allocate(s)]
+ assert.deepEqual(inspect(s,s.plans[0]).issues,[])
+ const rows=()=>breakdown(s).sections.find(x=>x.title==='학생 특성')?.rows
+ assert.deepEqual(rows(),[['특수교육 대상',4,4,4,12,0]])
+ s.criteria.traits=[]
+ assert.equal(rows(),undefined)
+ s.criteria.traits=['soccer']
+ assert.throws(()=>allocate(s),/같은 종목/)
+ s.balance.traits=[]
+ assert.deepEqual(inspect(s,allocate(s)).issues,[])
 })

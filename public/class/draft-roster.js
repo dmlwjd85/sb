@@ -60,7 +60,7 @@ export function draftRoster({state,editor,fields}){
   work.rules=editor.rules.filter(r=>ids.has(r.a)&&ids.has(r.b))
   if(work.rules.length!==editor.rules.length)warn()
   try{
-   const entries=editor.namesOpen?nameOnlyRows(editor.names||''):quickRows(editor.batch||'','name',room)
+   const entries=editor.namesOpen?nameOnlyRows(editor.names||''):quickRows(editor.batch||'','name',room,state.criteria)
    let last=Math.max(0,...editor.rows.map(r=>parseInt(r.fields.num[0])||0))
    for(const v of entries){
     const row=editor.rows[nextRow++]

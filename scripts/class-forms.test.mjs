@@ -226,3 +226,19 @@ test('전출이 있는 반에서 한 명을 옮기면 마지막 번호가 25에�
  assert.equal(matrix.Sheets[matrix.SheetNames[0]][X.utils.encode_col(4*(room-1)+1)+'25'].v,out.name)
  assert.ok(printReport(s,String(room)).includes('<td>24</td><td>'+out.name+'</td>'))
 })
+
+test('담임 기본 양식과 상세 엑셀, 통계 엑셀은 학년에서 선택한 특성만 제공한다',()=>{
+ const s=assigned(72)
+ s.locks=[{}]
+ s.criteria={traits:['high','support']}
+ for(const kind of ['template','result','stats']){
+  const book=read(excelFile(X,s,kind,{details:true}))
+  const sheet=kind==='stats'?'학생 특성':book.SheetNames[0]
+  const values=X.utils.sheet_to_json(book.Sheets[sheet],{header:1})
+  const labels=kind==='stats'?values.slice(1).map(row=>row[0]):values[0]
+  assert.ok(labels.includes('생활지도 필요 상')&&labels.includes('학습 지원'))
+  assert.ok(!['생활지도 필요 중','특수교육 대상','모범 행동','다문화','축구','배구'].some(name=>labels.includes(name)))
+ }
+ s.criteria.traits=[]
+ assert.ok(!read(excelFile(X,s,'stats')).SheetNames.includes('학생 특성'))
+})

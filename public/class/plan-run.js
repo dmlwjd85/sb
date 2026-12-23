@@ -1,3 +1,4 @@
+import {distributedTraits,validTraits} from './traits.js'
 // A small record of the last allocation, independent of later edits. Do not
 // copy names, per-student relationships or the roster into the run history.
 import {axes,markedForHead} from './criteria.js'
@@ -10,7 +11,7 @@ export function runConditions(s){
  const selected=people.filter(p=>headCount(p,balance))
  const pairs=(rules,same)=>rules.filter(r=>r.same===same).length
  return {
-  head,cap:balance.cap,sport:balance.sport,
+  head,cap:balance.cap,sport:balance.sport,traits:distributedTraits(criteria,balance),
   ...Object.fromEntries(toggles.map(key=>[key,!!balance[key]])),
   total:people.length,assigned:selected.length,
   ranked:selected.filter(p=>p.rank).length,scored:selected.filter(p=>!p.rank&&p.score!=null).length,
@@ -32,7 +33,7 @@ export function recordRun(state,i=state.active){
 export function validRun(value,k){
  if(value==null)return true
  const count=n=>Number.isSafeInteger(n)&&n>=0
- return count(value.head)&&value.head<=k&&count(value.cap)&&value.cap<=60&&
+ return (value.traits===undefined||validTraits(value.traits))&&count(value.head)&&value.head<=k&&count(value.cap)&&value.cap<=60&&
   ['none','even','team','split'].includes(value.sport)&&
   [...toggles,'advanced'].every(key=>typeof value[key]==='boolean')&&
   ['total','assigned','ranked','scored','fixed','lead','mandatory','together','apart','extraTogether','extraApart','pins'].every(key=>count(value[key]))&&

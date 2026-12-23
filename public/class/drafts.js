@@ -1,3 +1,4 @@
+import {editTags} from './traits.js'
 import {isSynced} from './draft-sync.js'
 // Keep unfinished fields as plain values, including incomplete links and scores.
 // Authentication dialogs and passwords are deliberately outside this list.
@@ -10,7 +11,7 @@ export function teacherDrafts({modal,manual,batch=false,autosave=()=>true,onEdit
   if(modal.matches('.record'))return {
    kind:'record',refs:$('#f-apart')?.approved,withRefs:$('#f-together')?.approved,id:Number(modal.querySelector('[data-act^="submit:"]').dataset.act.split(':')[1]),
    values:Object.fromEntries(all('.record input[id],.record select[id]').map(el=>[el.id,el.type==='checkbox'?String(Number(el.checked)):el.value])),
-   flags:all('.record [name=flag]:checked').map(el=>el.value)
+   flags:editTags(getState().criteria,modal.savedTraits,all('.record [name=flag]:checked').map(el=>el.value))
   }
   if(modal.matches('.ranking'))return $('#ranked').snapshot?.()
  }
@@ -118,6 +119,7 @@ export function teacherDrafts({modal,manual,batch=false,autosave=()=>true,onEdit
   if(data?.kind==='grid')manual.restore(data)
   if(data?.kind==='record'){
    record(data.id)
+   modal.savedTraits=data.flags
    if(data.refs&&$('#f-apart'))$('#f-apart').approved=data.refs
    if(data.withRefs&&$('#f-together'))$('#f-together').approved=data.withRefs
    for(const el of all('.record input[id],.record select[id]'))if(el.id in data.values){if(el.type==='checkbox')el.checked=!!Number(data.values[el.id]);else el.value=data.values[el.id]}

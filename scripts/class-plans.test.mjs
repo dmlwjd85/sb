@@ -247,3 +247,24 @@ test('미배정 학생이 남은 안을 비교할 때 자동 재배정이나 불
  assert.doesNotMatch(comparisonBody(items),/cmp-rooms/)
  assert.deepEqual(state,before)
 })
+
+test('안별 분산 항목을 따로 저장하고 학년 공통 담임 양식을 변경하지 않는다',()=>{
+ const old=legacy()
+ old.criteria={traits:['multi','mid','special','out']}
+ const settings=captureSettings(old)
+ settings.balance.traits=['mid']
+ const state=restore(additionalPlan(old,10,settings))
+ const {a,b}=comparisonChoices(state)
+ const items=[a,b].map(choice=>comparisonData(state,choice))
+ assert.deepEqual(items[0].conditions.traits,['mid'])
+ assert.deepEqual(items[1].conditions.traits,['multi','special','mid'])
+ const html=comparisonBody(items,'settings')
+ assert.match(html,/생활지도 필요 중/)
+ assert.match(html,/특수교육 대상/)
+ assert.doesNotMatch(html,/생활지도 필요 상/)
+ const nine=restore(changeCount(state,9))
+ assert.deepEqual(nine.criteria,old.criteria)
+ assert.deepEqual(nine.plans,old.plans)
+ assert.equal(nine.balance.traits,undefined)
+ assert.deepEqual(changeCount(nine,10).balance.traits,['mid'])
+})

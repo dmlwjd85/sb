@@ -1,3 +1,4 @@
+import {inputTraits} from './traits.js'
 import {planLabel} from './plan-sets.js'
 import {axes,scale} from './criteria.js'
 import {duplicateNames,normName,stats,headCount,tags,inspect,rosterNumbers,fixedRoom,requiresHead} from './engine.js'
@@ -34,7 +35,7 @@ export function breakdown(s,data=inspect(s,s.plans[s.active])){
  const together=linked(true),apart=linked(false)
  const byClass=(key,title)=>section(title,[...new Set(active.flat().map(p=>clean(p[key])).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko',{numeric:true})).map(v=>[label(v),p=>clean(p[key])===v]),key)
  const sections=[
-  section('학생 특성',Object.entries(tags).filter(([k])=>k!=='out').map(([k,name])=>[name,p=>p.tags.includes(k)])),
+  section('학생 특성',Object.entries(tags).filter(([k])=>k!=='out'&&inputTraits(s.criteria).includes(k)).map(([k,name])=>[name,p=>p.tags.includes(k)])),
   ...(axes(s.criteria).length?[section(s.criteria.advanced?'세부분류 등급별 분포':'추가 분류 항목',
     axes(s.criteria).flatMap(({key,name})=>s.criteria.advanced?
      [...scale.map((text,i)=>[name+' · '+(i+1)+'등급',p=>p.marks?.[key]===i+1]),[name+' · 미입력',p=>!p.marks?.[key]]]:
@@ -111,7 +112,8 @@ export function printReport(s,type){
   return page('학년 전체 배정표','전체 '+s.people.length+'명 · '+s.k+'개 반　 |　 괄호 안은 출신 반입니다.',table(['번호',...titles(s.k)],nos.map(n=>[n,...columns.map(m=>m.get(n)||'')]),'wall-list'))
  }
  if(type==='stats'){
-  let html=page('반별 배정 통계',caption(s),table(overview[0],overview.slice(1))+'<h3>학생 특성별 인원</h3>'+table(header,sections[0].rows))
+  const traits=sections[0]?.title==='학생 특성'?sections[0]:null
+  let html=page('반별 배정 통계',caption(s),table(overview[0],overview.slice(1))+(traits?'<h3>학생 특성별 인원</h3>'+table(header,traits.rows):''))
   let chunk='',lines=0
   function flush(){
    if(chunk)html+=page('조건별 배정 현황','단위는 명입니다. 최대차는 가장 많은 반과 적은 반의 인원 차이입니다.',chunk)
@@ -122,7 +124,7 @@ export function printReport(s,type){
    lines=averages.rows.slice(i,i+24).length+3
    if(lines>24)flush()
   }
-  for(const section of sections.slice(1)){
+  for(const section of sections.slice(traits?1:0)){
    for(let i=0;i<section.rows.length;i+=24){
     const rows=section.rows.slice(i,i+24)
     if(lines+rows.length+3>27)flush()
