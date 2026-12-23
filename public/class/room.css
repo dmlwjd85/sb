@@ -1041,3 +1041,35 @@ button.form-option:is(:hover,:focus-visible){background:#edf5ec;border-color:#46
  .form-meta :is(select,input){padding:6px;font-size:14px}
  .form-privacy>span{margin-left:0}
 }
+
+/* Keep the school's template editor separate from the built-in forms. */
+.template-link{width:100%;margin:8px 0 4px}
+#modal.template-editor{width:min(820px,96vw)}
+#templateEditor :is(.template-file,.template-map label,.template-cols label,.template-range label){display:grid;gap:5px;min-width:0;font-size:14px}
+#templateEditor .template-file{grid-template-columns:auto 1fr;align-items:center;background:#f0f5ed;border:1px dashed #92b09d;border-radius:10px;padding:12px 16px}
+#templateEditor .template-file span{text-align:right;color:#486557;font-size:13px}
+#templateFile{grid-column:1/-1;font-size:14px;width:100%;background:white}
+#templateFile::file-selector-button{border:0;padding:6px 12px;background:#245344;color:white;border-radius:6px;cursor:pointer;margin-right:10px}
+#templateEditor :is(.template-cols,.template-range,.template-map){display:grid;gap:10px;margin:10px 0;grid-template-columns:repeat(3,minmax(0,1fr))}
+#templateEditor :is(.template-range,.template-map){grid-template-columns:repeat(4,minmax(0,1fr))}
+#templateEditor :is(select,input[type=number]){width:100%;min-width:0;height:36px;min-height:36px;font-size:14px;padding:5px 8px}
+#templateEditor .template-map span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:#51655d}
+#templateEditor details{margin:12px 0 18px}
+#templateEditor summary{cursor:pointer;color:#336454;font-size:14px;font-weight:650}
+.template-checks{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:14px}
+#templateEditor .row{font-size:14px}
+#templateEditor small{font-size:13px;color:#55635e}
+#tplPreview{margin-top:14px;font-size:14px}
+.template-sample{overflow:auto;margin:6px 0;border:1px solid #dde4dc;border-radius:6px}
+.template-sample :is(td,th){padding:7px;font-size:14px;white-space:nowrap}
+.template-sample .out-row td{color:#b22525}
+.template-sample th{position:static;background:#edf2eb;color:#2e5646}
+#templateResult{font-size:14px;color:#864529;margin-bottom:0}
+#templateResult:empty{display:none}
+@media(max-width:620px){
+ #templateEditor :is(.template-map,.template-cols,.template-range){grid-template-columns:1fr 1fr}
+ #templateEditor .template-cols label:last-child{grid-column:1/-1}
+ #templateEditor .template-file{grid-template-columns:1fr}
+ #templateEditor .template-file span{text-align:left}
+ .template-editor .dfoot{flex-wrap:wrap}
+}

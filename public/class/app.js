@@ -181,11 +181,12 @@ const teacherActions=new Set(('leave tab load draft otherDevice forgetRoom forge
 const schoolActions=new Set(['lookup','searchSchools','chooseSchool','pickSearchRoom','searchHead','unlockSearch','continueGuide','newSchool','registerSchool','joinSchool','goSchool','staffAddress','anotherSchool','retrySchool'])
 const homeActions=new Set(['forgetCleared','startRoom','newRoom','openCloudRoom','enterHead','checkPin','cancel'])
 const exerciseActions=new Set(('practiceTeacher practiceHead practiceAgain practiceReceive practiceFit practiceSize').split(' '))
-const practiceDenied=new Set(('join combine backupRoom downloadRoom unlockRoom excel load paste pasted import template save sharedAddress copySchool resetClass issueTemporary refresh renew renewAccess acceptRooms enterHead checkPin pinSettings startRoom newRoom storedRoom openCloudRoom changeClassPin rotateClass sendRoom reset export xlsx saveForm statsExcel demo example cleanup purgeNext purgeConfirm purgeGrade forgetHead forgetCleared').split(' '))
+const practiceDenied=new Set(('join combine backupRoom downloadRoom unlockRoom excel load paste pasted import template save sharedAddress copySchool resetClass issueTemporary refresh renew renewAccess acceptRooms enterHead checkPin pinSettings startRoom newRoom storedRoom openCloudRoom changeClassPin rotateClass sendRoom reset export xlsx saveForm customTemplate fillTemplate statsExcel demo example cleanup purgeNext purgeConfirm purgeGrade forgetHead forgetCleared').split(' '))
 function canUse(act){
  if(schoolError)return ['anotherSchool','retrySchool'].includes(act)
  if(act==='exportInfo')return practice&&head()
  if(act==='schoolForms')return head()&&!!plan()
+ if(['customTemplate','fillTemplate'].includes(act))return !practice&&head()&&!!plan()
  if(['headSync','keepHead','takeHead','cleanup','purgeNext','purgeConfirm','purgeGrade','forgetHead'].includes(act))return !practice&&head()
  if(act==='saveProfile')return !practice&&(head()||!!onboarding)
  if(['configureCriteria','saveCriteria'].includes(act))return head()
@@ -1336,8 +1337,9 @@ async function workbook(template,statsOnly=false){
  X.writeFile(book,template?'학생명단_기본양식.xlsx':(resolveApart(s,false).length?'임시_':'')+(statsOnly?'반배정통계_':'반배정표_')+(s.active+1)+'안.xlsx',{compression:true})
  if(modal.open)modal.close()
 }
+const customButton=()=>btn('customTemplate','고급 기능 · 우리 학교 양식 채우기','upload','soft template-link',practice?'disabled':'')
 function exportDialog(){
- dialog('엑셀로 저장','<div class="form-choice"><div><b>제출용 엑셀</b><small>이전 반·진급 반 기준 양식, 반별 배정표, 명렬표</small></div>'+btn('schoolForms','양식 선택','next','soft')+'</div><p>현재 '+(s.active+1)+'안의 전체 배정표, 반별 현황, 각 반 명단을 시트로 나눠 저장합니다.</p><label class="row"><input type="checkbox" id="includeDetails"> 점수·학생 특성·메모와 상세 통계 포함하기</label><p class="hint">엑셀 파일에는 학생 이름이 그대로 들어 있어요. 저장한 뒤 엑셀이나 한셀의 암호 설정(통합 문서 보호) 기능으로 암호를 걸고, 공용 PC에서는 저장한 파일을 쓴 뒤 지워 주세요. 이 화면에서 암호를 걸어 주는 기능은 아직 없어요.</p>',practice?btn('cancel','닫기'):finish('xlsx','엑셀 저장'))
+ dialog('엑셀로 저장','<div class="form-choice"><div><b>제출용 엑셀</b><small>이전 반·진급 반 기준 양식, 반별 배정표, 명렬표</small></div>'+btn('schoolForms','양식 선택','next','soft')+'</div>'+customButton()+'<p>현재 '+(s.active+1)+'안의 전체 배정표, 반별 현황, 각 반 명단을 시트로 나눠 저장합니다.</p><label class="row"><input type="checkbox" id="includeDetails"> 점수·학생 특성·메모와 상세 통계 포함하기</label><p class="hint">엑셀 파일에는 학생 이름이 그대로 들어 있어요. 저장한 뒤 엑셀이나 한셀의 암호 설정(통합 문서 보호) 기능으로 암호를 걸고, 공용 PC에서는 저장한 파일을 쓴 뒤 지워 주세요. 이 화면에서 암호를 걸어 주는 기능은 아직 없어요.</p>',practice?btn('cancel','닫기'):finish('xlsx','엑셀 저장'))
 }
 // The official forms have their own privacy controls. The general workbook's
 // "include details" checkbox must never carry over into a submission file.
@@ -1359,7 +1361,7 @@ function schoolForms(){
   '<small>명렬표에는 메모와 특성이 들어가지 않습니다. 학생 정보가 담긴 파일은 저장 후 암호를 설정해 주세요.</small></div>'
  dialog('제출용 엑셀','<p>현재 <b>'+(s.active+1)+'안 · '+s.people.length+'명</b>　'+(practice?'연습에서는 파일을 저장할 수 없어요.':'원하는 양식을 누르면 각각 저장됩니다.')+'</p>'+line+privacy+
   (unknown?'<p class="warnings">성별 미입력 '+unknown+'명은 진급 양식의 남녀 합계에서 빠집니다.</p>':'')+
-  list+'<p class="hint" id="formStatus" role="status"></p>',btn(practice?'exportInfo':'export','일반 엑셀로 돌아가기','','text')+btn('cancel','닫기'),'school-forms')
+  list+customButton()+'<p class="hint" id="formStatus" role="status"></p>',btn(practice?'exportInfo':'export','일반 엑셀로 돌아가기','','text')+btn('cancel','닫기'),'school-forms')
  const update=()=>{
   const y=Number($('#formYear').value)
   const titles=$$('.form-option b')
@@ -1371,6 +1373,27 @@ function schoolForms(){
  $('#formYear').oninput=update
  update()
 }
+function submissionWarning(){
+ const issues=inspectResult(s,plan()).issues,pending=s.source&&pendingRooms().length
+ if(!issues.length&&!pending)return ''
+ return confirm((pending?'최신 저장본이 반영되지 않은 반이 있습니다. ':'')+(issues.length?'배정 조건 경고가 '+issues.length+'건 있습니다. ':'')+'현재 안을 검토용으로 저장할까요?')?'검토용_':null
+}
+function downloadForm(bytes,filename,type){
+ const link=document.createElement('a')
+ link.href=URL.createObjectURL(new Blob([bytes],{type}))
+ link.download=filename
+ link.click()
+ setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+}
+async function customTemplate(){
+ if(practice||!head()||!plan())return
+ const year=Number($('#formYear')?.value)||Number(s.source?.year||scope.year)+1
+ const grade=Number($('#formGrade')?.value)||parseInt(s.people.find(p=>p.grade)?.grade)||Number(scope.grade)||5
+ const nextGrade=Number($('#nextGrade')?.value)||grade%6+1
+ const token=session,source=modal.querySelector('[data-act=customTemplate]')
+ const {templateDialog}=await import('./template-ui.js')
+ if(source?.isConnected&&token===session&&modal.open)templateDialog({s,year,grade,nextGrade,dialog,btn,opt,esc,openExcel,showWarning:submissionWarning,download:downloadForm})
+}
 function saveForm(i){
  if(practice||!head()||!plan()||!formKinds[i])return
  return lockTask('saveForm:'+i,async()=>{
@@ -1378,18 +1401,13 @@ function saveForm(i){
    notes:$('#formNotes').checked,traits:$('#formTraits').checked,room:$('#formRoom').value}
   const status=$('#formStatus'),token=session
   status.textContent=''
-  const warnings=inspectResult(s,plan()).issues
-  const pending=s.source&&pendingRooms().length
-  if((warnings.length||pending)&&!confirm((pending?'최신 저장본이 반영되지 않은 반이 있습니다. ':'')+(warnings.length?'배정 조건 경고가 '+warnings.length+'건 있습니다. ':'')+'현재 안을 검토용으로 저장할까요?'))return
+  const prefix=submissionWarning()
+  if(prefix===null)return
   const [X,{submissionFile}]=await Promise.all([openExcel(),import('./school-forms.js')])
   if(!status.isConnected||token!==session||!modal.open)return
   const {filename,bytes}=submissionFile(X,s,opts)
-  const link=document.createElement('a')
-  link.href=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}))
-  link.download=(warnings.length||pending?'검토용_':'')+filename
-  link.click()
-  setTimeout(()=>URL.revokeObjectURL(link.href),30000)
-  status.textContent='다운로드 · '+link.download
+  downloadForm(bytes,prefix+filename,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+  status.textContent='다운로드 · '+prefix+filename
  })
 }
 function printPlan(){
@@ -2981,6 +2999,7 @@ const acts={
  focus:c=>{focusClass=focusClass===c?0:c;results();window.scrollTo(0,0)},
  plan:i=>{recent=[];lastChanges=[];s.active=i;checkpointHead();focusClass=0;results()},
  print:printPlan,doPrint:()=>output($('#printType').value),statsPrint:()=>output('stats'),statsExcel:()=>workbook(false,true),export:exportDialog,exportInfo:exportDialog,
+ customTemplate,fillTemplate:()=>lockTask('fillTemplate',()=>$('#templateEditor')?.save()),
  schoolForms,saveForm,xlsx:()=>workbook(false)
 }
 document.addEventListener('click',async e=>{

@@ -1,0 +1,131 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {detect,grid,hasSlots,prepare,put,roomOf,rosters} from '../public/class/template-map.js'
+import {openTemplate,maxFile} from '../public/class/template-file.js'
+import * as codec from './form-codec.js'
+
+function sample(){
+ const people=Array.from({length:6},(_,i)=>({
+  id:'id'+i,name:'가상'+i,prev:String(1+Math.floor(i/3)),num:String(i%3+1),grade:'5',
+  sex:i%2?'남':'여',tags:i===0?['model','out']:[],note:'가상메모',score:96,rank:i%3+1
+ }))
+ return {people,active:0,k:2,plans:[Object.fromEntries(people.map((p,i)=>[p.id,i%2+1]))],balance:{cap:24,ignoreOut:true}}
+}
+function sheet(name,headers=['성명','성별','기존 반','기존 번호','진급 반','새 번호','지도 참고사항'],n=30){
+ const g=grid(name,true)
+ put(g,1,1,'진급 반 기준',true,1,headers.length)
+ headers.forEach((v,i)=>put(g,4,i+1,v))
+ for(let r=5;r<5+n;r++)put(g,r,1,'')
+ put(g,5+n,1,'합계')
+ return g
+}
+function opts(g){
+ const a=detect(g,'양식',2027)
+ const o={...a,year:2027,grade:5,nextGrade:6,scope:'all',keys:a.cols.map(c=>c.key)}
+ return {...o,slots:hasSlots(g,o)}
+}
+const plan=(s,g,extra={},grids=[g])=>prepare(s,{grids,base:'양식'},g,{...opts(g),...extra})
+test('두 단계 제목의 기존·진급 학년도 및 세로 병합을 구분한다',()=>{
+ const g=sheet('5-10',['학년','반','번호','학년','반','번호',''])
+ put(g,3,1,'2026학년도',true,1,3)
+ put(g,3,4,'2027학년도',true,1,3)
+ put(g,3,7,'성 명',true,2)
+ const o=opts(g)
+ assert.deepEqual([o.header,o.first,o.end,roomOf(g)],[4,5,34,10])
+ assert.deepEqual(o.keys,['grade','prev','oldNo','nextGrade','room','no','name'])
+ assert.deepEqual(plan(sample(),g).jobs[0].preview[0].line,[5,1,3,6,1,1,'가상2'])
+})
+test('열 순서를 따르고 알 수 없는 열과 점수·순위는 직접 고르기 전까지 제외한다',()=>{
+ const g=sheet('명단',['성 별','연락처','학생 이름','점수','학급 순위','구반','새 번호','비고'])
+ assert.deepEqual(opts(g).keys,['sex','skip','name','skip','skip','prev','no','remark'])
+ const s=sample(),before=structuredClone(s)
+ const j=plan(s,g).jobs[0]
+ assert.equal(j.edits.length,30)
+ assert.deepEqual(j.preview.find(x=>x.red).line,['여','가상0',1,25,'전출 예정'])
+ assert.equal(plan(s,g,{notes:true,traits:true}).jobs[0].preview.find(x=>x.red).line.at(-1),'전출 예정 · 모범 행동 · 가상메모')
+ assert.deepEqual(s,before)
+})
+test('번호가 미리 적혀 있는 양식은 빈 줄을 유지하고 전출 학생을 25번에 쓴다',()=>{
+ const g=sheet('1반')
+ for(let i=1;i<=30;i++)put(g,i+4,6,i)
+ assert.equal(opts(g).slots,true)
+ const s=sample(),j=plan(s,g,{scope:'1'})
+ assert.deepEqual(j.jobs[0].preview.map(x=>x.r),[5,6,29])
+ assert.equal(j.changed,0)
+ put(g,29,6,'2')
+ assert.throws(()=>plan(s,g,{scope:'1'}),/번호를 확인/)
+ assert.equal(plan(s,g,{scope:'1',slots:false}).count,3)
+})
+test('기존 반별 파일과 진급 반별 파일에 각자 올바른 반 명단을 배치한다',()=>{
+ const s=sample(),g=sheet('표 1')
+ for(const base of ['old','next']){
+  const result=plan(s,g,{scope:'bundle',base})
+  assert.equal(result.jobs.length,2)
+  const rows=rosters(s,base)
+  for(const [i,j] of result.jobs.entries()){
+   assert.equal(j.room,i+1)
+   assert.deepEqual(j.preview.map(x=>x.line[0]),rows[i].people.map(e=>e.p.name))
+  }
+ }
+})
+test('반별 시트 연결은 순서가 달라도 인식하고 누락·중복·불일치는 막는다',()=>{
+ const s=sample(),a=sheet('1반'),b=sheet('2반'),auto={scope:'auto'}
+ const result=plan(s,b,auto,[b,a])
+ assert.deepEqual(result.jobs.map(j=>j.grid.name),['1반','2반'])
+ assert.equal(result.count,6)
+ assert.throws(()=>plan(s,a,auto,[a]),/일치하지/)
+ assert.throws(()=>plan(s,a,auto,[a,b,sheet('2반')]),/일치하지/)
+ put(b,4,2,'미확인')
+ assert.throws(()=>plan(s,a,auto,[a,b]),/열 구성/)
+ const keys=opts(a).keys
+ put(a,4,2,'다른 항목')
+ assert.throws(()=>plan(s,a,{...auto,keys},[a,b]),/열 제목/)
+})
+test('표 제목과 범위의 오인식은 수동 연결로 고칠 수 있다',()=>{
+ const g=sheet('반',['제출 대상','학생명부 번호','성별'])
+ const s=sample()
+ assert.throws(()=>plan(s,g),/성명/)
+ assert.equal(plan(s,g,{keys:['name','seq','sex']}).count,6)
+ assert.throws(()=>plan(s,g,{keys:['name','name','sex']}),/여러 열/)
+ assert.throws(()=>plan(s,g,{first:4}),/제목 줄/)
+ assert.throws(()=>plan(s,g,{end:5001}),/마지막 줄/)
+})
+test('빈 줄이 부족하거나 보호·수식·병합 칸이면 작성하지 않고 기존 값은 따로 센다',()=>{
+ const s=sample(),g=sheet('명단')
+ assert.throws(()=>plan(s,sheet('짧은 표',undefined,3)),/3줄이 더/)
+ put(g,5,1,'기존값')
+ assert.equal(plan(s,g).changed,1)
+ put(g,5,2,'',true)
+ assert.throws(()=>plan(s,g),/5행 2열/)
+ put(g,5,2,'',false,1,2)
+ assert.throws(()=>plan(s,g),/병합/)
+ g.protected=true
+ assert.throws(()=>plan(s,g),/보호된 시트/)
+})
+test('제목만 있는 엑셀과 칸이 빠진 한글 표는 서로 다르게 처리한다',()=>{
+ const g=grid('제목만',true)
+ put(g,1,1,'이름')
+ assert.equal(opts(g).end,31)
+ assert.equal(plan(sample(),g).count,6)
+ g.expandable=false
+ put(g,7,1,'')
+ assert.throws(()=>plan(sample(),g),/2행 1열/)
+})
+test('한글 압축과 한글 파일명 ZIP, HWPX mimetype이 보존된다',()=>{
+ const bytes=new TextEncoder().encode('가상자료'.repeat(10000))
+ const mime=new TextEncoder().encode('application/hwp+zip')
+ const zip=codec.pack({'1반_명단.hwpx':bytes,mimetype:mime})
+ assert.equal(zip[8],0)
+ assert.equal(new TextDecoder().decode(zip.subarray(30,38)),'mimetype')
+ assert.deepEqual(codec.unpack(zip)['1반_명단.hwpx'],bytes)
+ assert.deepEqual(codec.inflate(codec.deflate(bytes)),bytes)
+})
+test('잘못된 형식, 크기 초과, 외부 연결이나 매크로가 있는 파일은 거부한다',()=>{
+ const open=(name,bytes)=>openTemplate(null,codec,name,bytes)
+ assert.throws(()=>open('문서.pdf',new Uint8Array()),/한글/)
+ assert.throws(()=>open('문서.xlsx',{length:maxFile+1}),/20MB/)
+ assert.throws(()=>open('오류.xlsx',new Uint8Array(3)),/편집/)
+ for(const entry of ['xl/externalLinks/externalLink1.xml','xl/vbaProject.bin']){
+  assert.throws(()=>open('문서.xlsx',codec.pack({[entry]:new Uint8Array(3)})),/외부 데이터/)
+ }
+})

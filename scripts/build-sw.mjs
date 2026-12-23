@@ -7,6 +7,11 @@ await (await import('vite')).build({configFile:false,publicDir:false,logLevel:'e
   lib:{entry:'scripts/class-listener.js',fileName:()=>'listener.js',formats:['es']},
   outDir:'dist/class',emptyOutDir:false,minify:true
 }})
+// The template editor loads this codec on demand, without a CDN.
+await (await import('vite')).build({configFile:false,publicDir:false,logLevel:'error',build:{
+  lib:{entry:'scripts/form-codec.js',fileName:()=>'form-codec.js',formats:['es']},
+  outDir:'dist/class',emptyOutDir:false,minify:true
+}})
 const unversionedClassFiles = versionClassAssets('dist/class')
 
 // Include Vite's hashed entry points, artwork, audio and both 3D scenes.
