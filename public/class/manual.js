@@ -5,7 +5,7 @@ import {splitApart,confirmOtherClass,bareName,parts,fifthRoom,entryToken,parseLi
 
 export const guidedInput=true
 
-export function manualUI({practice=false,$, $$, btn, esc, dialog, finish, opt, getState, person, toast, message, isTeacher, commit, saveRules}){
+export function manualUI({practice=false,received=()=>[],gradeDuplicate=()=>false,$, $$, btn, esc, dialog, finish, opt, getState, person, toast, message, isTeacher, commit, saveRules}){
  const flagFields=selected=>'<div class="taglist">'+Object.entries(tags).map(([k,t])=>'<label class="row"><input type="checkbox" name="flag" value="'+k+'" '+(selected?.includes(k)?'checked':'')+'>'+t+'</label>').join('')+'</div>'
  const listField=(id,label,example,value='',skip=0)=>'<div class="named-list"><label>'+label+'<input autocomplete="off" id="'+id+'" data-list="'+skip+'" placeholder="'+esc(example)+'" value="'+esc(value)+'" aria-describedby="'+id+'-match"></label><div class="matches" id="'+id+'-match" aria-live="polite"></div></div>'
  function hint(input){
@@ -31,6 +31,24 @@ export function manualUI({practice=false,$, $$, btn, esc, dialog, finish, opt, g
   if(!isTeacher()&&(!people.length||id&&people.length===1))return ''
   const peers=same=>rules.filter(r=>r.same===same&&(r.a===id||r.b===id)).map(r=>entryToken(people,person(r.a===id?r.b:r.a))).join(', ')
   return '<div class="peer-fields">'+listField('f-apart','떨어뜨릴 학생','4, 김봄, 2반 3번',[peers(false),...(isTeacher()?person(id)?.apartRefs||[]:[])].filter(Boolean).join(', '),id)+listField('f-together','같이 둘 학생','예) 김봄, 이하늘 또는 3, 8',[peers(true),...(isTeacher()?person(id)?.togetherRefs||[]:[])].filter(Boolean).join(', '),id)+'</div>'
+ }
+ function showReceived(){
+  if(!isTeacher())return
+  const body=$('#gridBody')
+  if(body)body.peers?.showReceived()
+  const field=$('#f-apart')
+  if(!field)return
+  const id=Number(field.dataset.list)||Math.max(0,...getState().people.map(p=>p.id))+1
+  const labels=received({id,name:$('#f-name').value,num:$('#f-num').value})
+  let notice=$('#receivedRecord')
+  if(!notice){
+   notice=document.createElement('div')
+   notice.id='receivedRecord'
+   notice.className='received-peer'
+   field.closest('.named-list').append(notice)
+  }
+  notice.hidden=!labels.length
+  notice.textContent=labels.length?'다른 반에서 입력한 분리 조건 · '+labels.join(', '):''
  }
  function approveField(input,refs){
   if(input.dataset.declined)throw Error('분리할 학생의 이름을 확인해 주세요.')
@@ -176,7 +194,7 @@ export function manualUI({practice=false,$, $$, btn, esc, dialog, finish, opt, g
   if(room){
    $('.grid-dialog').classList.add('with-peers')
    $('.grid-dialog .dhead h2').insertAdjacentHTML('afterend','<span id="linkCount" aria-live="polite"></span>')
-   grid().peers=peerGrid(grid(),rules,esc,edited,room,existing)
+   grid().peers=peerGrid(grid(),rules,esc,edited,room,existing,received,gradeDuplicate)
   }
   function updateFifth(){
    const fifth=fifthRoom(room||{grade:$('#batchGrade').value,prev:$('#batchRoom').value})
@@ -415,6 +433,7 @@ export function manualUI({practice=false,$, $$, btn, esc, dialog, finish, opt, g
  })
  document.addEventListener('input',e=>{
   if(e.target.closest('#gridBody')||e.target.id==='batchNames')edited()
+  if(e.target.matches('#f-name,#f-num'))showReceived()
   if(e.target.matches('#gridBody [data-key]'))e.target.removeAttribute('aria-invalid')
   if(e.target.matches('#gridBody [data-key=name]'))counts()
   if(e.target.hasAttribute('data-list')){delete e.target.dataset.declined;hint(e.target)}
@@ -514,5 +533,5 @@ export function manualUI({practice=false,$, $$, btn, esc, dialog, finish, opt, g
   }
   edited();counts()
  }
- return {snapshot,restore,confirmActive,flagFields,peerFields,studentRules,listField,hint,resolve,ruleComposer,mode,addRule,fast,openMissing,lines:moreRows,allowClose,hasEdits,fillNames,applyGrid,enter}
+ return {snapshot,restore,showReceived,confirmActive,flagFields,peerFields,studentRules,listField,hint,resolve,ruleComposer,mode,addRule,fast,openMissing,lines:moreRows,allowClose,hasEdits,fillNames,applyGrid,enter}
 }

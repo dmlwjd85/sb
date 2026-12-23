@@ -1,3 +1,4 @@
+import {duplicateNames,normName} from './engine.js'
 import {splitApart,bareName,confirmOtherClass,parts,resolveList,parseList,identify,mergeRules,entryToken} from './entry.js'
 
 const keys=['apart','together']
@@ -14,7 +15,7 @@ export function editPeers(people,rules,id,key,text,add=false){
 
 // Both ends of a pair show the same link. Keep the saved IDs even when
 // someone corrects a name or a roll number after entering conditions.
-export function peerGrid(body,initial,esc,edited,room,people=[]){
+export function peerGrid(body,initial,esc,edited,room,people=[],received=()=>[],gradeDuplicate=()=>false){
  const remote=new Map(people.map(p=>[p.id,p.apartRefs||[]])),together=new Map(people.map(p=>[p.id,p.togetherRefs||[]]))
  const dialog=body.closest('dialog'),panel=dialog.querySelector('#peerPicker')
  const rows=()=>Array.from(body.rows)
@@ -24,6 +25,40 @@ export function peerGrid(body,initial,esc,edited,room,people=[]){
   if(!p)return ''
   if(identify(list,p.name).length===1&&!/[,，\n]/.test(p.name))return entryToken(list,p)
   return p.num&&identify(list,p.num+'번').length===1?p.num+'번':'#'+p.id
+ }
+ function showReceived(){
+  let count=0
+  const names=duplicateNames(pupils())
+  for(const row of rows()){
+   const input=field(row,'apart'),name=field(row,'name')
+   const pupil={id:rowId(row),name:name.value.trim(),num:field(row,'num').value}
+   const duplicate=!!pupil.name&&(names.has(normName(pupil))||gradeDuplicate(pupil))
+   name.classList.toggle('same-given-name',duplicate)
+   name.title=duplicate?'동명이인 · 성이 달라도 이름이 같은 학생이 있습니다.':''
+   const labels=received(pupil)
+   let notice=input.parentElement.querySelector('.received-peer')
+   if(!labels.length){
+    notice?.remove()
+    input.removeAttribute('aria-describedby')
+    input.removeAttribute('placeholder')
+    continue
+   }
+   count+=labels.length
+   if(!notice){
+    notice=document.createElement('small')
+    notice.className='received-peer'
+    notice.id='incoming-'+rowId(row)
+    input.setAttribute('aria-describedby',notice.id)
+    input.placeholder=' '
+    input.after(notice)
+   }
+   notice.textContent='↳ '+labels.join(', ')
+   notice.classList.toggle('one-peer',labels.length===1)
+   notice.title='다른 반에서 입력한 분리 조건 · '+labels.join(', ')
+  }
+  const n=rules.length+[...remote.values(),...together.values()].flat().length
+  dialog.querySelector('#linkCount').textContent=(n?'함께·분리 '+n+'건':'다른 반도 이름으로 분리')+(count?' · 받은 분리 '+count+'건':'')
+  if(active)showPicker()
  }
  function sync(){
   const list=pupils(),map=new Map(list.map(p=>[p.id,p]))
@@ -38,8 +73,7 @@ export function peerGrid(body,initial,esc,edited,room,people=[]){
     input.classList.toggle('grade-ref',!!refs.length)
    }
   }
-  const count=rules.length+[...remote.values(),...together.values()].flat().length
-  dialog.querySelector('#linkCount').textContent=count?'함께·분리 '+count+'건':'다른 반도 이름으로 분리'
+  showReceived()
  }
  function settle(input){
   if(!input?.hasAttribute('data-pending'))return true
@@ -79,9 +113,11 @@ export function peerGrid(body,initial,esc,edited,room,people=[]){
   try{({local:terms,refs}=splitApart(terms,room.prev,key==='apart'?list:null,known))}catch{}
   const {ids,problems}=resolveList(list,terms,id)
   const help=!pupil?'기본 정보에서 이름을 입력하세요.':active.getAttribute('aria-invalid')?active.title:
-   problems.length?problems[0].term+' · '+problems[0].error:refs.length?refs.join(', ')+(key==='apart'&&refs.some(v=>bareName(v)&&!known.includes(v))?' · 입력을 마치면 다른 반 학생인지 확인합니다.':' · 학년 수합 시 연결'):key==='apart'?'다른 반은 이름만 입력하세요. 동명이인은 2반 3번처럼 적으세요.':'이름을 누르거나 번호를 쉼표로 구분해 입력하세요.'
+   problems.length?problems[0].term+' · '+problems[0].error:refs.length?refs.join(', ')+(key==='apart'&&refs.some(v=>bareName(v)&&!known.includes(v))?' · 입력을 마치면 다른 반 학생인지 확인합니다.':' · 학년 수합 시 연결'):key==='apart'?'다른 반은 성명만 입력하세요. 성명까지 같으면 2반 3번처럼 적으세요.':'이름을 누르거나 번호를 쉼표로 구분해 입력하세요.'
+  const incoming=key==='apart'?received(pupil):[]
   panel.dataset.kind=key
   panel.innerHTML='<button type="button" class="close-picker" aria-label="학생 선택 닫기">×</button><strong>'+(pupil?esc(pupil.num+'번 '+pupil.name)+' · ':'')+labels[key]+'</strong>'+
+   (incoming.length?'<div class="received-peer">다른 반에서 입력한 분리 조건 · '+esc(incoming.join(', '))+'</div>':'')+
    '<p role="status" class="'+(problems.length||active.getAttribute('aria-invalid')?'warn':'')+'">'+esc(help)+'</p>'+
    '<div class="peer-buttons">'+list.filter(p=>p.id!==id).map(p=>'<button type="button" data-choose="'+p.id+'" aria-pressed="'+ids.includes(p.id)+'" '+(!pupil?'disabled':'')+'><small>'+esc(p.num)+'</small><span>'+esc(p.name)+'</span></button>').join('')+'</div>'
  }
@@ -107,6 +143,7 @@ export function peerGrid(body,initial,esc,edited,room,people=[]){
  })
  body.addEventListener('input',e=>{
   const t=e.target
+  if(['name','num'].includes(t.dataset.key))showReceived()
   if(!keys.includes(t.dataset.key))return
   delete t.dataset.declined
   t.dataset.pending='edit'
@@ -146,5 +183,5 @@ export function peerGrid(body,initial,esc,edited,room,people=[]){
   rows().forEach((r,i)=>{remote.set(rowId(r),data[i]?.refs||[]);together.set(rowId(r),data[i]?.withRefs||[])})
   sync()
  }
- return {restore,mode,flush,sync,showPicker,refs:(id,same=false)=>(same?together:remote).get(id)||[],rules:()=>rules}
+ return {restore,mode,flush,sync,showReceived,showPicker,refs:(id,same=false)=>(same?together:remote).get(id)||[],rules:()=>rules}
 }

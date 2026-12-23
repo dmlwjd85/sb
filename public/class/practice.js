@@ -1,3 +1,4 @@
+import {separationNotices,resolveApart} from './entry.js'
 import {tags,headCount} from './engine.js'
 import {classFile,mergeSubmissions} from './workflow.js'
 
@@ -11,7 +12,12 @@ export function simulatedYear(init,n=220){
  let serial=0
  const family='김이박최정한조강윤오신송임서장유남백배문안강차홍'
  const names=['지우','서준','하은','시윤','민서','도윤','예린','지호','서연','유준','채원','현우','수아','준호','윤서','시우','지유','은우','민아','선우','다은','지한','서현','건우','예은','태윤','유나','준서','하린','민재','가은','우진','지민','수현','나윤','시온','예서','이안','소윤','도현','하윤','지훈','다온','진우','다인','주원','시은','민준']
- s.people=Array.from({length:n},(_,i)=>({id:++serial,name:family[(i*7+Math.floor(i/48))%family.length]+names[i%48],sex:i%2?'남':'여',grade:'5',prev:String(Math.floor(i/24)+1),num:String(i%24+1),score:null,note:'',fixed:0,past:String(Math.floor(i/24)+1),tags:[...(i%24<8?[Object.keys(tags)[i%24]]:[])]}))
+ // Vary given names as well as surnames. Repeating 48 given names made
+ // every pupil in the larger examples a duplicate.
+ for(const first of '서지하유시재예수도채연윤태민은준현주승정다아가나소진')
+  for(const last of '윤아연민현준우진원빈영율은희린안')
+   if(first!==last&&!names.includes(first+last))names.push(first+last)
+ s.people=Array.from({length:n},(_,i)=>({id:++serial,name:family[(i*7+Math.floor(i/48))%family.length]+names[i],sex:i%2?'남':'여',grade:'5',prev:String(Math.floor(i/24)+1),num:String(i%24+1),score:null,note:'',fixed:0,past:String(Math.floor(i/24)+1),tags:[...(i%24<8?[Object.keys(tags)[i%24]]:[])]}))
  if(n===220){
   let active=0
   s.people.forEach((p,i)=>{
@@ -37,13 +43,18 @@ export function statisticsYear(init){
  })
  s.head=3
  for(const id of [12,54])Object.assign(s.people[id-1],{fixed:s.head,lead:true})
- s.people[87].name=s.people[6].name
+ s.people[87].name='윤'+s.people[6].name.slice(1)
  s.rules=Array.from({length:10},(_,i)=>({a:i*22+1,b:i*22+2,same:i%3===0}))
  return s
 }
 
-export function practiceSession(init,size=220,showcase=false){
+export function practiceSession(init,size=220,showcase=false,apartExample=false){
  let year=showcase?statisticsYear(init):simulatedYear(init,size)
+ if(apartExample){
+  year.people[2].name='이서준'
+  year.people.find(p=>p.prev==='2'&&p.num==='1').apartRefs=['1반 1번']
+  resolveApart(year)
+ }
  let draft=classFile(year,'5학년 1반')
  let submitted=null
  const room={grade:'5',prev:'1'}
@@ -51,6 +62,15 @@ export function practiceSession(init,size=220,showcase=false){
  return {
   size,
   teacher:copyTeacher,
+  get incoming(){
+   if(!apartExample)return []
+   const scope={year:'연습',grade:'5'}
+   const items=[...new Set(year.people.map(p=>p.prev))].filter(prev=>prev&&prev!=='1').map(prev=>({
+    room:{...scope,prev},state:{people:year.people.filter(p=>p.grade==='5'&&p.prev===prev)}
+   }))
+   items.push({room:{...scope,prev:'1'},state:draft})
+   return separationNotices(scope,items).get('1')
+  },
   head:()=>structuredClone(year),
   get submitted(){return submitted},
   keepHead(state){year=structuredClone(state)},

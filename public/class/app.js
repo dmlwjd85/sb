@@ -6,10 +6,10 @@ import {rankEditor} from './ranking.js'
 import {dashboard,breakdown,printReport,ratioBar,inspectResult} from './reports.js'
 import {practiceSession,tourSession,capacity} from './practice.js'
 import {manualUI} from './manual.js'
-import {removeRule,validRef,confirmOtherClass,chooseReference,resolveApart,parseList,links,importClassRows,fifthRoom} from './entry.js'
+import {receivedPeers,removeRule,validRef,confirmOtherClass,chooseReference,resolveApart,parseList,links,importClassRows,fifthRoom} from './entry.js'
 import {roomEditor,updateRoom,teacherWork,roomName,classFile,mergeSubmissions,revise,reassign} from './workflow.js'
 import {enableBoard} from './board.js'
-import {fields,tags,headCount,editPlacement,rosterNumbers,originalOrder as order,scoreOf,stats,allocate,rebalance,tables,parseRows,infer,keyOf} from './engine.js'
+import {duplicateNames,normName,fields,tags,headCount,editPlacement,rosterNumbers,originalOrder as order,scoreOf,stats,allocate,rebalance,tables,parseRows,infer,keyOf} from './engine.js'
 import {icon} from './icons.js'
 
 const practice=document.documentElement.hasAttribute('data-practice')
@@ -26,7 +26,8 @@ const balanceOpts=[['sex','남녀 균형','성별 인원을 고르게','users'],
 const init=()=>({people:[],k:9,head:0,locks:[],balance:{sex:true,score:false,prev:true,past:true,tags:true,names:true,sport:'even',ignoreOut:true,cap:24},rules:[],plans:[],active:0,demo:false})
 const practiceRole=practice?new URLSearchParams(location.search).get('role'):null
 const fullTour=practiceRole==='tour'
-let lab=fullTour?tourSession(init):practice?practiceSession(init,220,practiceRole==='stats'):null
+const apartExample=practiceRole==='teacher'&&new URLSearchParams(location.search).get('example')==='apart'
+let lab=fullTour?tourSession(init):practice?practiceSession(init,220,practiceRole==='stats',apartExample):null
 let byRank=false,showTagsOnCards=true,lastChanges=[],sortByClass=true, s=init(),tab=0,query='',filter='',history=[],future=[],dirty=false,serial=0,focusClass=0
 let imports=[],which=0,worker,job=0
 const modal=$('#modal'), view=$('#view')
@@ -89,7 +90,10 @@ let editingRoom=null
 let role='home',session=0,assignmentKey=null,pendingFile=null
 const teacher=()=>role==='teacher'
 const head=()=>role==='head'
-const manual=manualUI({practice,$, $$, btn, esc, dialog, finish, opt, getState:()=>editingRoom||s, person, toast, message, isTeacher:teacher,
+let incomingApart=[],gradeNamesakes=[]
+const gradeDuplicate=p=>teacher()&&gradeNamesakes.some(n=>n.id===p.id&&n.name===p.name)
+const received=p=>teacher()?receivedPeers(incomingApart,p):[]
+const manual=manualUI({practice,received,gradeDuplicate,$, $$, btn, esc, dialog, finish, opt, getState:()=>editingRoom||s, person, toast, message, isTeacher:teacher,
  commit(rows,rules){
   if(head()&&editingRoom){
    const next=updateRoom(s,editingRoom.room,rows,rules)
@@ -148,6 +152,8 @@ function switchRole(next,room=null,key=null,device=null){
  clearSync()
  headAuth=next==='head'?key:null
  teacherSync=next==='teacher'&&!practice?draftSync(cloud,device,room,key):null
+ incomingApart=practice&&next==='teacher'?lab.incoming||[]:teacherSync?.auth?.incoming||[]
+ gradeNamesakes=teacherSync?.auth?.namesakes||[]
  assignmentKey=headAuth?.privateKey||null;pendingFile=null
  role=next
  s=practice?(teacher()?lab.teacher():lab.head()):init()
@@ -296,16 +302,16 @@ function peerSummary(id){
  })
  if(teacher())for(const ref of person(id).togetherRefs||[])list.push('<span class="connected">함께 '+esc(ref)+'</span>')
  if(teacher())for(const ref of person(id).apartRefs||[])list.push('<span class="separate">분리 '+esc(ref)+' · 수합 시 연결</span>')
+ for(const label of received(person(id)))list.push('<span class="received-peer" title="다른 반에서 입력한 분리 조건">분리 · '+esc(label)+'</span>')
  return '<td class="peer-summary">'+list.join(' ')+'</td>'
 }
 function roster(){
  $('.tablebox').classList.toggle('no-grades',!s.people.some(p=>p.score!=null||p.rank))
  $('#roster').style.setProperty('--people',Math.max(1,s.people.length))
- const names=new Map()
- for(const p of s.people)names.set(p.name,(names.get(p.name)||0)+1)
+ const names=duplicateNames(s.people)
  $('#roster').innerHTML=(byRank?[...s.people].sort((a,b)=>(a.rank||Infinity)-(b.rank||Infinity)||order(a,b)):sortByClass?[...s.people].sort(order):s.people).map((p,i)=>{
   if((filter&&filter!==p.prev)||query&&!(p.name+' '+p.num).includes(query))return ''
-  return '<tr data-act="edit:'+p.id+'"><td>'+(i+1)+'</td><td><strong>'+esc(p.name)+'</strong>'+(names.get(p.name)>1?' '+pill('동명이인','amber'):'')+'</td><td>'+sexBadge(p)+'</td>'+[p.grade,p.prev,p.num,p.score,p.rank?p.rank+'위':'',p.past,p.fixed?fmtClass(p.fixed):'',showTags(p)].map(x=>'<td>'+esc(x??'')+'</td>').join('')+peerSummary(p.id)+'<td>'+esc(p.note)+'</td><td>'+square('edit:'+p.id,'학생 수정','edit')+'</td></tr>'
+  return '<tr data-act="edit:'+p.id+'"><td>'+(i+1)+'</td><td><strong>'+esc(p.name)+'</strong>'+(names.has(normName(p))||gradeDuplicate(p)?' '+pill('동명이인','amber'):'')+'</td><td>'+sexBadge(p)+'</td>'+[p.grade,p.prev,p.num,p.score,p.rank?p.rank+'위':'',p.past,p.fixed?fmtClass(p.fixed):'',showTags(p)].map(x=>'<td>'+esc(x??'')+'</td>').join('')+peerSummary(p.id)+'<td>'+esc(p.note)+'</td><td>'+square('edit:'+p.id,'학생 수정','edit')+'</td></tr>'
  }).join('')||'<tr><td colspan="13">검색 결과가 없습니다.</td></tr>'
 }
 function changeK(k){
@@ -338,6 +344,7 @@ function studentForm(id,previous){
  for(const input of [$('#f-grade'),$('#f-prev')])input.addEventListener('input',syncFifth)
  syncFifth()
  for(const input of $$('.record [data-list]'))manual.hint(input)
+ manual.showReceived()
 }
 function submit(id,again,next){
  if(!id&&s.people.length>=3000)return message('한 작업당 3,000명까지 가능합니다.')
@@ -385,7 +392,7 @@ function submit(id,again,next){
  }
 }
 function optionsCard(){
- const flags=[['names','동명이인 분리','이름이 같은 학생은 반드시 다른 반'],['ignoreOut','전출 예정 별도 계산','반마다 한 명씩 25번 부여 · 정원과 균형에서 제외'],['tags','학생 특성 분산','다문화·특수·생활지도 상·중·학습부진·모범'],['past','5학년 때 반 분산','같은 반이었던 학생을 골고루 배정']]
+ const flags=[['names','동명이인 분리','성이 달라도 이름이 같으면 다른 반으로 배정'],['ignoreOut','전출 예정 별도 계산','반마다 한 명씩 25번 부여 · 정원과 균형에서 제외'],['tags','학생 특성 분산','다문화·특수·생활지도 상·중·학습부진·모범'],['past','5학년 때 반 분산','같은 반이었던 학생을 골고루 배정']]
  const modes={split:'축구부와 배구부를 서로 다른 반에',team:'같은 종목끼리 반드시 다른 반에',even:'종목별로 골고루 분산',none:'적용 안 함'}
  return '<section class="card quick"><h2>우리 학교 배정 기준</h2><div class="schoolopts">'+flags.map(([k,t,h])=>'<label class="toggle"><div><b>'+t+'</b><small>'+h+'</small></div><input type="checkbox" data-balance="'+k+'" '+(s.balance[k]?'checked':'')+'><i></i></label>').join('')+'<label>축구·배구 조건<select id="sport">'+Object.entries(modes).map(([k,t])=>opt(k,t,s.balance.sport)).join('')+'</select></label><label>반별 최대 인원<select id="cap">'+opt(0,'자동 · 인원 차이 1명 이내',s.balance.cap)+Array.from({length:60},(_,i)=>opt(i+1,(i+1)+'명',s.balance.cap)).join('')+'</select></label></div><p class="hint">명단에서 학생 이름을 누르면 학생 특성과 전출 예정을 표시할 수 있습니다. 특성별 분산과 5학년 반 분산은 필수 조건 안에서 최대한 맞춥니다.</p></section>'
 }
@@ -424,10 +431,14 @@ function changes(){
  return '<div class="changes">'+icon('check')+'<div><b>이동 결과</b> · '+lastChanges.map(v=>esc(v)).join('　')+'</div>'+btn('undo','되돌리기','undo','text')+'</div>'
 }
 
+function receivedRules(){
+ return s.people.flatMap(p=>received(p).map(label=>'<div class="rule">'+pill('다른 반에서 분리 요청','amber')+
+  '<span>'+esc(p.num+'번 '+p.name)+' ↔ '+esc(label)+'</span>'+btn('edit:'+p.id,'카드 확인','','text')+'</div>')).join('')
+}
 function settings(){
  const fixed=s.people.filter(p=>p.fixed)
  const school=head()?'<section class="card quick"><h2>학급 수와 균형</h2>'+conditions()+'<p class="hint">반별 인원 차이는 1명 이내로 맞춥니다. 선택한 균형 항목은 입력한 값이 있는 학생에게 적용합니다.</p></section>'+leaderSection()+optionsCard():''
- $('#pane').innerHTML=(head()?school:'<p class="teacher-tip">다른 반 학생은 ‘떨어뜨릴 학생’에 이름을 적고 확인을 누르세요. 동명이인은 2반 3번처럼 적으세요.</p>')+'<section class="card quick"><h2>함께·분리 배정</h2>'+manual.ruleComposer()+(teacher()?s.people.flatMap(p=>(p.apartRefs||[]).map(ref=>'<div class="rule">'+pill('다른 반','amber')+'<span>'+esc(p.name)+' · '+esc(ref)+' (수합 시 연결)</span>'+btn('edit:'+p.id,'수정','','text')+'</div>')).join(''):'')+s.rules.map((r,i)=>'<div class="rule">'+pill(r.same?'같은 반':'다른 반',r.same?'':'amber')+'<span>'+esc(rosterLabel(person(r.a)))+' &nbsp;·&nbsp; '+esc(rosterLabel(person(r.b)))+'</span>'+square('unrule:'+i,'조건 삭제','x')+'</div>').join('')+'</section><section class="card quick"><h2>지정 반 배정</h2><p class="hint">반이 정해진 학생을 미리 지정하세요. 학생 명단에서 개별 수정할 수도 있습니다.</p>'+(s.people.length?'<div class="rule-grid assign">'+manual.listField('assigned','학생 이름 또는 번호','여러 명은 쉼표로 구분')+'<label>지정 반<select id="fixedTo">'+choices(1)+'</select></label>'+btn('fix','지정하기','check','soft')+'</div>':'')+fixed.map(p=>'<div class="rule">'+pill(p.fixed+'반')+'<span>'+esc(rosterLabel(p))+'</span>'+square('unfix:'+p.id,'지정 해제','x')+'</div>').join('')+'</section><div class="bottom apart">'+btn('tab:0','학생 명단','back')+(s.people.length?nextButton():btn('excel','엑셀 불러오기','upload','primary'))+'</div>'
+ $('#pane').innerHTML=(head()?school:'<p class="teacher-tip">‘떨어뜨릴 학생’에 다른 반 학생의 성명을 적으세요. 부장 화면에서 수합하면 상대 반에도 표시됩니다. 성명까지 같으면 2반 3번처럼 적으세요.</p>')+'<section class="card quick"><h2>함께·분리 배정</h2>'+manual.ruleComposer()+(teacher()?'<div id="receivedRules">'+receivedRules()+'</div>':'')+(teacher()?s.people.flatMap(p=>(p.apartRefs||[]).map(ref=>'<div class="rule">'+pill('다른 반','amber')+'<span>'+esc(p.name)+' · '+esc(ref)+' (수합 시 연결)</span>'+btn('edit:'+p.id,'수정','','text')+'</div>')).join(''):'')+s.rules.map((r,i)=>'<div class="rule">'+pill(r.same?'같은 반':'다른 반',r.same?'':'amber')+'<span>'+esc(rosterLabel(person(r.a)))+' &nbsp;·&nbsp; '+esc(rosterLabel(person(r.b)))+'</span>'+square('unrule:'+i,'조건 삭제','x')+'</div>').join('')+'</section><section class="card quick"><h2>지정 반 배정</h2><p class="hint">반이 정해진 학생을 미리 지정하세요. 학생 명단에서 개별 수정할 수도 있습니다.</p>'+(s.people.length?'<div class="rule-grid assign">'+manual.listField('assigned','학생 이름 또는 번호','여러 명은 쉼표로 구분')+'<label>지정 반<select id="fixedTo">'+choices(1)+'</select></label>'+btn('fix','지정하기','check','soft')+'</div>':'')+fixed.map(p=>'<div class="rule">'+pill(p.fixed+'반')+'<span>'+esc(rosterLabel(p))+'</span>'+square('unfix:'+p.id,'지정 해제','x')+'</div>').join('')+'</section><div class="bottom apart">'+btn('tab:0','학생 명단','back')+(s.people.length?nextButton():btn('excel','엑셀 불러오기','upload','primary'))+'</div>'
  manual.mode()
 }
 function batchTraits(){
@@ -1296,6 +1307,7 @@ async function sendRoom(){
    registration=code
   }
   const sent=await teacherSync.push(null,work)
+  updateReceived()
   if(sent.merged){s={...sent.state,room:s.room};syncIds()}
   syncNotice(roomName(s.room)+' 제출 완료',sent.incoming?'두 화면의 변경을 합쳤습니다. 같은 항목은 최신 저장값을 반영했습니다.':'부장 화면에 전달했습니다.','sent')
   drafts.attach(device)
@@ -1686,6 +1698,31 @@ function showTeacherState(state,updated,previous){
  }
  if($('.grid-scroll'))$('.grid-scroll').scrollTop=scroll
 }
+// Incoming requests are display data only. Refresh the read-only labels
+// without replacing a focused input or signing the recipient up for a save.
+function updateReceived(){
+ if(!teacher()||practice)return
+ const next=teacherSync?.auth?.incoming||[]
+ const namesakes=teacherSync?.auth?.namesakes||[]
+ if(next===incomingApart&&namesakes===gradeNamesakes)return
+ const changed=JSON.stringify(namesakes)!==JSON.stringify(gradeNamesakes)
+ gradeNamesakes=namesakes
+ const diff=(a,b)=>{
+  const previous=new Set(b.map(x=>JSON.stringify(x)))
+  return a.filter(x=>!previous.has(JSON.stringify(x)))
+ }
+ const added=diff(next,incomingApart),removed=diff(incomingApart,next)
+ if(!changed&&!added.length&&!removed.length)return
+ incomingApart=next
+ if($('#roster'))roster()
+ if($('#receivedRules'))$('#receivedRules').innerHTML=receivedRules()
+ manual.showReceived()
+ if(!added.length&&!removed.length)return
+ const list=added.length?added:removed
+ const pair=list[0]
+ const detail=pair.num+'번 '+pair.name+' ↔ '+pair.from+'반 '+(pair.number?pair.number+'번 ':'')+pair.peer
+ syncNotice(added.length?'다른 반에서 분리 조건이 도착했습니다':'다른 반의 분리 조건이 해제됐습니다',detail+(list.length>1?' 외 '+(list.length-1)+'건':''))
+}
 function teacherSaved(result,explicit){
  if(result.merged)showTeacherState(result.state,result.draft)
  if(result.incoming){
@@ -1693,10 +1730,15 @@ function teacherSaved(result,explicit){
  }else if(result.summary||explicit){
   syncNotice('부장 화면에 전달했습니다',roomName(s.room)+' · '+(result.summary||'중간 저장 완료'),'sent')
  }
+ updateReceived()
 }
-let checking=false,connectionError=false
+let checking=false,connectionError=false,lastBackgroundCheck=0
 async function liveCheck(force=false){
- if(practice||document.hidden||checking||!navigator.onLine||role==='home')return
+ if(practice||checking||!navigator.onLine||role==='home')return
+ if(document.hidden){
+  if(!head()||Date.now()-lastBackgroundCheck<12000)return
+  lastBackgroundCheck=Date.now()
+ }
  const active=session
  checking=true
  try{
@@ -1712,6 +1754,7 @@ async function liveCheck(force=false){
      if(auth.actor==='head'&&['부장 제출 처리','중간 저장으로 변경'].includes(auth.summary))syncNotice('부장 선생님이 저장 상태를 변경했습니다',roomName(s.room)+' · '+auth.summary)
     }
    })
+   if(active===session)updateReceived()
   }else if(head()){
    const target=inbox,copy=headCopy()
    if(target.loading||copy.sending||target.authError)return
@@ -1933,7 +1976,7 @@ function labTools(){
  const banner=(title,tip,actions)=>'<section class="lab-tools"><div><b>'+title+'</b><span>'+tip+'</span></div><div class="row">'+actions+'</div></section>'
  if(teacher()){
   const ranked=s.people.every(p=>p.rank)
-  const tip=ranked?'순위가 정해졌습니다. 제출 연습을 눌러 부장 역할로 이어가세요.':
+  const tip=apartExample?'1번은 다른 반에서 분리 요청을 받았습니다. 2번과 3번은 성이 달라도 이름이 같아 서로 다른 반에 배정됩니다.':ranked?'순위가 정해졌습니다. 제출 연습을 눌러 부장 역할로 이어가세요.':
    s.rules.length?'관계 조건 '+s.rules.length+'건을 입력했습니다. 제출 연습을 눌러 부장 역할로 이어가세요.':
    '빠른 입력에서 1번의 떨어뜨릴 학생 칸에 4, 5를 적어 보세요.'
   return banner('담임 · 가상 1반',tip,btn('ranks',ranked?'순위 수정':'순위 입력 (선택)','chart'))
@@ -2017,7 +2060,7 @@ function startAgain(size=lab.size){
   return location.replace(url.href)
  }
  if(s.showcase&&size===220)return location.reload()
- lab=practiceSession(init,size)
+ lab=practiceSession(init,size,false,apartExample)
  switchRole(teacher()?'teacher':'head')
 }
 function leavePractice(){

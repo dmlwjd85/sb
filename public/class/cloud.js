@@ -1,3 +1,5 @@
+import {separationNotices} from './entry.js'
+import {duplicateNames,normName} from './engine.js'
 import {applyDelta,alignDraft,roomDelta} from './shared-room.js'
 import {openAssignment} from './assignment.js'
 import {authRequest} from './firebase-auth.js'
@@ -236,7 +238,7 @@ export function classCloud(config,send=fetch){
   if(stored&&(stored.record.alias||'')!==alias)throw Error('학교 공통 주소에서 기존 반 연결을 이용하세요.')
   if(!stored&&identity.selfService)throw Error('첫 저장이 끝나지 않았습니다. 처음 입력한 기기에서 다시 저장하세요.')
   const data=stored?await parseBox(box,stored):{}
-  const session={identity,box,registrar:user,revision:stored?.revision||null,state:data.state,draft:data.draft,actor:data.actor,summary:data.summary,opened:Date.now()}
+  const session={identity,box,registrar:user,revision:stored?.revision||null,state:data.state,draft:data.draft,incoming:data.incoming||[],namesakes:data.namesakes||[],actor:data.actor,summary:data.summary,opened:Date.now()}
   if(next!==undefined){
    if(stored&&!identity.temporary)throw Error('사용 중인 반입니다. 현재 학급 비밀번호로 입장하세요.')
    await changeClass(session,pin,next)
@@ -260,8 +262,8 @@ export function classCloud(config,send=fetch){
   const stored=await box.store.read(box.token)
   if(!stored||stored.revision===session.revision)return null
   if((stored.record.alias||'')!==identity.alias)throw Error('기기 연결이 변경되었습니다. 다시 연결하세요.')
-  const {state,draft,actor,summary}=await parseBox(box,stored)
-  return {...session,state,draft,actor,summary,revision:stored.revision}
+  const {state,draft,actor,summary,incoming=[],namesakes=[]}=await parseBox(box,stored)
+  return {...session,state,draft,actor,summary,incoming,namesakes,revision:stored.revision}
  }
  async function editRoom(room,delta,head,cache){
   const slot=cache.get(address(room))
@@ -297,7 +299,7 @@ export function classCloud(config,send=fetch){
   if(draft&&address(draft.state.room)!==slot)throw Error('다른 학급의 중간 저장본입니다.')
   const access=session.access??=await classAccess(box.seed)
   const summary=session.state?roomDelta(session.state,state).summary:'명단 '+state.people.length+'명'
-  const data=await seal({slot,state,draft,notice,actor,summary},assignmentPublicKey,access)
+  const data=await seal({slot,state,draft,notice,actor,summary,incoming:session.incoming||[],namesakes:session.namesakes||[]},assignmentPublicKey,access)
   if(identity.alias)data.alias=identity.alias
   const updated=await box.store.write(box.token,data,revision)
   Object.assign(session,{revision:updated,state,draft,actor,summary})
@@ -403,6 +405,30 @@ export function classCloud(config,send=fetch){
   catch{throw Error('초기화 도중 연결이 끊겼거나 다른 기기에서 변경했습니다. 창을 닫고 저장 현황을 새로고침한 뒤 임시 비밀번호를 다시 발급하세요.')}
   return pin
  }
+ // Route only resolved pairs through each recipient's existing encrypted
+ // mailbox. Keep the teacher's original save time, draft and submission state.
+ // A concurrent write invalidates this snapshot. Never reapply a stale list.
+ async function deliverNotices(scope,items,cache){
+  const incoming=separationNotices(scope,items)
+  const duplicates=duplicateNames(items.flatMap(item=>item.state.people))
+  for(const {room,revision,state} of items){
+   const slot=cache.get(address(room)),notes=incoming.get(room.prev)
+   // Send only identifiers of this classroom's own namesakes. An automatic
+   // duplicate-name flag does not disclose another pupil's identity.
+   const namesakes=state.people.filter(p=>duplicates.has(normName(p))).map(p=>({id:p.id,name:p.name}))
+   if(!slot?.snapshot||JSON.stringify(slot.snapshot.incoming||[])===JSON.stringify(notes)&&
+      JSON.stringify(slot.snapshot.namesakes||[])===JSON.stringify(namesakes))continue
+   const {box,revision:base,snapshot,alias}=slot
+   const access=slot.access??=await classAccess(box.seed)
+   const data={...snapshot,incoming:notes,namesakes}
+   const record=await seal(data,assignmentPublicKey,access)
+   record.submitted=revision
+   if(alias)record.alias=alias
+   const updated=await box.store.write(box.token,record,base)
+   slot.revision=updated
+   slot.snapshot=data
+  }
+ }
  async function readGrade(grouping,head,cache){
   let {rooms,revision}=await readDirectory(grouping,head)
   if(rooms.some(r=>r.reset)){
@@ -437,6 +463,7 @@ export function classCloud(config,send=fetch){
      if(stored.revision!==slot.revision){
       const data=await parseBox(slot.box,stored,head.privateKey)
       slot.alias=stored.record.alias||''
+      slot.snapshot=data
       slot.state=data.state
       slot.draft=!!data.draft&&!data.draft.submittedByHead
       slot.notice=data.notice||''
@@ -456,6 +483,10 @@ export function classCloud(config,send=fetch){
    const sealed=await seal({slot:group(grouping),rooms:[...rooms,...checked]},assignmentPublicKey)
    try{await directory(grouping).write(head.token,sealed,revision)}
    catch(e){if(!e.conflict)throw e}
+  }
+  if(!discoveryError&&!failures.length){
+   try{await deliverNotices(grouping,results,cache)}
+   catch(e){discoveryError=e.conflict?'학급 수정 중 · 다른 반 분리 알림을 다시 확인합니다.':'다른 반 분리 알림 대기 · '+e.message}
   }
   let progress={}
   try{progress=await progressList(grouping,head)}catch{discoveryError+=' 진행 현황을 불러오지 못했습니다.'}

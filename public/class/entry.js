@@ -161,9 +161,9 @@ export function removeRule(state,i){
 }
 
 const grade=p=>compact(p.grade).replace(/학년$/,'').replace(/^0+(?=\d)/,'')
-export function resolveApart(state,apply=true){
+function matchReferences(people){
  const pending=[],extra=[],grades=new Map()
- for(const p of state.people){
+ for(const p of people){
   const g=grade(p)
   if(!grades.has(g))grades.set(g,{rooms:new Map(),names:new Map()})
   const {rooms,names}=grades.get(g)
@@ -172,7 +172,7 @@ export function resolveApart(state,apply=true){
    map.get(key).push(p)
   }
  }
- for(const p of state.people)for(const same of [false,true])for(const ref of p[same?'togetherRefs':'apartRefs']||[]){
+ for(const p of people)for(const same of [false,true])for(const ref of p[same?'togetherRefs':'apartRefs']||[]){
   if(!validRef(ref,same))throw Error('다른 반 조건의 이름이나 반과 번호를 확인하세요.')
   const {rooms,names}=grades.get(grade(p))
   const key=ref.match(/^(\d+)반 (.+)$/)
@@ -181,6 +181,11 @@ export function resolveApart(state,apply=true){
   if(matches.length===1)extra.push({a:p.id,b:matches[0].id,same,fromClass:true})
   else pending.push({id:p.id,ref,same,matches:matches.map(q=>q.id)})
  }
+ return {pending,extra}
+}
+
+export function resolveApart(state,apply=true){
+ const {pending,extra}=matchReferences(state.people)
  if(!apply)return pending
  const manual=state.rules.filter(r=>!r.fromClass)
  state.rules=extra.length?mergeRules(state.people,manual,extra):manual
@@ -198,4 +203,37 @@ export function chooseReference(state,request,id){
  if(!/^(?:[1-9]|1[0-2])반 [1-9]\d*번$/.test(value)||identify(state.people.filter(v=>grade(v)===grade(p)),value).length!==1)throw Error('선택한 학생의 출신 반과 번호를 확인하세요.')
  p[prop]=[...new Set(p[prop].map(term=>term===ref?value:term))]
  resolveApart(state)
+}
+
+// Only the grade session can see both rosters. Render the other end of an
+// explicit separation as a read-only notice, never as a second teacher rule.
+// Classroom-local IDs can repeat, so index the combined view independently.
+export function separationNotices(scope,items){
+ const people=[],byRoom=new Map()
+ for(const {room,state} of items){
+  if(room.year!==scope.year||room.grade!==scope.grade||byRoom.has(room.prev))throw Error('수합할 학년도와 학급을 확인하세요.')
+  byRoom.set(room.prev,[])
+  for(const p of state.people){
+   if(grade(p)!==scope.grade||String(parseInt(p.prev))!==room.prev)throw Error('학생의 출신 반을 확인하세요.')
+   people.push({id:people.length,local:p.id,grade:scope.grade,prev:room.prev,
+    name:p.name,num:p.num,apartRefs:p.apartRefs})
+  }
+ }
+ const sent=new Set()
+ for(const {a,b} of matchReferences(people).extra){
+  const key=a+'/'+b
+  if(sent.has(key))continue
+  sent.add(key)
+  const source=people[a],target=people[b]
+  byRoom.get(target.prev).push({id:target.local,name:target.name,num:target.num,
+   from:source.prev,peer:source.name,number:source.num})
+ }
+ for(const list of byRoom.values())list.sort((a,b)=>a.id-b.id||a.from-b.from||a.number.localeCompare(b.number,'ko',{numeric:true})||a.peer.localeCompare(b.peer))
+ return byRoom
+}
+
+export function receivedPeers(notices,p){
+ if(!p)return []
+ return (notices||[]).filter(n=>n.id===p.id&&compact(n.name)===compact(p.name)&&no(n.num)===no(p.num))
+  .map(n=>shortName({prev:n.from,num:n.number,name:n.peer}))
 }

@@ -100,6 +100,7 @@ export function teacherDrafts({modal,manual,getState,getTab,onSave,onSettled,sch
    for(const el of all('.record input[id],.record select[id]'))if(el.id in data.values)el.value=data.values[el.id]
    for(const el of all('.record [name=flag]'))el.checked=data.flags.includes(el.value)
    for(const el of all('.record [data-list]'))manual.hint(el)
+   manual.showReceived()
   }
   if(data?.kind==='ranking')ranking(data)
   update()

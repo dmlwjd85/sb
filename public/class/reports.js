@@ -1,4 +1,4 @@
-import {stats,headCount,tags,inspect,rosterNumbers} from './engine.js'
+import {duplicateNames,normName,stats,headCount,tags,inspect,rosterNumbers} from './engine.js'
 import {resolveApart} from './entry.js'
 
 // Show unresolved cross-class links on previews without changing the solver.
@@ -23,11 +23,7 @@ export function breakdown(s,data=inspect(s,s.plans[s.active])){
  const all=stats(active.flat())
  const both=[...summary,{...all,total:s.people.length,out:summary.reduce((n,b)=>n+b.out,0)}]
  const overview=[['반','명단','전출 예정','배정 인원','남','여','미입력','남 비율','여 비율','평균 점수'],...both.map((b,i)=>[i===s.k?'전체':label(i+1),b.total,b.out,b.n,b.m,b.f,b.u,pct(b.m,b.n),pct(b.f,b.n),decimal(b.avg)])]
- const names=new Map()
- for(const p of s.people){
-  const key=p.name.replace(/\s/g,'')
-  names.set(key,(names.get(key)||0)+1)
- }
+ const names=duplicateNames(s.people)
  const section=(title,rows,key)=>({title,key,rows:rows.map(([name,test,includeOut])=>{
   const counts=(includeOut?groups:active).map(g=>g.filter(test).length)
   return [name,...counts,counts.reduce((a,b)=>a+b,0),Math.max(...counts)-Math.min(...counts)]
@@ -42,7 +38,7 @@ export function breakdown(s,data=inspect(s,s.plans[s.active])){
   ])]:[]),
   section('지정과 관계 조건 · 전출 포함',[
    ['지정 반',p=>p.fixed,true],['부장님 반 지정',p=>p.lead,true],['이동 고정',p=>s.locks[s.active]?.[p.id],true],
-   ['함께 배정',p=>together.has(p.id),true],['분리 배정',p=>apart.has(p.id),true],['동명이인',p=>names.get(p.name.replace(/\s/g,''))>1,true]
+   ['함께 배정',p=>together.has(p.id),true],['분리 배정',p=>apart.has(p.id),true],['동명이인',p=>names.has(normName(p)),true]
   ]),byClass('prev','기존 반별 분산'),byClass('past','5학년 때 반별 분산')
  ].filter(g=>g.rows.length)
  const header=['인원',...titles(s.k),'합계','최대차']

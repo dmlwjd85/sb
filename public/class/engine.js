@@ -78,7 +78,24 @@ export function tables(rows){
  const left=heads.map((x,i)=>i===0?0:Math.max(heads[i-1]+1,x-heads[0]))
  return left.map((n,i)=>infer(rows,top.header,n,left[i+1]))
 }
-export const normName=p=>norm(p.name)
+// Group Korean pupils by given name for balancing only. Roster lookups,
+// teacher-entered references and identity checks still use the full name.
+export function normName(p){
+ const name=norm(clean(p.name).normalize('NFC'))
+ if(!/^[가-힣]{2,}$/.test(name))return name
+ const compound=/^(남궁|황보|제갈|사공|서문|독고|동방|어금|망절|황목|선우)/.test(name)
+ const spaced=/^[가-힣]{2}\s+[가-힣]$/.test(clean(p.name).normalize('NFC'))
+ return name.slice(compound&&(name.length>=4||spaced)?2:1)
+}
+export function duplicateNames(people){
+ const seen=new Set(),duplicates=new Set()
+ for(const p of people){
+  const key=normName(p)
+  if(seen.has(key))duplicates.add(key)
+  seen.add(key)
+ }
+ return duplicates
+}
 export function flags(read){
  const has=k=>!['','0','×','✗','해당무','x','×','✕','아님','해당없음','무','없음','없','아니오','아니요','n','false','no','미해당'].includes(norm(read(k)))
  const selected=new Set(Object.keys(tags).filter(has))

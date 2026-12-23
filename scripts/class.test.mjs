@@ -1031,3 +1031,72 @@ test('양쪽에서 이름으로 입력한 조건도 부장이 삭제하면 재�
  assert.deepEqual(grade.people[0].apartRefs,[])
  assert.deepEqual(grade.people[3].apartRefs,[])
 })
+
+import {normName,duplicateNames} from '../public/class/engine.js'
+import {receivedPeers,separationNotices} from '../public/class/entry.js'
+test('성씨가 달라도 이름이 같으면 동명이인 표시, 분리, 수동 이동 검사와 통계에 반영한다',()=>{
+ const s=fixture(3,18,0)
+ s.people[0].name='김민준'
+ s.people[1].name='이 민준'
+ s.people[2].name='박봄'
+ s.people[3].name='최봄'
+ s.people[4].name='남궁가을'
+ s.people[9].name='유가을'
+ assert.deepEqual([...duplicateNames(s.people)].sort(),['민준','봄','가을'].sort())
+ assert.equal(normName({name:'Ada Park'}),'adapark')
+ assert.equal(normName({name:'남궁 민'}),normName({name:'김민'}))
+ const plan=allocate(s)
+ for(const [a,b] of [[1,2],[3,4],[5,10]])assert.notEqual(plan[a],plan[b])
+ s.plans=[plan];s.locks=[{}];s.active=0
+ assert.throws(()=>editPlacement(s,1,plan[2]),/동명이인/)
+ const row=breakdown(s).sections.flatMap(section=>section.rows).find(([label])=>label==='동명이인')
+ assert.equal(row.at(-2),6)
+ const moved={...plan,1:plan[2]}
+ assert.ok(inspect(s,moved).conflicts.some(text=>text.includes('동명이인')))
+ s.balance.names=false
+ assert.ok(!inspect(s,moved).conflicts.some(text=>text.includes('동명이인')))
+})
+test('받은 분리 요청은 상대 반·번호·성명만 표시하고 편집 가능한 역방향 조건을 만들지 않는다',()=>{
+ const {grade,first,second}=syncRooms()
+ const a=first.people[0],b=second.people[1]
+ a.name='박민수';a.apartRefs=['김봄','2반 2번'];a.note='개인 메모';a.tags=['support']
+ b.name='김봄'
+ second.people[2].name='이봄'
+ const rooms=[second,first].map(state=>({state,room:state.room}))
+ const before=structuredClone(rooms)
+ const notes=separationNotices(grade.source,rooms)
+ assert.deepEqual(rooms,before)
+ assert.deepEqual(notes.get('1'),[])
+ assert.equal(notes.get('2').length,1)
+ assert.deepEqual(receivedPeers(notes.get('2'),b),['1반 1번 박민수'])
+ assert.deepEqual(receivedPeers(notes.get('2'),second.people[2]),[])
+ assert.deepEqual(receivedPeers(notes.get('2'),{...b,num:'9'}),[])
+ assert.doesNotMatch(JSON.stringify(notes.get('2')),/개인 메모|support|이봄/)
+ a.apartRefs=[]
+ assert.deepEqual(separationNotices(grade.source,rooms).get('2'),[])
+})
+test('분리 요청은 성까지 같은 학생이 여럿이면 선택 전까지 두 반 모두 보류한다',()=>{
+ const {grade,first,second}=syncRooms()
+ const third=structuredClone(second)
+ third.room.prev='3';third.people.forEach(p=>p.prev='3')
+ first.people[1].apartRefs=[second.people[0].name]
+ const items=[first,second,third].map(state=>({room:state.room,state}))
+ assert.deepEqual([...separationNotices(grade.source,items).values()],[[],[],[]])
+ first.people[1].apartRefs=['3반 1번']
+ const notes=separationNotices(grade.source,items)
+ assert.equal(notes.get('3').length,1)
+ assert.equal(notes.get('2').length,0)
+ assert.throws(()=>separationNotices({...grade.source,year:'2027'},items),/학년/)
+ third.people[0].grade='4'
+ assert.throws(()=>separationNotices(grade.source,items),/출신 반/)
+})
+test('받은 요청 연습에서 다른 반의 요청과 다른 성씨의 동명이인을 직접 확인하고 배정한다',()=>{
+ const lab=practiceSession(practiceInit,220,false,true),draft=lab.teacher()
+ assert.deepEqual(receivedPeers(lab.incoming,draft.people[0]),['2반 1번 신서현'])
+ assert.equal(practiceSession(practiceInit).incoming.length,0)
+ const s=lab.receive(draft),plan=allocate(s)
+ const assigned=name=>plan[s.people.find(p=>p.name===name).id]
+ assert.notEqual(assigned('김지우'),assigned('신서현'))
+ assert.notEqual(assigned('강서준'),assigned('이서준'))
+ assert.deepEqual(inspect(s,plan).issues,[])
+})
