@@ -1,3 +1,4 @@
+import {checkSheetNames} from './template-labels.js'
 import {grid,put,at} from './template-map.js'
 
 const encoder=new TextEncoder(),decoder=new TextDecoder('utf-8',{fatal:true})
@@ -43,7 +44,11 @@ function parseSheet(X,doc,name,strings){
    if(!ref||cell.localName!=='c')continue
    const c=X.utils.decode_cell(ref).c+1
    const text=excelText(cell,strings)
-   put(g,r,c,text,!!one(cell,'f')||g.protected)
+   const locked=!!one(cell,'f')||g.protected
+   put(g,r,c,text,locked)
+   // Merged headings may be updated at the anchor, never in the other
+   // cells in the span. Formulas and protected cells are not candidates.
+   if(!locked&&r<=60&&text&&['s','inlineStr','str'].includes(attr(cell,'t'))&&at(g,r,c))at(g,r,c).caption=text
   }
  }
  let merged=0
@@ -57,6 +62,7 @@ function parseSheet(X,doc,name,strings){
    if(!cell)continue
    cell.locked=true
    if(r===s.r+1&&c===s.c+1)Object.assign(cell,{down,across})
+   else delete cell.caption
   }
  }
  return g
@@ -130,6 +136,58 @@ function writeSheet(X,files,path,edits,styles){
  for(const f of all(doc,'f'))one(f.parentNode,'v')?.remove()
  saveXml(files,path,doc)
 }
+
+// Replace exact sheet qualifiers, including escaped apostrophes. Text in
+// ordinary string literals (e.g. an IF message) is not a worksheet reference.
+export function renameReferences(expression,renames){
+ const replace=title=>renames.get(title.toLowerCase())??title
+ return expression.replace(/"(?:[^"]|"")*"|('(?:[^']|'')+'|[\p{L}\p{N}\p{M}_.:]+)!/gu,(match,ref)=>{
+  if(!ref)return match
+  const name=ref.startsWith("'")?ref.slice(1,-1).replaceAll("''","'"):ref
+  if(name.includes('['))return match
+  const next=name.split(':').map(replace).join(':')
+  return name===next?match:"'"+next.replaceAll("'","''")+"'!"
+ })
+}
+
+function renameSheets(files,book,jobs){
+ const renames=new Map(jobs.filter(v=>v.rename).map(v=>[v.grid.name,v.rename]))
+ if(!renames.size)return
+ const sheets=all(book,'sheet')
+ checkSheetNames(sheets.map(n=>attr(n,'name')),renames)
+ const names=new Map([...renames].map(([a,b])=>[a.toLowerCase(),b]))
+ for(const node of sheets){
+  const name=attr(node,'name')
+  if(renames.has(name))node.setAttribute('name',renames.get(name))
+ }
+ for(const n of all(book,'definedName'))n.textContent=renameReferences(n.textContent,names)
+ // Formulas can also live in a summary or hidden sheet, validation, tables
+ // and charts. Leave XML parts with no affected references untouched.
+ for(const path of Object.keys(files)){
+  if(!/^xl\/(?:worksheets|charts|tables|pivotCache)\/[^/]+\.xml$/.test(path)&&path!=='docProps/app.xml')continue
+  const doc=xml(files,path)
+  let changed=false
+  for(const node of all(doc,'*')){
+   const tag=node.localName
+   if(['f','formula','formula1','formula2','calculatedColumnFormula','totalsRowFormula'].includes(tag)&&!node.children.length){
+    const next=renameReferences(node.textContent,names)
+    if(next!==node.textContent){
+     node.textContent=next
+     if(tag==='f'&&node.parentNode.localName==='c')one(node.parentNode,'v')?.remove()
+     changed=true
+    }
+   }else if(tag==='hyperlink'&&attr(node,'location')){
+    const next=renameReferences(attr(node,'location'),names)
+    if(next!==attr(node,'location')){node.setAttribute('location',next);changed=true}
+   }else if(tag==='worksheetSource'&&renames.has(attr(node,'sheet'))){
+    node.setAttribute('sheet',renames.get(attr(node,'sheet')));changed=true
+   }else if(tag==='lpstr'&&node.parentNode?.parentNode?.localName==='TitlesOfParts'&&renames.has(node.textContent)){
+    node.textContent=renames.get(node.textContent);changed=true
+   }
+  }
+  if(changed)saveXml(files,path,doc)
+ }
+}
 export function excelTemplate(X,source){
  const bookPath='xl/workbook.xml'
  const book=xml(source,bookPath)
@@ -146,11 +204,14 @@ export function excelTemplate(X,source){
   const parsed=parseSheet(X,xml(source,path),attr(sheet,'name'),strings)
   if(parsed?.height)grids.push(Object.assign(parsed,{path}))
  }
- return {grids,ext:'xlsx',write(jobs){
+ const sheetNames=all(book,'sheet').map(n=>attr(n,'name'))
+ const structureLocked=['1','true'].includes(attr(one(book,'workbookProtection'),'lockStructure'))
+ return {grids,ext:'xlsx',sheetNames,structureLocked,write(jobs){
   const files={...source},styles=excelRed(files)
   for(const {grid,edits} of jobs)writeSheet(X,files,grid.path,edits,styles)
   styles.save()
   const doc=xml(files,bookPath)
+  if(!structureLocked)renameSheets(files,doc,jobs)
   let calc=one(doc,'calcPr')
   if(!calc){
    calc=element(doc.documentElement,'calcPr')

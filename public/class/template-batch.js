@@ -1,3 +1,4 @@
+import {withLabels} from './template-labels.js'
 import {destinations,rosters,roomOf,prepare} from './template-map.js'
 
 // A one-room form with no room specified must not silently export just class 1.
@@ -13,12 +14,16 @@ export function defaultScope(s,doc,g,base,space,slots){
 
 const suffix=scope=>scope==='bundle'?'반별':Number(scope)?scope+'반':'전체'
 export function completedName(doc,o){
+ if(doc.outputBase)return doc.outputBase+(o.scope==='bundle'?'_반별.zip':'.'+doc.ext)
  return doc.base+'_'+suffix(o.scope)+'_작성완료.'+(o.scope==='bundle'?'zip':doc.ext)
 }
 
 function* outputFiles(doc,plan,o){
  if(o.scope==='bundle'){
-  for(const job of plan.jobs)yield [job.room+'반_'+doc.base+'.'+doc.ext,doc.write([job])]
+  for(const job of plan.jobs){
+   const base=doc.outputRooms?.get(job.room)??(job.room+'반_'+doc.base)
+   yield [base+'.'+doc.ext,doc.write([job])]
+  }
  }else yield [completedName(doc,o),doc.write(plan.jobs)]
 }
 
@@ -36,7 +41,7 @@ export function singleOutput(doc,plan,o,codec){
 
 // Keep only a File and per-file settings between previews. Re-open and check
 // each form against the same assignment before adding it to the archive.
-export async function batchOutput(s,entries,read,codec,progress){
+export async function batchOutput(s,entries,read,codec,progress,approved=new Map()){
  const files=Object.create(null),failures=[]
  let total=0,completed=0
  for(const [i,entry] of entries.entries()){
@@ -49,9 +54,10 @@ export async function batchOutput(s,entries,read,codec,progress){
    if(plan.changed&&!entry.confirmed)throw Error('기존 값 덮어쓰기 확인이 필요합니다.')
    // Commit all rooms from this source together. A failed write must not
    // leave a partial class list in the ZIP.
+   const output=withLabels(doc,plan,approved.get(entry))
    const parts=[]
    let size=0
-   for(const [name,bytes] of outputFiles(doc,plan,o)){
+   for(const [name,bytes] of outputFiles(output.doc,output.plan,o)){
     size+=bytes.length
     if(total+size>limit)throw Error('묶음 용량을 넘었습니다. 이 파일은 따로 받아 주세요.')
     parts.push([name,bytes])
