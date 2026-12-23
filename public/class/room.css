@@ -1,14 +1,13 @@
-@font-face{font-family:Register;src:url(vendor/serif.woff) format("woff");font-weight:700;font-display:swap}
 :root{--green:#214c40;--line:#dfddd2;--muted:#706f65;--bg:#edf1e9;color:#263a33;background:#f6f4ed}
 body{background:linear-gradient(90deg,#efe9da35,transparent 22%,transparent 78%,#efe9da35);min-height:100dvh}
 header{background:#fffdf7;border-color:#d8d3c4}
 .bar{height:70px}
-.brand,h1,.hero h2,.roles b{font-family:Register,Pre,serif;font-weight:700;letter-spacing:-.045em;color:#203f35}
+.brand,h1,.hero h2,.roles b{font-family:Pre,sans-serif;font-weight:810;letter-spacing:-.04em;color:#203f35}
 .brand{font-size:23px}
 .brand img{width:36px}
 nav{gap:24px}
 nav button{color:#656e65;gap:8px;font-weight:540}
-nav button span,nav .current span{width:auto;display:inline;font-family:Georgia,serif;background:none;color:#a98653;font-size:16px;font-weight:400}
+nav button span,nav .current span{width:auto;display:inline;font-variant-numeric:tabular-nums;background:none;color:#96632e;font-size:15px;font-weight:760}
 nav button span:before{content:"0"}
 nav button.current{color:#154738;font-weight:740}
 nav button.current:after{background:#234d40;height:2px}
@@ -177,7 +176,7 @@ body[data-role=home]{display:flex;flex-direction:column;min-height:100dvh;paddin
 .door{width:100%;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:clamp(12px,1.4vw,21px);padding:clamp(19px,1.9vw,27px) clamp(16px,1.7vw,23px);text-align:left;white-space:normal;background:#f0f5ee;border:1px solid #ccdace;border-radius:10px;color:#1b4b38;word-break:keep-all}
 .door:last-child{color:#674720;background:#fbf6ea;border-color:#e7d9be}
 .door:hover,.door:focus-visible{border-color:currentColor;box-shadow:0 3px 9px #5a481a0c}
-.door b{display:block;font-family:Register,Pre,serif;letter-spacing:-.04em;font-size:clamp(20px,1.7vw,24px);line-height:1.45}
+.door b{display:block;font-weight:800;letter-spacing:-.035em;font-size:clamp(20px,1.7vw,24px);line-height:1.45}
 .door small{display:block;margin-top:6px;font-weight:480;color:#4d5e53;line-height:1.6;font-size:15px}
 .door:last-child small{color:#695f50}
 .door-icon{display:grid;place-items:center;width:46px;height:46px;background:#245342;color:white;border-radius:50%}

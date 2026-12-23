@@ -47,7 +47,7 @@ npm run preview
 - 성별, 점수, 이전 반과 학생 특성 분산은 가능한 범위에서 균형을 맞춥니다. 자동 조정은 학생 카드를 누르고 이동할 반을 선택한 뒤 ‘다른 학생 자동 조정’을 고르세요.
 - 반 상단의 ‘＋ 추가’에 놓으면 한 명만 옮깁니다. 정원을 넘겨도 배정을 유지하고 초과 인원을 표시합니다. 다른 반 학생 위에 놓으면 두 학생만 교체합니다. 직접 옮긴 학생은 해당 배정안에서 고정되며 카드를 눌러 고정을 해제할 수 있습니다.
 - 학급별 시트는 이름이 ‘1반’처럼 끝나면 자동으로 선택합니다. 다른 표는 불러오기 화면에서 시트와 제목 행, 학생 범위, 열을 확인합니다. 파일당 최대 24MB, 한 작업당 최대 3,000명입니다.
-- `node scripts/class.test.mjs`로 형식 인식과 배정 규칙을 확인합니다. 엑셀 파일은 SheetJS CE 0.20.3, 글꼴은 Pretendard Variable 1.3.9를 사용합니다. 원본 라이선스는 `public/class/vendor/`에 있습니다.
+- `node scripts/class.test.mjs`로 형식 인식과 배정 규칙을 확인합니다. 엑셀 파일은 SheetJS CE 0.20.3, 본문은 Pretendard Variable 1.3.9를 사용합니다. 대문 로고는 [Bagel Fat One](https://github.com/google/fonts/tree/main/ofl/bagelfatone)에서 제목에 필요한 글자만 담은 웹폰트를 사용합니다. 원본 라이선스는 `public/class/vendor/`에 있습니다.
 
 ### 가상 학생으로 연습하기
 

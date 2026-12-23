@@ -1,12 +1,13 @@
+@font-face{font-family:Pre;src:url(vendor/pretendard.woff2) format("woff2");font-weight:100 900;font-display:swap}
 *{box-sizing:border-box}
-:root{font-family:Pretendard,"Malgun Gothic",system-ui,sans-serif;color:#183f38;background:#f4f3ed;font-size:16px}
+:root{font-family:Pre,"Malgun Gothic",system-ui,sans-serif;color:#183f38;background:#f4f3ed;font-size:16px}
 body{margin:0;min-height:100vh;background:linear-gradient(#163f37 0 206px,transparent 206px)}
 header{height:72px;max-width:1080px;margin:auto;display:flex;align-items:center;justify-content:space-between;padding:0 5%;color:#d1e4de;font-size:14px}
 a{color:inherit;text-underline-offset:4px}
-header a{display:flex;align-items:center;color:white;font-size:18px;font-weight:750;gap:10px;text-decoration:none}
+header a{display:flex;letter-spacing:-.03em;align-items:center;color:white;font-size:18px;font-weight:750;gap:10px;text-decoration:none}
 img{width:32px}
 main{margin:clamp(14px,5vh,52px) auto 18px;background:#fffefa;max-width:min(500px,94%);border-radius:17px;padding:clamp(20px,5vw,38px);box-shadow:0 8px 32px #183f3815;border:1px solid #dfdfd4}
-h1{font-size:28px;letter-spacing:-.04em;margin:2px 0 20px}
+h1{font-weight:820;font-size:28px;letter-spacing:-.04em;margin:2px 0 20px}
 p,footer{font-size:14px;color:#556960;line-height:1.65;word-break:keep-all}
 p.eyebrow{margin:0;color:#92612d;font-weight:750}
 label{display:block;font-size:14px;font-weight:680;margin:16px 0 0}
