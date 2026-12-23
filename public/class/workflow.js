@@ -169,7 +169,7 @@ export function roomEditor(state,room){
  const people=state.people.filter(p=>roomName(p)===roomName(room))
  const ids=new Set(people.map(p=>p.id))
  const rules=state.rules.filter(r=>ids.has(r.a)&&ids.has(r.b))
- return {room,people,rules,k:state.k,plans:[],lastId:Math.max(0,...state.people.map(p=>p.id))}
+ return {room,people,rules,criteria:state.criteria,k:state.k,plans:[],lastId:Math.max(0,...state.people.map(p=>p.id))}
 }
 
 export function updateRoom(state,room,rows,rules){

@@ -1,6 +1,7 @@
 import {planContext} from './plan-settings.js'
 import {dimensions,measurements,markedForHead} from './criteria.js'
-export const tags={multi:'다문화',special:'특수교육 대상',high:'생활지도 필요 상',mid:'생활지도 필요 중',support:'학습 지원',model:'모범 행동',soccer:'축구',volley:'배구',out:'전출 예정'}
+import {distributedTraits,tags} from './traits.js'
+export {tags}
 const basics={name:'이름',sex:'성별',grade:'학년',prev:'기존 반',num:'번호',score:'점수',rank:'학급 순위(석차)',past:'5학년 때 반',note:'메모'}
 export const fields={...basics,...tags,life:'생활지도 등급',sport:'운동부',labels:'특성 묶음',apart:'떨어뜨릴 학생',together:'같이 둘 학생',fixed:'지정 반'}
 export const clean=v=>String(v??'').trim()
@@ -142,7 +143,8 @@ export function stats(list){
  const scored=list.filter(p=>p.score!==null)
  return {n:list.length,m,f,u:list.length-m-f,avg:scored.length?scored.reduce((a,p)=>a+p.score,0)/scored.length:null}
 }
-function allRules({people,k,rules,balance,planRules=[]}){
+function allRules({people,k,rules,balance,criteria,planRules=[]}){
+ const enabled=distributedTraits(criteria,balance)
  const list=[...rules,...planRules]
  const names=new Map(),soccer=[],volley=[]
  for(const p of people){
@@ -154,8 +156,8 @@ function allRules({people,k,rules,balance,planRules=[]}){
    for(const a of matches)list.push({a,b:p.id,same:false,reason:'동명이인'})
    matches.push(p.id)
   }
-  if(p.tags?.includes('soccer'))soccer.push(p.id)
-  if(p.tags?.includes('volley'))volley.push(p.id)
+  if(enabled.includes('soccer')&&p.tags?.includes('soccer'))soccer.push(p.id)
+  if(enabled.includes('volley')&&p.tags?.includes('volley'))volley.push(p.id)
  }
  if(balance.ignoreOut){
   const departing=people.filter(p=>!headCount(p,balance))
@@ -264,6 +266,7 @@ export function allocate(state,prior=null,movePenalty=120){
  for(const r of rules)if(r.same)parents.set(find(r.a),find(r.b))
  const map=new Map()
  const columns=dimensions(state.criteria,active,balance)
+ const enabled=distributedTraits(state.criteria,balance)
  const factor=1/Math.max(1,Math.sqrt(columns.length/3))
  const weights={t:7,p:columns.length?8:1,h:columns.length?4:1,d:5*factor,v:3*factor,a:2*factor}
  const global=stats(active),mean=active.length/k
@@ -286,10 +289,7 @@ export function allocate(state,prior=null,movePenalty=120){
   measurements(columns,p,inc)
   if(balance.prev&&p.prev)inc('p'+norm(p.prev).replace(/반$/,''))
   if(balance.past&&p.past&&(!balance.prev||p.past!==p.prev))inc('h'+norm(p.past).replace(/반$/,''))
-  for(const tag of p.tags||[]){
-   if(tag==='out')continue
-   if(['soccer','volley'].includes(tag)?balance.sport!=='none':balance.tags)inc('t'+tag)
-  }
+  for(const tag of p.tags||[])if(enabled.includes(tag))inc('t'+tag)
  }
  for(const {a,b,same,reason} of rules)if(!same){
   const x=map.get(find(a)),y=map.get(find(b))
@@ -426,8 +426,9 @@ export function rebalance(state,prior,pins,id,to){
  if(!inspect(locked,candidate).issues.length)return candidate
  let best,bestCost=Infinity
  const extra=dimensions(state.criteria,state.people.filter(p=>headCount(p,balance)),balance)
- const categories=p=>new Set([...extra.filter(x=>p.marks?.[x.key]).map(x=>x.key+'-'+p.marks[x.key]),...(balance.tags?p.tags.filter(k=>!['soccer','volley','out'].includes(k)):[]),
-   ...(balance.sport!=='none'?p.tags.filter(k=>k==='soccer'||k==='volley'):[]),
+ const enabled=distributedTraits(state.criteria,balance)
+ const categories=p=>new Set([...extra.filter(x=>p.marks?.[x.key]).map(x=>x.key+'-'+p.marks[x.key]),
+   ...p.tags.filter(key=>enabled.includes(key)),
    ...(balance.prev&&p.prev?['prev'+p.prev]:[]),...(balance.past&&p.past?['past'+p.past]:[])])
  const keys=categories(source)
  for(const q of people){

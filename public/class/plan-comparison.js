@@ -1,3 +1,4 @@
+import {distributedTraits,tags,traitKeys} from './traits.js'
 import {headCount,performance} from './engine.js'
 import {groupFor,missingStudents,planLabel,planNumber,savedCounts} from './plan-sets.js'
 import {applySettings} from './plan-settings.js'
@@ -70,12 +71,14 @@ function comparisonTable(items,title,rows,mode=''){
 function panel(title,body,cls=''){
  return '<section class="cmp-panel '+cls+'"><h3>'+title+'</h3>'+body+'</section>'
 }
+const spreadKeys=c=>c.traits??distributedTraits(null,c)
+const spreadList=c=>spreadKeys(c).map(k=>tags[k]).join(', ')||'없음'
 const basics=[
  ['반별 정원',c=>c.cap?people(c.cap):'자동'],
  ['부장님 반',c=>c.head?c.head+'반':'미지정'],
  ['남녀 균형',c=>yes(c.sex)],['성적 균형',c=>yes(c.score)],
  ['기존 반 분산',c=>yes(c.prev)],['5학년 반 분산',c=>yes(c.past)],
- ['학생 특성 분산',c=>yes(c.tags)],['동명이인 분리',c=>yes(c.names)],
+ ['학생 특성 분산',c=>spreadKeys(c).length+'개'],['동명이인 분리',c=>yes(c.names)],
  ['전출 예정',c=>c.ignoreOut?'별도 계산':'인원 포함'],
  ['축구·배구',c=>sport[c.sport]],
  ['분류 방식',c=>c.advanced?'세부분류':'기본 체크']
@@ -87,6 +90,7 @@ const specific=[
  ['이동 고정',c=>people(c.pins)],['순위 입력',c=>people(c.ranked)],['원점수만 입력',c=>people(c.scored)]
 ]
 function conditions(items,rows){
+ if(!rows.length)return ''
  return comparisonTable(items,'조건',rows.map(([name,value])=>[name,v=>value(v.conditions)]),'cmp-settings')
 }
 function summary(items){
@@ -140,6 +144,7 @@ function conditionDetail(items){
   const c=v.conditions
   const fields=c.axes.length?c.axes.map(esc).join(', '):'없음'
   const diff=[...basics,...specific].filter(([,read])=>read(c)!==read(v.current)).map(([name,read])=>esc(name)+' '+esc(read(c))+' → '+esc(read(v.current)))
+  if(spreadList(c)!==spreadList(v.current))diff.push('학생 특성 변경 → '+spreadList(v.current))
   if(c.axes.join('\n')!==v.current.axes.join('\n'))diff.push('분류 항목 변경')
   if(c.total!==v.current.total)diff.push('명단 '+c.total+'명 → '+v.current.total+'명')
   if(c.assigned!==v.current.assigned)diff.push('배정 인원 '+c.assigned+'명 → '+v.current.assigned+'명')
@@ -147,9 +152,11 @@ function conditionDetail(items){
    '<p>'+(v.recorded?'자동 배정 당시 조건':'이전 저장본의 조건')+'</p><p>분류 항목 · '+fields+'</p>'+
    (v.recorded&&diff.length?'<p class="cmp-changes">계산 후 변경<br>'+diff.join('<br>')+'</p>':'')+'</div>'
  }).join('')
+ const traits=traitKeys.filter(key=>items.some(v=>spreadKeys(v.conditions).includes(key)))
+ const detail=traits.length?comparisonTable(items,'학생 특성',traits.map(key=>[tags[key],v=>spreadKeys(v.conditions).includes(key)?'분산':'—']),'cmp-settings'):''
  return '<div class="cmp-overview cmp-detail">'+panel('학급과 균형',conditions(items,basics))+
   panel('지정과 관계',conditions(items,specific))+
-  panel('조건 기록',metadata+'<p class="cmp-caption">학생 수는 항목별로 중복될 수 있습니다. 함께·분리 조건은 두 학생을 한 쌍으로 셉니다. 성적은 배정 인원 기준입니다.</p>')+'</div>'
+  panel('조건 기록',detail+metadata+'<p class="cmp-caption">학생 수는 항목별로 중복될 수 있습니다. 함께·분리 조건은 두 학생을 한 쌍으로 셉니다. 성적은 배정 인원 기준입니다.</p>')+'</div>'
 }
 function distribution(items,selected){
  if(items.some(v=>v.warning))return conditionDetail(items)

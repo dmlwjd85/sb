@@ -1,3 +1,4 @@
+import {visibleTags} from './traits.js'
 import {departing,originalOrder,rosterNumbers,tags} from './engine.js'
 import {captions} from './criteria.js'
 import {cell,column,formula,formFile} from './form-xlsx.js'
@@ -10,7 +11,7 @@ const count=(rows,sex)=>rows.filter(v=>v.p.sex===sex).length
 export const textFor=(s,p,opts)=>{
  const notes=departing(p)?[tags.out]:[]
  if(opts.traits){
-  notes.push(...p.tags.filter(key=>key!=='out').map(key=>tags[key]),...captions(s.criteria,p))
+  notes.push(...visibleTags(s.criteria,p.tags).filter(key=>key!=='out').map(key=>tags[key]),...captions(s.criteria,p))
  }
  if(opts.notes&&p.note?.trim())notes.push(p.note.trim())
  return [...new Set(notes)].join(' · ')

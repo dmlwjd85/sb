@@ -1,9 +1,10 @@
+import {visibleTags} from './traits.js'
 import {keyOf,sexOf,scoreOf,tags,flags} from './engine.js'
 import {parts} from './entry.js'
 
 // Parse the whole clipboard before editing any cell. Only touch columns that
 // were actually supplied, so pasting scores never clears the rest of a row.
-export function quickRows(text,target='name',room={}){
+export function quickRows(text,target='name',room={},rubric){
  const lines=text.replace(/\r\n?/g,'\n').replace(/\n+$/,'').split('\n')
  if(!lines.some(v=>v.trim()))return []
  const commaNames=!text.includes('\t')&&target==='name'&&/[,，]/.test(text)
@@ -50,7 +51,7 @@ export function quickRows(text,target='name',room={}){
   }
   if(values.score&&scoreOf(values.score)===null)fail('점수는 숫자로 입력하세요.')
   if(hasTags){
-   values.tags=flags(k=>values[k]||'')
+   values.tags=visibleTags(rubric,flags(k=>values[k]||''))
    if(values.tags.includes('high')&&values.tags.includes('mid'))fail('생활지도 필요 상·중에서 하나만 선택하세요.')
    for(const key of [...Object.keys(tags),'sport','life','labels'])delete values[key]
   }

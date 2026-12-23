@@ -1,3 +1,4 @@
+import {inputTraits} from './traits.js'
 import {planNumber} from './plan-sets.js'
 import {axes} from './criteria.js'
 import {departuresLast,fields,rosterNumbers,tags} from './engine.js'
@@ -20,7 +21,7 @@ export function excelFile(X,s,kind,{details=false,progress=null,review=false}={}
   ws['!autofilter']={ref:ws['!ref']}
   X.utils.book_append_sheet(book,ws,name)
  }
- const keys=['grade','prev','num','name','sex','score','past',...Object.keys(tags),'note']
+ const keys=['grade','prev','num','name','sex','score','past',...inputTraits(s.criteria),'note']
  let title
  if(kind==='template'){
   title='학생명단_기본양식'

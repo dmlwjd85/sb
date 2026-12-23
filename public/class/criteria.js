@@ -1,3 +1,4 @@
+import {validTraits,inputTraits} from './traits.js'
 // Immutable identifiers keep historical marks intact through renames,
 // disabling an item or switching between binary and detailed entry.
 export const defaults=[
@@ -30,7 +31,9 @@ export function criteria(value){
   ids.add(id);names.add(key)
   return {id,name,hidden:!!hidden}
  })
- return {advanced:!!value?.advanced,items:normalized,version:String(value?.version||'')}
+ if(value?.traits!==undefined&&!validTraits(value.traits))throw Error('학생 특성 항목을 다시 확인하세요.')
+ return {advanced:!!value?.advanced,items:normalized,version:String(value?.version||''),
+  ...(value?.traits!==undefined?{traits:inputTraits(value)}:{})}
 }
 export function axes(value){
  const {advanced,items}=criteria(value)
