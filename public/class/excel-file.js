@@ -1,3 +1,4 @@
+import {planNumber} from './plan-sets.js'
 import {axes} from './criteria.js'
 import {departuresLast,fields,rosterNumbers,tags} from './engine.js'
 import {breakdown,inspectResult} from './reports.js'
@@ -42,7 +43,7 @@ export function excelFile(X,s,kind,{details=false,progress=null,review=false}={}
   if(!plan||!['result','stats'].includes(kind))throw Error('먼저 반배정을 완료하세요.')
   const statsOnly=kind==='stats'
   const {groups,summary,issues,provisional}=inspectResult(s,plan)
-  title=(provisional?'임시_':review?'검토용_':'')+(statsOnly?'반배정통계_':'반배정표_')+(s.active+1)+'안'
+  title=(provisional?'임시_':review?'검토용_':'')+(statsOnly?'반배정통계_':'반배정표_')+s.k+'개반_'+planNumber(s)+'안'
   const cols=details?keys:keys.slice(0,5)
   const extra=details?axes(s.criteria):[]
   const head=['배정 반','새 번호',...cols.map(k=>k==='prev'?'출신 반':k==='grade'?'출신 학년':fields[k]),...(details?['학급 순위']:[]),...extra.map(c=>c.name+(s.criteria.advanced?' 등급':''))]
