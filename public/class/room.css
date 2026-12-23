@@ -857,3 +857,15 @@ body[data-role=head] .tablebox #roster td.peer-summary{white-space:normal;max-wi
 #roomNotice[data-type=error]{background:#864128}
 @media(prefers-reduced-motion:no-preference){#roomNotice{animation:sync-in .17s ease-out}}
 @keyframes sync-in{from{transform:translateY(6px);opacity:0}}
+
+#gridBody input.grade-ref:not(:focus){background-color:#fff4dc;color:#7a461d}
+.pending-apart>.row{margin-top:6px;gap:10px}
+.pending-apart select,.pending-apart button{min-height:32px;padding:3px 9px}
+
+#inbox .submission-list>div{position:relative;padding-right:54px}
+#inbox .submission-list .manage-room{position:absolute;right:5px;top:50%;transform:translateY(-50%);min-height:30px;padding:4px 7px;font-size:12px;color:#22594a;background:#ffffffc9}
+.manage-room svg{display:none}
+dialog.room-manager{width:min(780px,96vw)}
+.room-manager .scroll{max-height:50vh;margin-top:14px}
+.room-manager tr[data-act]{cursor:pointer}
+.room-manager tr[data-act]:hover{background:#eff6f0}

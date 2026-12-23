@@ -1,6 +1,6 @@
 // Resolve against the roster, never against row position or a partial name.
 export const parts=text=>text.split(/[,，\n]/u).map(v=>v.trim()).filter(Boolean)
-const compact=v=>String(v||'').trim().replace(/\s+/g,'')
+const compact=v=>String(v||'').normalize('NFC').trim().replace(/\s+/g,'')
 const no=v=>compact(v).replace(/^0+(?=\d)/,'').replace(/번$/,'')
 const room=v=>no(v).replace(/반$/,'')
 export const shortName=p=>[p.prev?room(p.prev)+'반':'',p.num?no(p.num)+'번':'',p.name].filter(Boolean).join(' ')
@@ -107,20 +107,29 @@ export function importClassRows(existing,rules,rows,serial,k,autoNumbers=false){
    if(!value)continue
    const list=all.filter(q=>room(q.prev)===room(p.prev)&&q.grade===p.grade)
    try{
-    const {local,refs}=splitApart(value,key==='apart'?p.prev:null)
+    const {local,refs}=splitApart(value,key==='apart'?p.prev:null,list)
     if(refs.length)p.apartRefs=refs
     for(const id of parseList(list,local,p.id))added.push({a:p.id,b:id,same:key==='together'})
    }catch(e){throw Error(shortName(p)+' · '+(key==='apart'?'분리':'함께')+' · '+e.message)}
   }
  }
- return {people:all,rules:mergeRules(all,rules,added)}
+ const result={people:all,rules:mergeRules(all,rules,added)}
+ if(!autoNumbers)resolveApart(result)
+ return result
 }
 
 // A teacher can name a different class without reading its roster. Keep these
 // references on the submitting student until the head has both classrooms.
-export function splitApart(text,prev){
+export const bareName=term=>/^\p{L}[\p{L}\p{M}\d .·'’\-]*$/u.test(term)
+export const validRef=(ref,same)=>typeof ref==='string'&&(/^(?:[1-9]|1[0-2])반 .+$/.test(ref)||(!same&&bareName(ref)))
+export function splitApart(text,prev,people=null,confirmed=[]){
  const local=[],refs=new Set()
  for(const term of parts(text)){
+  // A number without a room always refers to the current classroom.
+  if(prev&&people&&bareName(term)&&(confirmed.includes(term)||!identify(people,term).length)){
+   refs.add(term)
+   continue
+  }
   const match=term.match(/^(\d{1,2})\s*(?:반\s*|-)\s*(.+)$/)
   if(!prev||!match||+match[1]===+room(prev)){local.push(term);continue}
   const key=match[2].trim(),number=key.match(/^(\d+)번?$/)
@@ -130,23 +139,63 @@ export function splitApart(text,prev){
  return {local:local.join(', '),refs:[...refs]}
 }
 
+// Never ask while typing or from a background autosave. Call on commit only.
+export function confirmOtherClass(refs,known=[],ask=globalThis.confirm){
+ const names=[...new Set(refs.filter(term=>bareName(term)&&!known.includes(term)))]
+ if(!names.length)return
+ if(!ask(names.join(', ')+' — 우리 반 명단에 없습니다.\n다른 반 학생인가요?\n\n확인을 누르면 부장님이 같은 학년 명단을 수합할 때 분리 조건을 적용합니다. 이름을 고치려면 취소를 누르세요.')){
+  throw Error('다른 반으로 등록하지 않았습니다. 이름을 확인해 주세요.')
+ }
+}
+
+// Removing a linked condition in a saved file or practice session must
+// also remove the originating name, or the next run will recreate the link.
+export function removeRule(state,i){
+ const [r]=state.rules.splice(i,1)
+ if(!r?.fromClass)return
+ for(const [a,b] of [[r.a,r.b],[r.b,r.a]]){
+  const p=state.people.find(v=>v.id===a),q=state.people.find(v=>v.id===b)
+  const prop=r.same?'togetherRefs':'apartRefs'
+  if(p[prop])p[prop]=p[prop].filter(ref=>!identify([q],ref).length)
+ }
+}
+
+const grade=p=>compact(p.grade).replace(/학년$/,'').replace(/^0+(?=\d)/,'')
 export function resolveApart(state,apply=true){
- const pending=[],extra=[]
- const rooms=new Map()
+ const pending=[],extra=[],grades=new Map()
  for(const p of state.people){
-  const key=room(p.prev)
-  if(!rooms.has(key))rooms.set(key,[])
-  rooms.get(key).push(p)
+  const g=grade(p)
+  if(!grades.has(g))grades.set(g,{rooms:new Map(),names:new Map()})
+  const {rooms,names}=grades.get(g)
+  for(const [map,key] of [[rooms,room(p.prev)],[names,compact(p.name)]]){
+   if(!map.has(key))map.set(key,[])
+   map.get(key).push(p)
+  }
  }
  for(const p of state.people)for(const same of [false,true])for(const ref of p[same?'togetherRefs':'apartRefs']||[]){
+  if(!validRef(ref,same))throw Error('다른 반 조건의 이름이나 반과 번호를 확인하세요.')
+  const {rooms,names}=grades.get(grade(p))
   const key=ref.match(/^(\d+)반 (.+)$/)
-  if(!key)throw Error('다른 반 분리 조건의 학급과 번호를 확인하세요.')
-  const matches=identify(rooms.get(key[1])||[],key[2])
+  const list=key?identify(rooms.get(key[1])||[],key[2]):names.get(compact(ref))||[]
+  const matches=list.filter(q=>q.id!==p.id&&room(q.prev)!==room(p.prev))
   if(matches.length===1)extra.push({a:p.id,b:matches[0].id,same,fromClass:true})
-  else pending.push({id:p.id,ref})
+  else pending.push({id:p.id,ref,same,matches:matches.map(q=>q.id)})
  }
  if(!apply)return pending
  const manual=state.rules.filter(r=>!r.fromClass)
  state.rules=extra.length?mergeRules(state.people,manual,extra):manual
  return pending
+}
+
+// Save a head's choice as a classroom and roll number, never a grade-local ID.
+export function chooseReference(state,request,id){
+ const {ref,same,matches}=request
+ const p=state.people.find(v=>v.id===request.id),q=state.people.find(v=>v.id===id)
+ const prop=same?'togetherRefs':'apartRefs'
+ if(!p?.[prop]?.includes(ref)||!q||grade(p)!==grade(q)||room(p.prev)===room(q.prev)||
+    matches.length&&!matches.includes(id))throw Error('수합한 명단을 다시 확인하세요.')
+ const value=room(q.prev)+'반 '+no(q.num)+'번'
+ if(!/^(?:[1-9]|1[0-2])반 [1-9]\d*번$/.test(value)||identify(state.people.filter(v=>grade(v)===grade(p)),value).length!==1)throw Error('선택한 학생의 출신 반과 번호를 확인하세요.')
+ p[prop]=[...new Set(p[prop].map(term=>term===ref?value:term))]
+ resolveApart(state)
 }

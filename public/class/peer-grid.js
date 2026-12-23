@@ -1,4 +1,4 @@
-import {splitApart,parts,resolveList,parseList,identify,mergeRules,entryToken} from './entry.js'
+import {splitApart,bareName,confirmOtherClass,parts,resolveList,parseList,identify,mergeRules,entryToken} from './entry.js'
 
 const keys=['apart','together']
 const labels={apart:'떨어뜨릴 학생',together:'같이 둘 학생'}
@@ -34,23 +34,30 @@ export function peerGrid(body,initial,esc,edited,room,people=[]){
     const ids=peers(rules,rowId(row),k==='together')
     const refs=(k==='apart'?remote:together).get(rowId(row))||[]
     input.value=ids.map(id=>token(list,map.get(id))).concat(refs).join(', ')
-    input.title=ids.map(id=>map.get(id)).filter(Boolean).map(p=>p.num+'번 '+p.name).join(', ')
+    input.title=ids.map(id=>map.get(id)).filter(Boolean).map(p=>p.num+'번 '+p.name).concat(refs.map(name=>name+' · 수합 시 연결')).join(', ')
+    input.classList.toggle('grade-ref',!!refs.length)
    }
   }
   const count=rules.length+[...remote.values(),...together.values()].flat().length
-  dialog.querySelector('#linkCount').textContent=count?'함께·분리 '+count+'건':'다른 반 분리 예) 2반 3번'
+  dialog.querySelector('#linkCount').textContent=count?'함께·분리 '+count+'건':'다른 반도 이름으로 분리'
  }
  function settle(input){
   if(!input?.hasAttribute('data-pending'))return true
+  if(input.dataset.declined)return false
   const row=input.closest('tr'),key=input.dataset.key
   try{
    if(input.value.trim()&&!field(row,'name').value.trim())throw Error('먼저 이 줄에 학생 이름을 입력하세요.')
-   const {local,refs}=splitApart(input.value,room.prev)
-   rules=editPeers(pupils(),rules,rowId(row),key,local,input.dataset.pending==='add')
-   if(key==='apart')remote.set(rowId(row),refs)
-   else together.set(rowId(row),refs)
+   const list=pupils(),id=rowId(row),known=remote.get(id)||[]
+   const {local,refs}=splitApart(input.value,room.prev,key==='apart'?list:null,known)
+   const next=editPeers(list,rules,id,key,local,input.dataset.pending==='add')
+   if(key==='apart'){
+    try{confirmOtherClass(refs,known)}catch(e){input.dataset.declined='1';throw e}
+    remote.set(id,refs)
+   }else together.set(id,refs)
+   rules=next
    input.removeAttribute('data-pending')
    input.removeAttribute('aria-invalid')
+   if(key==='apart'&&refs.some(ref=>!known.includes(ref)))input.dispatchEvent(new Event('peer-confirmed',{bubbles:true}))
    return true
   }catch(e){
    input.title=e.message
@@ -67,11 +74,12 @@ export function peerGrid(body,initial,esc,edited,room,people=[]){
   if(!active)return
   const list=pupils(),id=rowId(active.closest('tr')),key=active.dataset.key
   const pupil=list.find(p=>p.id===id)
-  let terms=active.value
-  try{terms=splitApart(terms,room.prev).local}catch{}
+  let terms=active.value,refs=[]
+  const known=remote.get(id)||[]
+  try{({local:terms,refs}=splitApart(terms,room.prev,key==='apart'?list:null,known))}catch{}
   const {ids,problems}=resolveList(list,terms,id)
   const help=!pupil?'기본 정보에서 이름을 입력하세요.':active.getAttribute('aria-invalid')?active.title:
-   problems.length?problems[0].term+' · '+problems[0].error:key==='apart'?'다른 반은 2반 3번, 3반 김봄처럼 한쪽에만 입력하세요.':'이름을 누르거나 번호를 쉼표로 구분해 입력하세요.'
+   problems.length?problems[0].term+' · '+problems[0].error:refs.length?refs.join(', ')+(key==='apart'&&refs.some(v=>bareName(v)&&!known.includes(v))?' · 입력을 마치면 다른 반 학생인지 확인합니다.':' · 학년 수합 시 연결'):key==='apart'?'다른 반은 이름만 입력하세요. 동명이인은 2반 3번처럼 적으세요.':'이름을 누르거나 번호를 쉼표로 구분해 입력하세요.'
   panel.dataset.kind=key
   panel.innerHTML='<button type="button" class="close-picker" aria-label="학생 선택 닫기">×</button><strong>'+(pupil?esc(pupil.num+'번 '+pupil.name)+' · ':'')+labels[key]+'</strong>'+
    '<p role="status" class="'+(problems.length||active.getAttribute('aria-invalid')?'warn':'')+'">'+esc(help)+'</p>'+
@@ -100,6 +108,7 @@ export function peerGrid(body,initial,esc,edited,room,people=[]){
  body.addEventListener('input',e=>{
   const t=e.target
   if(!keys.includes(t.dataset.key))return
+  delete t.dataset.declined
   t.dataset.pending='edit'
   t.removeAttribute('aria-invalid')
   showPicker()
@@ -124,6 +133,7 @@ export function peerGrid(body,initial,esc,edited,room,people=[]){
   else if(identify(list,terms[chosen]).length>1)terms[chosen]=token(list,p)
   else terms.splice(chosen,1)
   active.value=terms.join(', ')
+  delete active.dataset.declined
   active.dataset.pending='edit'
   edited()
   settle(active);sync()

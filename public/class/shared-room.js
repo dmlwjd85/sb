@@ -126,6 +126,7 @@ export function alignDraft(source,before,after,room){
    for(const k of ['name','num','sex','note','past','score','fixed'])if(val(old.get(id),k)!==val(p,k))
     v[k==='fixed'?k:'f-'+k]=String(p[k]??'')
    editor.flags=p.tags
+   editor.refs=p.apartRefs||[]
    if(peerChanged(id)||after.people.some(q=>old.get(q.id)?.name!==q.name||old.get(q.id)?.num!==q.num)){
     for(const [k,withPeer] of [['apart',false],['together',true]]){
      const names=after.rules.filter(r=>r.same===withPeer&&(r.a===id||r.b===id))
@@ -135,7 +136,10 @@ export function alignDraft(source,before,after,room){
    }
   }
  }else if(editor?.kind==='ranking'){
-  editor.order=editor.order.filter(id=>now.has(id))
+  if(after.people.some(p=>val(old.get(p.id),'rank')!==val(p,'rank'))){
+   editor.order=after.people.filter(p=>p.rank).sort((a,b)=>a.rank-b.rank).map(p=>p.id)
+   editor.ties=[]
+  }else editor.order=editor.order.filter(id=>now.has(id))
   for(const p of after.people)if(!old.has(p.id)||old.get(p.id).score!==p.score){
    editor.scores[p.id]=p.score;editor.editing[p.id]=String(p.score??'')
   }
@@ -158,15 +162,18 @@ export function projectRoom(state,room){
 
 // Convert an edited cross-room pair to one reference on the originating
 // pupil. Never send any other room's roster, names or notes.
+// An edited pair can disappear because the target's name became ambiguous.
+// Keep the teacher's original request until the head resolves it.
 function sharedLinks(before,after){
  const prev=pairs(before.rules),next=pairs(after.rules),students=index(after.people)
+ const pending=resolveApart(after,false)
  for(const [key,r] of prev){
   if(next.get(key)?.same===r.same)continue
   for(const [a,b] of [[r.a,r.b],[r.b,r.a]]){
    const p=students.get(a),q=before.people.find(v=>v.id===b)
    if(!p||!q||p.prev===q.prev)continue
    const prop=r.same?'togetherRefs':'apartRefs'
-   if(p[prop])p[prop]=p[prop].filter(term=>!identify([q],term).length)
+   if(p[prop])p[prop]=p[prop].filter(term=>!identify([q],term).length||students.has(b)&&pending.some(t=>t.id===a&&t.same===r.same&&t.ref===term))
   }
  }
  for(const [key,r] of next){

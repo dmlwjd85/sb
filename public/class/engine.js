@@ -251,7 +251,7 @@ export function allocate(state,prior=null,movePenalty=120){
  // For edits, start with the exact prior groups. Resolve a one-student
  // surplus locally before trying a new global allocation.
  function repair(){
-  if(!prior)return null
+  if(!prior||people.some(p=>!p.fixed&&!prior[p.id]))return null
   const existing=Object.fromEntries(people.map(p=>[p.id,p.fixed||prior[p.id]]))
   const {groups,summary,issues,conflicts}=inspect(state,existing)
   if(conflicts.length)return null

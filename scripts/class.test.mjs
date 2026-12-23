@@ -453,12 +453,16 @@ test('늦게 등장하는 학생도 번호로 연결하고 양쪽에서 수정�
  assert.throws(()=>editPeers(people,rules,14,'together','1, 2'),/겹칩니다/)
  assert.equal(rules.length,3)
 })
-test('엑셀 조건을 가져올 때 다른 반의 같은 번호와 혼동하지 않고 잘못된 조건을 거부한다',()=>{
+test('엑셀의 번호는 우리 반에서, 없는 이름은 같은 학년 다른 반에서 찾는다',()=>{
  const existing=[{id:9,prev:'1',grade:'5',num:'1',name:'김봄'}]
  const rows=['박여름','오가을'].map((name,i)=>({grade:'5',prev:'2',name,num:String(i+1),tags:[]}))
  rows[1].apart='1'
  assert.deepEqual(importClassRows(existing,[],rows,9,9).rules,[{a:11,b:10,same:false}])
  rows[1].apart='김봄'
+ const imported=importClassRows(existing,[],rows,9,9)
+ assert.deepEqual(imported.people[2].apartRefs,['김봄'])
+ assert.deepEqual(imported.rules,[{a:11,b:9,same:false,fromClass:true}])
+ rows[1].apart='9번'
  assert.throws(()=>importClassRows(existing,[],rows,9,9),/명단에 없습니다/)
  rows[1].destination='10반'
  assert.throws(()=>importClassRows(existing,[],rows,9,9),/지정 반/)
@@ -646,7 +650,7 @@ test('반배정 첫 화면과 연습 화면은 이전 캐시와 다른 경로에
  assert.notEqual(build(),first)
 })
 
-import {splitApart,resolveApart} from '../public/class/entry.js'
+import {splitApart,resolveApart,confirmOtherClass,chooseReference,removeRule} from '../public/class/entry.js'
 import {statCue} from '../public/class/presenter.js'
 test('다른 반과의 분리는 한쪽에서만 입력해도 수합 순서와 관계없이 한 쌍에 한 번 적용된다',()=>{
  const school=simulatedYear(practiceInit)
@@ -887,4 +891,143 @@ test('저장 직전에 다른 화면이 먼저 저장하면 새 버전을 읽어
  assert.equal(tries,2)
  assert.equal(result.merged,true);assert.equal(device.value.base,'c')
  assert.equal(device.value.draft.state.people[0].num,'12')
+})
+
+test('우리 반 명단에 없는 이름만 한 번 확인하고 취소하면 적용하지 않는다',()=>{
+ const {first}=syncRooms()
+ const {local,refs}=splitApart('가상나, 3, 가상라, 가상라, 가상마, 3반 4번','1',first.people)
+ assert.equal(local,'가상나, 3')
+ assert.deepEqual(refs,['가상라','가상마','3반 4번'])
+ let prompt=''
+ assert.throws(()=>confirmOtherClass(refs,['가상마'],text=>{prompt=text;return false}),/등록하지 않았/)
+ assert.match(prompt,/다른 반 학생인가요/)
+ assert.match(prompt,/가상라/)
+ assert.doesNotMatch(prompt,/가상나|가상마|3반/)
+ confirmOtherClass(refs,refs,()=>assert.fail('확인한 이름은 재확인하지 않음'))
+ assert.equal(splitApart('77번, 5, #3','1',first.people).refs.length,0)
+ assert.throws(()=>editPeers(first.people,[],1,'apart','77번'),/명단에 없습니다/)
+ assert.throws(()=>editPeers(first.people,[],1,'apart','가상가'),/본인/)
+})
+test('빠른 입력과 개별 카드의 자동 저장은 다른 반 확인 전에는 적용하지 않는다',()=>{
+ for(const kind of ['grid','record']){
+  const {first}=syncRooms()
+  const editor=kind==='record'?{kind,id:1,values:{'f-name':'가상가','f-num':'1','f-apart':'가상라'},flags:[]}:
+   {kind,rules:[],rows:first.people.map(p=>({uid:p.id,fields:{num:[p.num],name:[p.name],apart:p.id===1?['가상라','edit']:['']}}))}
+  const draft={state:first,editor}
+  const pending=draftRoster(draft)
+  assert.match(pending.notice,/조건 확인/)
+  assert.deepEqual(pending.state.people[0].apartRefs,[])
+  if(kind==='record')editor.refs=['가상라']
+  else editor.rows[0].refs=['가상라']
+  const approved=draftRoster(draft)
+  assert.equal(approved.notice,'')
+  assert.deepEqual(approved.state.people[0].apartRefs,['가상라'])
+ }
+})
+test('한 반에서만 이름을 적어도 수합 순서와 부장님 반 지정에 관계없이 분리한다',()=>{
+ const {first,second}=syncRooms()
+ first.people[0].apartRefs=['가상라']
+ const waiting=mergeSubmissions(practiceInit(),[first]).state
+ assert.deepEqual(resolveApart(waiting,false)[0].matches,[])
+ for(const parts of [[first,second],[second,first]]){
+  const s=mergeSubmissions(practiceInit(),parts).state
+  assert.equal(s.rules.length,1)
+  assert.equal(resolveApart(s,false).length,0)
+  const a=s.people.find(p=>p.name==='가상가'),b=s.people.find(p=>p.name==='가상라')
+  s.k=2;s.head=1;a.fixed=1;a.lead=true
+  const plan=allocate(s)
+  assert.equal(plan[a.id],1);assert.equal(plan[b.id],2)
+  b.fixed=1
+  assert.throws(()=>allocate(s))
+ }
+ second.people[0].apartRefs=['가상가']
+ assert.equal(mergeSubmissions(practiceInit(),[second,first]).state.rules.length,1)
+})
+test('같은 학년의 다른 반 동명이인만 보류하고 부장이 선택한 출신 반과 번호를 원래 반에 전달한다',()=>{
+ const {grade,second}=syncRooms()
+ const source=grade.people[0]
+ source.apartRefs=['가상라']
+ const p=grade.people[3]
+ grade.people.push({...p,id:7,grade:'4',roomKey:'2026-4-2'},{...p,id:8,prev:'1',num:'7',roomId:7,roomKey:'2026-5-1'})
+ assert.equal(resolveApart(grade).length,0)
+ assert.deepEqual(grade.rules,[{a:1,b:4,same:false,fromClass:true}])
+ grade.people.push({...p,id:9,prev:'3',roomKey:'2026-5-3'})
+ const [request]=resolveApart(grade)
+ assert.deepEqual(request.matches,[4,9])
+ assert.equal(grade.rules.length,0)
+ assert.throws(()=>chooseReference(grade,request,7),/명단/)
+ const next=structuredClone(grade)
+ chooseReference(next,request,4)
+ assert.equal(next.rules[0].b,4)
+ const jobs=headChanges(grade,next,grade.source)
+ assert.equal(jobs.length,1)
+ assert.equal(jobs[0].key,'2026-5-1')
+ assert.deepEqual(next.people[0].apartRefs,['2반 1번'])
+ second.people[0].name='가상변경'
+ const latest=reconcileGrade(next,[{state:second,room:second.room,revision:'3'}])
+ assert.equal(latest.rules[0].b,4)
+})
+
+import {roomEditor,updateRoom} from '../public/class/workflow.js'
+test('부장 학급 관리에서 명단·순위와 조건을 변경해도 다른 반의 자료와 이동 고정을 지킨다',()=>{
+ const {grade,first,second}=syncRooms()
+ grade.people[0].apartRefs=['가상라']
+ resolveApart(grade)
+ grade.plans=[allocate(grade)]
+ grade.locks=[{1:grade.plans[0][1]}]
+ const view=structuredClone(roomEditor(grade,first.room))
+ assert.equal(view.lastId,6)
+ assert.equal(view.people.length,3)
+ assert.deepEqual(view.rules,[])
+ view.people[1].note='부장 입력'
+ view.people[1].rank=1
+ view.people[1].score=99
+ view.people.push({...first.people[0],id:7,num:'4',name:'추가된학생'})
+ const next=updateRoom(grade,first.room,view.people,[{a:2,b:3,same:false}])
+ assert.equal(next.people.length,7)
+ assert.equal(grade.people.length,6)
+ assert.equal(next.plans[0][1],grade.plans[0][1])
+ assert.notEqual(next.plans[0][1],next.plans[0][4])
+ assert.notEqual(next.plans[0][2],next.plans[0][3])
+ assert.ok(next.plans[0][7])
+ const jobs=headChanges(grade,next,grade.source)
+ assert.equal(jobs.length,1)
+ assert.equal(jobs[0].key,roomKey(first.room))
+ const updated=applyDelta(first,jobs[0].delta,first.room)
+ assert.equal(updated.people.length,4)
+ assert.equal(updated.people[1].note,'부장 입력')
+ assert.equal(updated.people[1].rank,1)
+ assert.equal(updated.people[1].score,99)
+ assert.deepEqual(projectRoom(next,second.room),projectRoom(grade,second.room))
+ assert.throws(()=>roomEditor(grade,{...first.room,grade:'6'}),/학년/)
+ assert.throws(()=>updateRoom(grade,first.room,view.people,[{a:1,b:5,same:false}]),/해당 반/)
+})
+test('배정 뒤 추가 수합한 반에 동명이인이 있으면 이름 조건을 유지하고 출신 반을 고르게 한다',()=>{
+ const {grade,second}=syncRooms()
+ grade.people[0].apartRefs=['가상라']
+ resolveApart(grade)
+ grade.plans=[allocate(grade)];grade.locks=[{}]
+ const room={...second.room,prev:'3'}
+ const state={...second,room,people:[{...second.people[0],prev:'3'}]}
+ const next=reconcileGrade(grade,[{room,state,revision:'late'}])
+ assert.equal(next.people.length,7)
+ assert.ok(next.plans[0][7])
+ assert.equal(next.rules.length,0)
+ assert.deepEqual(resolveApart(next,false)[0].matches,[4,7])
+ const edited=updateRoom(grade,room,[{...state.people[0],id:7}],[])
+ headChanges(grade,edited,grade.source)
+ assert.deepEqual(edited.people[0].apartRefs,['가상라'])
+})
+
+test('양쪽에서 이름으로 입력한 조건도 부장이 삭제하면 재배정 때 되살아나지 않는다',()=>{
+ const {grade}=syncRooms()
+ grade.people[0].apartRefs=['가상라']
+ grade.people[3].apartRefs=['가상가']
+ resolveApart(grade)
+ assert.equal(grade.rules.length,1)
+ removeRule(grade,0)
+ assert.deepEqual(resolveApart(grade),[])
+ assert.equal(grade.rules.length,0)
+ assert.deepEqual(grade.people[0].apartRefs,[])
+ assert.deepEqual(grade.people[3].apartRefs,[])
 })

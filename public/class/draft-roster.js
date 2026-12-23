@@ -1,5 +1,5 @@
 import {scoreOf} from './engine.js'
-import {fifthRoom,mergeRules,parseList,links,splitApart} from './entry.js'
+import {fifthRoom,mergeRules,parseList,links,splitApart,bareName} from './entry.js'
 import {editPeers} from './peer-grid.js'
 import {nameOnlyRows,quickRows} from './quick-entry.js'
 
@@ -22,11 +22,15 @@ export function draftRoster({state,editor,fields}){
    num:clean(values.num),score,past:fifthRoom(room)||clean(values.past),note:clean(values.note),
    fixed:destination,tags:[...tags],apartRefs:[...refs]}
  }
- const sync=(id,key,input,add=false)=>{
+ const sync=(id,key,input,add=false,approved)=>{
   const p=work.people.find(v=>v.id===id)
   if(!p)return
   try{
-   const {local,refs}=splitApart(input,room.prev)
+   // The raw editor can contain a partial name. Only explicit room numbers
+   // or names already confirmed in the editor may reach the grade roster.
+   const known=approved||p.apartRefs||[]
+   const {local,refs}=splitApart(input,room.prev,key==='apart'?work.people:null,known)
+   if(refs.some(ref=>bareName(ref)&&!known.includes(ref)))throw Error()
    work.rules=editPeers(work.people,work.rules,id,key,local,add)
    p[key+'Refs']=refs
   }catch{warn()}
@@ -73,7 +77,7 @@ export function draftRoster({state,editor,fields}){
   if(p){
    if(editor.id)work.people=work.people.map(other=>other.id===p.id?p:other)
    else work.people.push(p)
-   for(const k of ['apart','together'])sync(p.id,k,v[k]||'')
+   for(const k of ['apart','together'])sync(p.id,k,v[k]||'',false,editor.refs)
   }else if(editor.id)notes.add('수정 중인 이름은 기존 이름 사용')
  }else if(editor?.kind==='ranking'){
   for(const p of work.people){

@@ -150,3 +150,32 @@ export function reassign(draft){
  })
  return {...draft,plans:next,seats}
 }
+
+// Use grade IDs when the head opens just one classroom in the teacher grid.
+// New grid rows must not reuse an ID from a different room.
+export function roomEditor(state,room){
+ if(state.source&&(state.source.year!==room.year||state.source.grade!==room.grade))throw Error('선택한 학년도와 학년을 확인하세요.')
+ const people=state.people.filter(p=>roomName(p)===roomName(room))
+ const ids=new Set(people.map(p=>p.id))
+ const rules=state.rules.filter(r=>ids.has(r.a)&&ids.has(r.b))
+ return {room,people,rules,k:state.k,plans:[],lastId:Math.max(0,...state.people.map(p=>p.id))}
+}
+
+export function updateRoom(state,room,rows,rules){
+ const previous=roomEditor(state,room)
+ const old=new Set(previous.people.map(p=>p.id)),incoming=new Map(rows.map(p=>[p.id,p]))
+ if(rows.length!==incoming.size||previous.people.some(p=>!incoming.has(p.id))||
+    rows.some(p=>roomName(p)!==roomName(room)||!old.has(p.id)&&p.id<=previous.lastId)||
+    rules.some(r=>!incoming.has(r.a)||!incoming.has(r.b)))throw Error('해당 반의 학생과 번호를 확인하세요.')
+ const draft=structuredClone(state)
+ draft.people=draft.people.map(p=>{
+  const q=incoming.get(p.id)
+  if(!q)return p
+  if(p.fixed!==q.fixed)for(const lock of draft.locks)delete lock[p.id]
+  return {...p,...q,lead:!!p.lead&&q.fixed===draft.head}
+ }).concat(rows.filter(p=>!old.has(p.id)))
+ if(draft.people.length>3000)throw Error('한 작업당 3,000명까지 가능합니다.')
+ draft.rules=mergeRules(draft.people,draft.rules.filter(r=>!r.fromClass&&(!old.has(r.a)||!old.has(r.b))),rules)
+ resolveApart(draft)
+ return draft.plans.length?reassign(draft):draft
+}

@@ -8,7 +8,7 @@ export function teacherDrafts({modal,manual,getState,getTab,onSave,onSettled,sch
   if(!modal.open)return
   if($('#gridBody'))return manual.snapshot()
   if(modal.matches('.record'))return {
-   kind:'record',id:Number(modal.querySelector('[data-act^="submit:"]').dataset.act.split(':')[1]),
+   kind:'record',refs:$('#f-apart')?.approved,id:Number(modal.querySelector('[data-act^="submit:"]').dataset.act.split(':')[1]),
    values:Object.fromEntries(all('.record input[id],.record select[id]').map(el=>[el.id,el.value])),
    flags:all('.record [name=flag]:checked').map(el=>el.value)
   }
@@ -33,7 +33,8 @@ export function teacherDrafts({modal,manual,getState,getTab,onSave,onSettled,sch
   const info=storage?.value
   label(busy?'저장 중…':problem?'기기만 저장 · 재시도':saved?isSynced(info)?'학교 저장 ✓':'기기 저장 ✓':'중간 저장')
   const note=$('[data-save-note]')
-  if(note&&saved)note.textContent=problem?'기기에만 저장 · '+problem:(isSynced(info)?'학교에 중간 저장 · ':'이 기기에만 저장 · ')+saved
+  if(note&&info?.draft?.submittedByHead&&!busy&&!problem)note.textContent='부장 제출 처리 완료 · 수정하면 중간 저장으로 돌아갑니다.'
+  else if(note&&saved)note.textContent=problem?'기기에만 저장 · '+problem:(isSynced(info)?'학교에 중간 저장 · ':'이 기기에만 저장 · ')+saved
  }
  function schedule(){
   if(!storage||restoring)return
@@ -46,6 +47,7 @@ export function teacherDrafts({modal,manual,getState,getTab,onSave,onSettled,sch
  }
  async function save(explicit=false,localOnly=false){
   if(!storage)return false
+  if(explicit)manual.confirmActive()
   clearTimeout(timer)
   timer=null
   const id=++generation,device=storage
@@ -94,6 +96,7 @@ export function teacherDrafts({modal,manual,getState,getTab,onSave,onSettled,sch
   if(data?.kind==='grid')manual.restore(data)
   if(data?.kind==='record'){
    record(data.id)
+   if(data.refs&&$('#f-apart'))$('#f-apart').approved=data.refs
    for(const el of all('.record input[id],.record select[id]'))if(el.id in data.values)el.value=data.values[el.id]
    for(const el of all('.record [name=flag]'))el.checked=data.flags.includes(el.value)
    for(const el of all('.record [data-list]'))manual.hint(el)
@@ -108,7 +111,7 @@ export function teacherDrafts({modal,manual,getState,getTab,onSave,onSettled,sch
   if(e.type==='click'&&!e.target.closest('[data-trait],[data-sex],[data-choose],[data-rank],[data-act=fillNames],#backToGrid'))return
   if(e.target.closest('.grid-dialog,.record,.ranking,.rule-grid')&&!e.target.closest('[data-act=cancel],[data-guide]'))schedule()
  }
- for(const event of ['input','change','click','paste','rank-changed'])document.addEventListener(event,changed)
+ for(const event of ['input','change','click','paste','rank-changed','peer-confirmed'])document.addEventListener(event,changed)
  document.addEventListener('visibilitychange',()=>{if(document.hidden&&busy&&timer)save()})
  window.addEventListener('online',()=>{if(storage&&problem&&!busy&&(!modal.open||editor()))save()})
  function cancel(){clearTimeout(timer);generation++;busy=false}

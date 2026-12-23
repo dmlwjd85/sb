@@ -273,19 +273,23 @@ export function classCloud(config,send=fetch){
    if(!saved)throw Error('수합된 학급을 찾을 수 없습니다.')
    if((saved.record.alias||'')!==slot.alias)throw Error('학급 연결이 변경되었습니다. 새로고침하세요.')
    const latest=await parseBox(box,saved,head.privateKey)
-   const state=applyDelta(latest.state,delta,room)
-   const draft=alignDraft(latest.draft,latest.state,state,room)
+   // A status change must never replace a teacher's unfinished editor or
+   // approve a newer revision than the one the head actually reviewed.
+   const marking=typeof delta.submitted==='boolean'
+   if(marking&&delta.revision!==(saved.record.submitted||saved.revision))throw Error('학급 저장본이 바뀌었습니다. 새로고침 후 내용을 확인하세요.')
+   const state=marking?latest.state:applyDelta(latest.state,delta,room)
+   const draft=marking?{...latest.draft,state:latest.draft?.state||state,id:crypto.randomUUID(),stamp:Date.now(),submittedByHead:delta.submitted}:alignDraft(latest.draft,latest.state,state,room)
    const summary=delta.summary
    const record=await seal({...latest,state,draft,actor:'head',summary},assignmentPublicKey,access)
    if(saved.record.alias)record.alias=saved.record.alias
    try{
     const revision=await box.store.write(box.token,record,saved.revision)
     signal(head.registrar)
-    return {room,state,revision,draft:!!draft,notice:latest.notice||'',actor:'head',summary}
+    return {room,state,revision,draft:!!draft&&!draft.submittedByHead,notice:latest.notice||'',actor:'head',summary}
    }catch(e){if(!e.conflict||i===4)throw e}
   }
  }
- async function submit(session,state,draft=null,notice=''){
+ async function submit(session,state,draft=null,notice='',actor='teacher'){
   const {identity,box,revision}=session
   const check=await identity.store.read(identity.token)
   if(check?.revision!==identity.revision)throw Error('학급 비밀번호가 변경되었습니다. 새 비밀번호로 다시 입장하세요.')
@@ -293,10 +297,10 @@ export function classCloud(config,send=fetch){
   if(draft&&address(draft.state.room)!==slot)throw Error('다른 학급의 중간 저장본입니다.')
   const access=session.access??=await classAccess(box.seed)
   const summary=session.state?roomDelta(session.state,state).summary:'명단 '+state.people.length+'명'
-  const data=await seal({slot,state,draft,notice,actor:'teacher',summary},assignmentPublicKey,access)
+  const data=await seal({slot,state,draft,notice,actor,summary},assignmentPublicKey,access)
   if(identity.alias)data.alias=identity.alias
   const updated=await box.store.write(box.token,data,revision)
-  Object.assign(session,{revision:updated,state,draft,actor:'teacher',summary})
+  Object.assign(session,{revision:updated,state,draft,actor,summary})
   signal(session.registrar)
   return updated
  }
@@ -434,7 +438,7 @@ export function classCloud(config,send=fetch){
       const data=await parseBox(slot.box,stored,head.privateKey)
       slot.alias=stored.record.alias||''
       slot.state=data.state
-      slot.draft=!!data.draft
+      slot.draft=!!data.draft&&!data.draft.submittedByHead
       slot.notice=data.notice||''
       slot.actor=data.actor||'teacher'
       slot.summary=data.summary||''
