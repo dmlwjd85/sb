@@ -922,3 +922,23 @@ dialog.room-manager{width:min(780px,96vw)}
  .school-start p{font-size:13px}
  .school-start .ic{display:none}
 }
+
+/* Returning teachers use the same school entry on every browser. */
+button.continue-link{width:100%;margin:0 0 13px;white-space:normal;text-align:left;display:flex;justify-content:space-between;padding:10px 14px;border:1px solid #ded6bf;background:#fbf7e9;color:#604420;border-radius:8px;line-height:1.45}
+.continue-link b{font-size:15px;font-weight:710}
+.continue-link small{display:block;font-size:13px;font-weight:500;color:#65573f}
+.continue-link .ic{flex-shrink:0}
+.continue-steps{padding:4px 16px 12px;border-radius:9px;background:#f1f5ee}
+.continue-steps h3{color:#214c40;font-size:17px;margin:14px 0 6px}
+.continue-steps p{line-height:1.65;margin:6px 0;font-size:15px}
+.continue-steps b{margin-right:5px;color:#785421}
+.continue-help .dfoot{flex-wrap:wrap}
+body[data-role=head] .bar #files .square .ic{display:block;width:17px;height:17px}
+body[data-role=head] .bar #files .square{min-width:30px;padding:0 4px}
+@media(max-height:820px) and (min-width:886px){
+ .entry-content:has(.school-start){padding-block:15px}
+ .school-start h1:before,.school-start p,.school-start~.doors .door small{display:none}
+ .school-start~.doors .door{padding-block:12px}
+ .school-start~.doors .door-icon{width:36px;height:36px}
+ .school-start~.doors .door b{font-size:20px}
+}

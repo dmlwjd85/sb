@@ -17,7 +17,7 @@ export function draftSync(cloud,device,room,initial){
  async function connect(){
   const info=device.value
   const credential=info.credential||newCredential()
-  if(!info.connected||info.base===null){
+  if(!info.connected||info.base===null&&!auth&&!info.credential?.startsWith('p1:')){
    if(!info.code)throw Error('학교 공통 주소를 먼저 연결하세요.')
    if(!info.credential)await device.save({credential})
    auth=await cloud.register(room,credential,info.code)

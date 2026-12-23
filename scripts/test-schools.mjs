@@ -8,6 +8,7 @@ import {simulatedYear} from '../public/class/practice.js'
 import {classFile,collectRooms} from '../public/class/workflow.js'
 import {allocate,inspect} from '../public/class/engine.js'
 import {firestore} from '../public/class/store.js'
+import {headStorage} from '../public/class/head-sync.js'
 import {newCredential} from '../public/class/device.js'
 
 const base={projectId:'demo-classnote',apiKey:'demo'}
@@ -88,9 +89,40 @@ assert.equal(opened.profile.name,'가상한빛초등학교')
 assert.deepEqual(opened.profile.groups,['2026-5','2026-4'])
 assert.deepEqual((await openCampus(base,b.cfg.code,send)).profile.groups,['2026-5'])
 assert.equal((await a.cloud.readGrade({...scope,grade:'4'},a.head,new Map())).items.length,0)
+// A returning teacher sets a password from the old device. No link per room.
+const first=a.sessions[0],personal='test-teacher-2026'
+const token=await a.cloud.credentialFor(room,personal)
+assert.notEqual(token,await b.cloud.credentialFor(room,personal))
+assert.notEqual(token,await a.cloud.credentialFor({...room,prev:'2'},personal))
+await a.cloud.changeClass(first.auth,first.secret,token)
+await assert.rejects(a.cloud.teacher(room,first.secret,undefined,a.cfg.code))
+const second=await a.cloud.passwordLogin(room,personal,a.cfg.code)
+assert.deepEqual(second.auth.state,first.auth.state)
+const temp=await a.cloud.credentialFor(room,'temporary-test')
+await a.cloud.resetTeacher(room,pin,temp)
+assert.ok((await a.cloud.passwordLogin(room,'temporary-test',a.cfg.code)).auth.temporary)
+const updated=await a.cloud.credentialFor(room,'new-teacher-pass')
+await a.cloud.teacher(room,temp,updated,a.cfg.code)
+await assert.rejects(a.cloud.passwordLogin(room,'temporary-test',a.cfg.code))
+assert.deepEqual((await a.cloud.passwordLogin(room,'new-teacher-pass',a.cfg.code)).auth.state,first.auth.state)
+
+const plans=headStorage(a.cfg,'2026-5',send)
+const complete=structuredClone(rosters[0])
+complete.plans=[allocate(complete)]
+complete.locks=[{1:complete.plans[0][1]}]
+const saved=await plans.pack(complete)
+await plans.write(a.head,null,saved)
+await assert.rejects(plans.write(a.head,null,await plans.pack(init())),{different:true})
+await assert.rejects(plans.read(b.head))
+assert.equal((await headStorage(a.cfg,'2026-4',send).read(a.head))?.record,null)
+assert.equal((await headStorage(b.cfg,'2026-5',send).read(b.head))?.record,null)
 const next='09382745'
 a.head=await openAssignment(a.cfg,pin,next,send)
 assert.equal(await openAssignment(a.cfg,pin,undefined,send),null)
+const latest=(await plans.read(a.head)).record
+assert.equal(latest.id,saved.id)
+assert.deepEqual((await plans.unpack(latest.work,a.head)).state,JSON.parse(JSON.stringify(complete)))
+await assert.rejects(plans.unpack(latest.work,b.head))
 assert.ok(await openAssignment(b.cfg,pin,undefined,send))
 await verify(a)
 await verify(b)
