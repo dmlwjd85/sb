@@ -9,8 +9,15 @@ import {classFile,collectRooms} from '../public/class/workflow.js'
 import {allocate,inspect} from '../public/class/engine.js'
 import {firestore} from '../public/class/store.js'
 import {headStorage} from '../public/class/head-sync.js'
+import {makeSigner} from '../public/class/authority.js'
+import issuer from '../public/class/school-issuer.js'
+import {issue} from '../public/class/directory.js'
 import {newCredential} from '../public/class/device.js'
 
+// In-memory test issuer only. Never use a deployed signing credential.
+const operator=await makeSigner()
+issuer.verify=operator.verify
+const entrance='909012'
 const base={projectId:'demo-classnote',apiKey:'demo'}
 const scope={year:'2026',grade:'5'}
 const size=Number(process.argv[2]||100)
@@ -21,7 +28,11 @@ async function send(url,options){
  const auth=u.host==='identitytoolkit.googleapis.com'
  assert.ok(auth||u.host==='firestore.googleapis.com'&&u.pathname.startsWith('/v1/projects/demo-classnote/'))
  const local='http://127.0.0.1:'+(auth?'9099/identitytoolkit.googleapis.com':'8755')+u.pathname+u.search
- if(!auth&&options.body)assert.doesNotMatch(options.body,/학교별확인|가상초등학교/)
+ if(!auth&&options.body){
+  assert.doesNotMatch(options.body,/학교별확인/)
+  if(!options.body.includes('/rooms/sb-classnote-'))assert.doesNotMatch(options.body,/가상초등학교/)
+  else assert.doesNotMatch(options.body,/classNoteSubmission|classNoteTeacher|가상학생|signer|publicKey/)
+ }
  counts[auth?'auth':options.body?'write':'read']++
  return fetch(local,options)
 }
@@ -33,7 +44,10 @@ const queue=Array.from({length:size},(_,i)=>i)
 async function prepare(){
  while(queue.length){
   const id=queue.shift()
-  const created=await createCampus(base,'가상초등학교',pin,['2026-5'],send)
+  const invitation=await issue(base,operator,'가상초등학교','',send)
+  const created=await createCampus(base,'가상초등학교',pin,['2026-5'],{invitation,entrance},send)
+  if(!id)await assert.rejects(createCampus(base,'가상초등학교',pin,['2026-5'],{invitation,entrance},send),/사용/)
+  assert.ok(!created.pending)
   const cfg=await openCampus(base,campusCode('#campus='+created.code),send)
   assert.deepEqual(cfg,created)
   const cloud=classCloud(cfg,send),head=await openAssignment(cfg,pin,undefined,send)
@@ -44,6 +58,8 @@ async function prepare(){
    const room={...scope,prev:String(n)}
    const state={...classFile(students,'5학년 '+n+'반'),room}
    const secret=newCredential()
+   if(n===1)await assert.rejects(cloud.register(room,secret,cfg.code),/첫 입장/)
+   await cloud.admit(room,cfg.code,entrance)
    const auth=await cloud.register(room,secret,cfg.code)
    await cloud.submit(auth,state,{id:crypto.randomUUID(),state})
    sessions.push({auth,secret})
@@ -83,9 +99,10 @@ await assert.rejects(firestore(base,send).owner(b.sessions[0].auth.box.uid,'clas
 await assert.rejects(a.cloud.readGrade(scope,b.head,new Map()))
 await assert.rejects(a.cloud.readGrade({...scope,grade:'4'},a.head,new Map()),/개설/)
 await assert.rejects(a.cloud.register({...room,grade:'4'},newCredential(),a.cfg.code),/개설/)
-await a.cloud.configureSchool(a.head,'가상한빛초등학교',['2026-4'])
+await assert.rejects(a.cloud.configureSchool(a.head,'가상한빛초등학교',['2026-4']),/승인/)
+await a.cloud.configureSchool(a.head,'가상초등학교',['2026-4'])
 const opened=await openCampus(base,a.cfg.code,send)
-assert.equal(opened.profile.name,'가상한빛초등학교')
+assert.equal(opened.profile.name,'가상초등학교')
 assert.deepEqual(opened.profile.groups,['2026-5','2026-4'])
 assert.deepEqual((await openCampus(base,b.cfg.code,send)).profile.groups,['2026-5'])
 assert.equal((await a.cloud.readGrade({...scope,grade:'4'},a.head,new Map())).items.length,0)

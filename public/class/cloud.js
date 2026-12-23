@@ -2,7 +2,9 @@ import {separationNotices} from './entry.js'
 import {duplicateNames,normName} from './engine.js'
 import {applyDelta,alignDraft,roomDelta} from './shared-room.js'
 import {openAssignment} from './assignment.js'
-import {authRequest} from './firebase-auth.js'
+import {authRequest,signIn} from './firebase-auth.js'
+import {claim,schoolId,checkEntrance,createGate,openGate,disableGate,publish,publishAccess,findAccess} from './directory.js'
+import {unpack} from './authority.js'
 import {encode,protect,recover,classAccess,seal,unseal,rotateTeacherAccess} from './locked.js'
 import {firestore} from './store.js'
 import {staffCredentials,profileFor,publishProfile} from './campus.js'
@@ -25,6 +27,21 @@ function group(room){
 function address(room){
  if(!/^([1-9]|1[0-2])$/.test(room.prev))throw Error('반을 확인하세요.')
  return group(room)+'-'+room.prev
+}
+// Old final submissions kept only the grade and class. When a head moved
+// one back to draft, those two fields were copied without the year. Recover
+// the year only from the authenticated mailbox slot, never from today's date.
+export function restoreRoom(data,room){
+ const slot=address(room)
+ const matches=r=>r&&String(r.grade).trim().replace(/학년$/,'')===String(room.grade)&&
+  String(r.prev).trim().replace(/반$/,'')===String(room.prev)&&
+  (r.year===undefined||r.year===null||r.year===''||String(r.year)===String(room.year))
+ if(data?.slot!==slot||!matches(data.state?.room))throw Error('저장된 학급이 일치하지 않습니다.')
+ if(data.draft&&!matches(data.draft.state?.room))throw Error('중간 저장한 학급이 일치하지 않습니다.')
+ const full={year:String(room.year),grade:String(room.grade),prev:String(room.prev)}
+ data.state.room=full
+ if(data.draft)data.draft.state.room={...full}
+ return data
 }
 async function pinPassword(email,pin){
  if(typeof pin!=='string'||pin.length<4||pin.length>64||!pin.trim())throw Error('학급 비밀번호는 4~64자로 입력하세요.')
@@ -136,7 +153,7 @@ export function classCloud(config,send=fetch){
   }
   return {name:'',groups:[...new Set(keys.map(v=>v.slice(-6).replace('_','-')))].sort().reverse()}
  }
- async function configureSchool(head,label,groups){
+ async function configureSchool(head,label,groups,{invitation='',entrance=''}={}){
   const requested=profileFor(label,groups)
   const info=await school(head,true)
   const user=await registrar(info.code)
@@ -146,13 +163,47 @@ export function classCloud(config,send=fetch){
   const current=await unseal(saved.record,{privateKey:head.privateKey})
   if(current.head!==config.uid||current.code!==info.code||current.uid!==user.uid)throw Error('학교 등록 정보를 확인하세요.')
   const profile=profileFor(requested.name,[...current.profile?.groups||[],...requested.groups])
+  if(current.grant&&current.grant.cert.name!==profile.name)throw Error('승인된 학교명은 변경할 수 없습니다.')
+  if(entrance){
+   checkEntrance(entrance)
+   if(await signIn(config,entrance,send))throw Error('학교 첫 입장 비밀번호는 배정용 비밀번호와 다르게 정하세요.')
+  }
+  if(!current.grant&&(invitation||entrance)){
+   if(!invitation||!entrance)throw Error('학교 검색을 켜려면 개설 코드와 첫 입장 비밀번호를 함께 입력하세요.')
+   current.grant=(await claim(config,invitation,profile.name,await schoolId(config),send)).grant
+  }
   const update={...current,profile}
+  if(entrance){
+   update.gate=await createGate(config,info.code,entrance,send)
+   if(current.gate)update.retired=[...current.retired||[],current.gate]
+  }
+  if(update.gate)profile.gate=update.gate.id
   await store.write(head.token,await seal(update,assignmentPublicKey),saved.revision)
   head.school=update
   head.registrar=user
   try{await publishProfile(db,user,info.code,config.uid,profile)}
   catch{throw Error('부장 화면에 저장했습니다. 담임 화면에 반영하려면 다시 저장하세요.')}
   config.profile=profile
+  if(update.gate){
+   for(const gate of update.retired||[])await disableGate(config,gate,send)
+   if(update.retired?.length){
+    const latest=await store.read(head.token)
+    const snapshot=await unseal(latest.record,{privateKey:head.privateKey})
+    if(snapshot.gate?.id!==update.gate.id)throw Error('다른 기기에서 학교 설정을 변경했습니다. 다시 입장하세요.')
+    delete snapshot.retired
+    await store.write(head.token,await seal(snapshot,assignmentPublicKey),latest.revision)
+    head.school=snapshot
+   }
+   try{
+    for(const slot of profile.groups){
+     const [year,grade]=slot.split('-'),scope={year,grade}
+     const {rooms}=await readDirectory(scope,head)
+     const entries=[...rooms,...await discover(scope,head,rooms)]
+     for(const item of entries)if(item.ready&&!item.reset)await publishAccess(config,head.token,slot+'-'+item.prev,info.code,item.seed,item.alias,send)
+    }
+    await publish(config,head.token,update,send)
+   }catch{throw Error('학교 설정은 저장했습니다. 검색 반영을 위해 다시 저장하세요.')}
+  }
   return profile
  }
  function assertGrade(scope,profile){
@@ -217,15 +268,42 @@ export function classCloud(config,send=fetch){
    }
   }
  }
+ async function searchPassword(card,room,password){
+  const slot=address(room)
+  const record=await findAccess(config,card,slot,send)
+  if(!record?.door)throw Error('아직 연결되지 않은 반입니다. 처음이라면 ‘첫 입장’을 선택하세요.')
+  let credential=await credentialFor(room,password),identity
+  try{identity=await unlockTeacher(room,credential,false,record.alias)}
+  catch(e){
+   if(!e.badPin)throw e
+   identity=await unlockTeacher(room,password,false,record.alias)
+   credential=password
+  }
+  const door=await unpack(record.door,identity.seed)
+  if(door.slot!==slot||door.id!==card.cert.id)throw Error('학교와 반을 확인하세요.')
+  return {code:door.code,credential}
+ }
+ let admitted
+ async function admit(room,code,entrance){
+  if(!config.profile?.gate)return
+  const id=await schoolId(config)
+  if(await openGate(config,{gate:config.profile.gate,cert:{id}},entrance,send)!==code)throw Error('소속 학교를 확인하세요.')
+  admitted={slot:address(room),code,gate:config.profile.gate}
+ }
  async function register(room,pin,code,temporary=false){
   address(room)
   assertGrade(room,config.profile)
   const user=await registrar(code)
+  if(config.profile?.gate&&!temporary){
+   if(admitted?.slot!==address(room)||admitted.code!==code||admitted.gate!==config.profile.gate)throw Error('학교 첫 입장 비밀번호를 먼저 확인하세요.')
+  }
   const identity=await unlockTeacher(room,pin,true,'',temporary?random():null)
   const box=await mailbox(room,identity.seed,true)
   if(await box.store.read(box.token))throw Error('이미 저장된 명단이 있습니다. 덮어쓰지 않았습니다. 저장한 반을 열어 수정하세요.')
   const session={identity,box,registrar:user,revision:null,state:null,opened:Date.now()}
+  if(config.profile?.gate)await publishAccess(config,user.token,address(room),code,box.seed,identity.alias,send)
   await registerRoute(session,user)
+  admitted=null
   return session
  }
  async function discover(scope,head,rooms){
@@ -251,9 +329,7 @@ export function classCloud(config,send=fetch){
   const {room}=box
   const access=privateKey?null:await classAccess(box.seed,stored.record.teacher.salt)
   const data=await unseal(stored.record,{access,privateKey})
-  if(data.slot!==address(room)||!data.state?.room||String(data.state.room.grade).replace(/학년$/,'')!==room.grade||String(data.state.room.prev).replace(/반$/,'')!==room.prev)throw Error('저장된 학급이 일치하지 않습니다.')
-  if(data.draft&&address(data.draft.state.room)!==data.slot)throw Error('중간 저장한 학급이 일치하지 않습니다.')
-  return data
+  return restoreRoom(data,room)
  }
  async function teacher(room,pin,next,code){
   const user=code?await registrar(code):null
@@ -325,6 +401,7 @@ export function classCloud(config,send=fetch){
    if(marking&&delta.revision!==(saved.record.submitted||saved.revision))throw Error('학급 저장본이 바뀌었습니다. 새로고침 후 내용을 확인하세요.')
    const state=marking?latest.state:applyDelta(latest.state,delta,room)
    const draft=marking?{...latest.draft,state:latest.draft?.state||state,id:crypto.randomUUID(),stamp:Date.now(),submittedByHead:delta.submitted}:alignDraft(latest.draft,latest.state,state,room)
+   restoreRoom({slot:latest.slot,state,draft},room)
    const summary=delta.summary
    const record=await seal({...latest,state,draft,actor:'head',summary},assignmentPublicKey,access)
    if(saved.record.alias)record.alias=saved.record.alias
@@ -340,7 +417,8 @@ export function classCloud(config,send=fetch){
   const check=await identity.store.read(identity.token)
   if(check?.revision!==identity.revision)throw Error('학급 비밀번호가 변경되었습니다. 새 비밀번호로 다시 입장하세요.')
   const slot=address(box.room)
-  if(draft&&address(draft.state.room)!==slot)throw Error('다른 학급의 중간 저장본입니다.')
+  state={...state}
+  restoreRoom({slot,state,draft},box.room)
   const access=session.access??=await classAccess(box.seed)
   const summary=session.state?roomDelta(session.state,state).summary:'명단 '+state.people.length+'명'
   const data=await seal({slot,state,draft,notice,actor,summary,incoming:session.incoming||[],namesakes:session.namesakes||[]},assignmentPublicKey,access)
@@ -415,6 +493,7 @@ export function classCloud(config,send=fetch){
    catch(e){if(!e.conflict||i===3)throw e}
   }
   await publishAlias(room,head,alias)
+  if(head.school?.gate)await publishAccess(config,head.token,address(room),head.school.code,seed,alias,send)
   for(let i=0;i<5;i++){
    const {rooms,revision}=await readDirectory(room,head)
    const item=rooms.find(r=>r.prev===room.prev)
@@ -542,5 +621,5 @@ export function classCloud(config,send=fetch){
   try{if(!config.tenant)progress=await progressList(grouping,head)}catch{discoveryError+=' 진행 현황을 불러오지 못했습니다.'}
   return {progress,message:discoveryError,rooms:combined.map(({prev,ready})=>({prev,ready})),items:results.sort((a,b)=>a.room.prev-b.room.prev),failures}
  }
- return {credentialFor,passwordLogin,configureSchool,headProfile,watchTargets,teacher,submit,readTeacher,editRoom,gradeTick,changeClass,readGrade,register,school,resetTeacher,registered}
+ return {admit,searchPassword,credentialFor,passwordLogin,configureSchool,headProfile,watchTargets,teacher,submit,readTeacher,editRoom,gradeTick,changeClass,readGrade,register,school,resetTeacher,registered}
 }

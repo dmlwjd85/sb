@@ -1,4 +1,4 @@
-export {campusCode,createCampus,schoolConfig} from './campus.js'
+export {campusCode,createCampus,schoolConfig,headBySearch} from './campus.js'
 export {classCloud,schoolYear,sharedSchool} from './cloud.js'
 export {classAccess,seal,unseal} from './locked.js'
 export {openAssignment,assignmentPublicKey} from './assignment.js'

@@ -1,0 +1,28 @@
+*{box-sizing:border-box}
+:root{font-family:Pretendard,"Malgun Gothic",system-ui,sans-serif;color:#183f38;background:#f4f3ed;font-size:16px}
+body{margin:0;min-height:100vh;background:linear-gradient(#163f37 0 206px,transparent 206px)}
+header{height:72px;max-width:1080px;margin:auto;display:flex;align-items:center;justify-content:space-between;padding:0 5%;color:#d1e4de;font-size:14px}
+a{color:inherit;text-underline-offset:4px}
+header a{display:flex;align-items:center;color:white;font-size:18px;font-weight:750;gap:10px;text-decoration:none}
+img{width:32px}
+main{margin:clamp(14px,5vh,52px) auto 18px;background:#fffefa;max-width:min(500px,94%);border-radius:17px;padding:clamp(20px,5vw,38px);box-shadow:0 8px 32px #183f3815;border:1px solid #dfdfd4}
+h1{font-size:28px;letter-spacing:-.04em;margin:2px 0 20px}
+p,footer{font-size:14px;color:#556960;line-height:1.65;word-break:keep-all}
+p.eyebrow{margin:0;color:#92612d;font-weight:750}
+label{display:block;font-size:14px;font-weight:680;margin:16px 0 0}
+input,select,button{font:inherit;font-size:16px;border:1px solid #ccd8d3;border-radius:8px;padding:12px;color:inherit;background:white;min-height:46px;width:100%;margin-top:6px}
+input,select{font-weight:450}
+button{font-weight:700;cursor:pointer}
+.tabs,.top{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.tabs{padding:4px;background:#eef1eb;border-radius:10px}
+.tabs button{margin:0;border:1px solid transparent;color:#5e6c65;background:transparent;font-size:15px;min-height:40px;padding:6px}
+.tabs button[aria-pressed=true]{background:white;border-color:#dee5de;color:#12594b;box-shadow:0 2px 3px #1c32250c}
+.top button{width:auto;padding:4px 10px;min-height:32px;font-size:13px;margin:0}
+.primary{margin-top:20px;background:#166a58;color:white;border-color:#166a58}
+.primary:hover{background:#105045}
+:focus-visible{outline:3px solid #b38740;outline-offset:2px}
+:disabled{opacity:.6;cursor:progress}
+#result{font:600 clamp(13px,3.6vw,17px) monospace;color:#105045;background:#ecf5ef}
+#feedback{margin-bottom:0;color:#a73a24}
+#feedback:empty{display:none}
+footer{text-align:center;padding:0 0 24px}

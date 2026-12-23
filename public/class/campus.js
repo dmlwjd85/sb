@@ -1,9 +1,10 @@
-// Staff share a high-entropy address. There is no public school directory.
+// The private staff address is never included in a search result.
 // Bind the school's name, unique namespace and encryption key to that address
 // so a writer to the staff account cannot substitute a different recipient.
 import {authRequest,passwordFor} from './firebase-auth.js'
 import {encode,generateKeys,protect,recover,seal} from './locked.js'
 import {firestore} from './store.js'
+import {claim,checkEntrance,createGate,publish} from './directory.js'
 
 const utf8=new TextEncoder()
 const digest=async text=>encode(await crypto.subtle.digest('SHA-256',utf8.encode(text)))
@@ -49,17 +50,20 @@ async function readProfile(base,user,code,send){
  if(!saved?.record)return null
  const value=JSON.parse(new TextDecoder().decode(await recover(saved.record,code)))
  if(value.uid!==base.uid)throw invalid()
- return profileFor(value.name,value.groups)
+ return {...profileFor(value.name,value.groups),...(value.gate?{gate:value.gate}:{})}
 }
 export async function legacyProfile(base,code,send=fetch){
  const login=await staff(base,code,false,send,base)
  return readProfile(base,login,code,send)
 }
 
-export async function createCampus(base,label,pin,groups,send=fetch){
+export async function createCampus(base,label,pin,groups,{invitation,entrance}={},send=fetch){
  const profile=profileFor(label,groups),{name}=profile
  if(!/^\d{6,12}$/.test(pin))throw Error('새 학교의 배정용 비밀번호는 숫자 6~12자리입니다.')
- const tenant=Array.from(crypto.getRandomValues(new Uint8Array(12)),v=>v.toString(16).padStart(2,'0')).join('')
+ if(!invitation)throw Error('마스터가 발급한 학교 개설 코드가 필요합니다.')
+ checkEntrance(entrance)
+ if(entrance===pin)throw Error('학교 첫 입장 비밀번호와 배정용 비밀번호는 다르게 정하세요.')
+ const {tenant,grant}=await claim(base,invitation,name,'',send)
  const email=emailFor(tenant)
  const {publicKey,secret}=await generateKeys()
  const active=await protect(secret,pin)
@@ -70,12 +74,19 @@ export async function createCampus(base,label,pin,groups,send=fetch){
  const user=await staff(base,code,true,send)
  const db=firestore(base,send)
  const revision=await db.owner(info.uid,'classNoteVault').write(account.idToken,{publicKey,active},null)
- const route=await seal({code,head:info.uid,uid:user.localId,profile},publicKey)
+ const config=configFor(base,info,code)
+ const gate=await createGate(config,code,entrance,send)
+ profile.gate=gate.id
+ const school={code,head:info.uid,uid:user.localId,profile,grant,gate}
+ const route=await seal(school,publicKey)
  await db.owner(info.uid,'classNoteSchool').write(account.idToken,route,revision)
  const card=await protect(utf8.encode(JSON.stringify(info)),code)
  await db.owner(user.localId,'classNoteCampus').write(user.idToken,card,null)
  await publishProfile(db,{uid:user.localId,token:user.idToken},code,info.uid,profile)
- return {...configFor(base,info,code),profile}
+ const campus={...config,profile}
+ try{await publish(config,account.idToken,school,send)}
+ catch{campus.pending=true}
+ return campus
 }
 
 export async function openCampus(base,code,send=fetch){
@@ -111,4 +122,22 @@ export async function schoolConfig(base,code,isCampus){
  const {tenant,uid,name,publicKey,profile}=config
  slot().then(device=>device.save({info:isCampus?{tenant,uid,name,publicKey}:null,profile})).catch(()=>{})
  return config
+}
+
+// Resolve a head's private school address only after successful assignment
+// authentication. The public card does not carry the school's encryption key.
+export async function headBySearch(base,card,pin,send=fetch){
+ const {signIn}=await import('./firebase-auth.js')
+ const {openKeyring}=await import('./keyring.js')
+ const {unseal}=await import('./locked.js')
+ const {uid,tenant}=card
+ const config={...base,uid,tenant,email:tenant?emailFor(tenant):base.email}
+ const token=await signIn(config,pin,send)
+ if(!token)throw Error('배정용 비밀번호를 확인하세요.')
+ const db=firestore(config,send),store=db.owner(uid,'classNoteVault')
+ const publicKey=(await store.read(token))?.record?.publicKey
+ const privateKey=await openKeyring({config,pin,publicKey,store,token,send})
+ const school=await unseal((await db.owner(uid,'classNoteSchool').read(token)).record,{privateKey})
+ if(school.head!==uid||school.grant?.cert?.sig!==card.cert.sig)throw Error('학교 설정이 바뀌었습니다. 다시 검색하세요.')
+ return {token,privateKey,school}
 }

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://identitytoolkit.googleapis.com https://firestore.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>학교 개설 관리 · 반배정 노트</title>
+<link rel="icon" href="mark.svg"><link rel="stylesheet" href="master.css">
+<script type="module" src="master.js"></script>
+</head>
+<body>
+<header><a href="./"><img src="mark.svg" alt="">반배정 노트</a><span>학교 개설 관리</span></header>
+<main>
+<section id="auth">
+<p class="eyebrow">운영자 전용</p>
+<h1>마스터 인증</h1>
+<div class="tabs"><button id="initial" aria-pressed="true">최초 인증</button><button id="returning" aria-pressed="false">다시 로그인</button></div>
+<form id="setup">
+<p>처음 한 번만 발급받은 코드를 입력하세요. 비밀번호를 설정하면 이 코드는 만료됩니다.</p>
+<label>최초 인증 코드<input id="proof" type="password" required maxlength="48" autocomplete="off" placeholder="발급받은 코드 붙여넣기" autofocus></label>
+<label>새 마스터 비밀번호<input id="next" type="password" autocomplete="new-password" minlength="10" maxlength="64" placeholder="10자 이상" required></label>
+<label>비밀번호 확인<input id="again" type="password" autocomplete="new-password" required maxlength="64"></label>
+<button class="primary">인증하고 시작하기</button>
+</form>
+<form id="login" hidden>
+<p>최초 인증에서 정한 마스터 비밀번호를 입력하세요.</p>
+<label>마스터 비밀번호<input id="password" type="password" required autocomplete="current-password" maxlength="64"></label>
+<button class="primary">로그인</button>
+</form>
+</section>
+<section id="manage" hidden>
+<div class="top"><p class="eyebrow">마스터 인증 완료</p><button id="logout">로그아웃</button></div>
+<h1>학교 개설 승인</h1>
+<p>담당 부장을 확인한 뒤 학교별로 코드 하나를 발급하세요. 마스터는 학생 명단을 열람할 수 없습니다.</p>
+<form id="issue">
+<label>승인 대상<select id="kind">
+<option value="new">새 학교 개설</option>
+<option value="legacy">기존 작업 학교 연결 · 처음 쓰던 학교</option>
+<option value="existing">이미 개설한 다른 학교 연결</option>
+</select></label>
+<label>학교명<input id="name" maxlength="40" required autocomplete="off" placeholder="정확한 학교 이름"></label>
+<label hidden id="idField">기존 학교 식별번호<input id="existingId" maxlength="32" autocomplete="off" placeholder="부장 화면의 학교 설정에서 복사"></label>
+<p id="note"></p>
+<button class="primary">1회용 개설 코드 발급</button>
+</form>
+<div hidden id="issued">
+<label><span id="recipient"></span><input id="result" readonly></label>
+<p id="guide"></p>
+<button id="copy" class="primary">코드 복사</button><button id="another">다른 학교 승인</button>
+</div>
+</section>
+<p id="feedback" role="alert"></p>
+</main>
+<footer><a href="./">반배정 노트로 돌아가기</a></footer>
+</body></html>

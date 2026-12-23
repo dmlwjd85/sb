@@ -68,7 +68,7 @@ export function teacherDrafts({modal,manual,batch=false,getState,getTab,onSave,o
    // next encrypted snapshot. Explicit saves and hiding the page always flush.
    if(connected&&!localOnly){
     const wait=lastPush+8000-Date.now()
-    if(batch&&scheduled&&!explicit&&!document.hidden&&wait>0){
+    if((typeof batch==='function'?batch():batch)&&scheduled&&!explicit&&!document.hidden&&wait>0){
      label('기기 저장 ✓ · 학교 저장 대기')
      timer=setTimeout(()=>save(),wait)
      return true

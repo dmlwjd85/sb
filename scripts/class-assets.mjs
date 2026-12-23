@@ -24,11 +24,12 @@ export function versionClassAssets(dir) {
   const folder = 'ui-' + hash.digest('hex').slice(0, 16)
   mkdirSync(join(dir, folder), { recursive: true })
   for (const [file, contents] of sources) writeFileSync(join(dir, folder, file), contents)
-  for (const page of ['index.html', 'practice.html']) {
+  for (const page of ['index.html', 'practice.html', 'master.html']) {
     const html = readFileSync(join(dir, page), 'utf8')
     const versioned = html.replace(/((?:href|src|data-note)=")(?:\.\/)?(?:ui-[a-f0-9]{16}\/)?([\w.-]+\.(?:js|css))"/g,
       (link, prefix, file) => sources.has(file) ? prefix + './' + folder + '/' + file + '"' : link)
-    if (!versioned.includes('data-note="./' + folder + '/app.js"')) throw Error('Missing class entry in ' + page)
+    const entry = page === 'master.html' ? 'src="./' + folder + '/master.js"' : 'data-note="./' + folder + '/app.js"'
+    if (!versioned.includes(entry)) throw Error('Missing class entry in ' + page)
     writeFileSync(join(dir, page), versioned)
   }
   // Keep the original URLs for older pages, without caching a second copy.

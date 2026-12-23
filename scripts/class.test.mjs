@@ -626,8 +626,8 @@ test('반배정 첫 화면과 연습 화면은 이전 캐시와 다른 경로에
  const read=file=>readFileSync(join(folder,file),'utf8')
  const write=(file,contents)=>writeFileSync(join(folder,file),contents)
  const pages=['index.html','practice.html']
- for(const page of pages)write(page,readFileSync(new URL('../public/class/'+page,import.meta.url),'utf8'))
- for(const name of ['audio.js','app.js','style.css','room.css','practice.css','reader.js','launch-note.js'])write(name,'')
+ for(const page of [...pages,'master.html'])write(page,readFileSync(new URL('../public/class/'+page,import.meta.url),'utf8'))
+ for(const name of ['audio.js','app.js','style.css','room.css','practice.css','reader.js','launch-note.js','master.js','master.css'])write(name,'')
  write('manual.js','export const version=1')
  write('style.css','body{background:url(classroom.webp)}')
  const build=()=>{
@@ -639,6 +639,7 @@ test('반배정 첫 화면과 연습 화면은 이전 캐시와 다른 경로에
    for(const name of ['audio.js','app.js','style.css','room.css'])assert.ok(html.includes('./'+release+'/'+name))
    assert.ok(html.includes('src="launch-note.js"'))
   }
+  for(const asset of ['master.js','master.css'])assert.ok(read('master.html').includes('./'+release+'/'+asset))
   assert.ok(read('practice.html').includes('./'+release+'/practice.css'))
   assert.equal(read(release+'/manual.js'),read('manual.js'))
   assert.ok(read(release+'/style.css').includes('url(../classroom.webp)'))
@@ -1136,4 +1137,43 @@ test('변경 알림은 바뀐 학급만 확인하고 학년 변경 및 나가기
  assert.ok(!subscriptions.has('one'))
  watch.clear()
  assert.equal(subscriptions.size,0)
+})
+
+import {restoreRoom} from '../public/class/cloud.js'
+import {createCampus} from '../public/class/campus.js'
+import {verifiedCard} from '../public/class/directory.js'
+import {makeSigner,sign} from '../public/class/authority.js'
+
+test('기존 5학년 10반 제출본을 중간 저장으로 바꿔도 원래 학년도와 편집 내용이 유지된다',()=>{
+ const room={year:'2026',grade:'5',prev:'10'}
+ const state={room:{grade:'5',prev:'10'},people:[{name:'가상학생'}]}
+ const data={slot:'2026-5-10',state,draft:{state:structuredClone(state),editor:{batch:'작성 중'},id:'same'}}
+ restoreRoom(data,room)
+ assert.deepEqual(data.state.room,room)
+ assert.deepEqual(data.draft.state.room,room)
+ assert.equal(data.draft.editor.batch,'작성 중')
+ assert.equal(data.draft.id,'same')
+ assert.equal(data.draft.state.people[0].name,'가상학생')
+ for(const prev of ['1','9','10','11','12']){
+  const item={slot:'2024-5-'+prev,state:{room:{grade:'5학년',prev:prev+'반'}}}
+  restoreRoom(item,{...room,prev,year:'2024'})
+  assert.equal(item.state.room.year,'2024')
+  assert.equal(item.state.room.prev,prev)
+ }
+ for(const wrong of [{year:'2025'},{prev:'1'},{grade:'6'}]){
+  const copy=structuredClone(data)
+  Object.assign(copy.draft.state.room,wrong)
+  assert.throws(()=>restoreRoom(copy,room))
+ }
+ assert.throws(()=>restoreRoom({...data,slot:'2025-5-10'},room))
+})
+test('개설 코드가 없거나 임의로 서명한 학교는 등록 및 검색을 허용하지 않는다',async()=>{
+ await assert.rejects(createCampus({},'테스트초','123456',['2026-5'],{},()=>assert.fail()),/개설 코드/)
+ const {verify,signer}=await makeSigner()
+ const {schoolId}=await import('../public/class/directory.js')
+ const base={uid:'mock'},id=await schoolId(base)
+ const cert={verify,id,name:'테스트초',sig:await sign(signer,['school-cert-v1',id,'테스트초',verify])}
+ const card={uid:'mock',tenant:'',cert,gate:'e'.repeat(32),groups:['2026-5']}
+ card.sig=await sign(signer,['school-card-v1','school-cert-v1',id,cert.name,verify,card.groups,card.gate,card.tenant,card.uid])
+ assert.equal(await verifiedCard(base,card,id),false)
 })

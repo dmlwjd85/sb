@@ -942,3 +942,17 @@ body[data-role=head] .bar #files .square{min-width:30px;padding:0 4px}
  .school-start~.doors .door-icon{width:36px;height:36px}
  .school-start~.doors .door b{font-size:20px}
 }
+.school-start .school-search{width:100%;min-height:48px;font-size:17px}
+.school-start .campus-bar{padding-bottom:8px;margin:4px 0 17px}
+.school-start .campus-bar button{min-height:34px;color:#47645a}
+#results{display:grid;gap:7px}
+.school-option{width:100%;display:flex;justify-content:space-between;align-items:center;text-align:left;height:auto;padding:13px;white-space:normal}
+.school-option span{display:grid;gap:5px;overflow-wrap:anywhere}
+.school-option b{font-size:17px;color:#1b5949}
+.school-option small{font-size:13px;color:#526e63}
+.enable-search{display:grid;gap:12px;border-top:1px solid #d9e1da;padding-top:12px}
+.enable-search summary{color:#135e50;cursor:pointer;font-size:15px;font-weight:700}
+.enable-search[open] label{display:grid;gap:5px;margin-top:10px}
+.search-note{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;background:#eff6ef;padding:8px 12px;border-radius:9px;color:#265f50;margin:8px 0;font-size:14px}
+#modal.campus-form .dfoot{flex-wrap:wrap}
+@media(max-width:500px){#modal.campus-form .dfoot button{padding:8px;font-size:14px}}
