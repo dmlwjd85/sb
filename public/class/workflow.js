@@ -1,5 +1,5 @@
 import {mergeRules,fifthRoom,resolveApart} from './entry.js'
-import {allocate,inspect} from './engine.js'
+import {allocate,inspect,planWithLocks} from './engine.js'
 
 export const roomName=p=>[p.grade.trim().replace(/학년$/,''),p.prev.trim().replace(/반$/,'')].map((v,i)=>v?(/^[0-9]+$/.test(v)?Number(v):v)+(i?'반':'학년'):'').filter(Boolean).join(' ')
 const validRoom=p=>p.grade.trim()&&p.prev.trim()
@@ -65,7 +65,7 @@ export function revise(state,change){
  }
  const changes=[]
  draft.plans=draft.plans.map((plan,i)=>{
-  const locked={...draft,people:draft.people.map(v=>({...v,fixed:v.fixed||draft.locks[i][v.id]||0}))}
+  const locked=planWithLocks(draft,i)
   const {conflicts,issues}=inspect(locked,plan)
   const adjustTags=(change.kind==='tags'||change.updates?.some(v=>v.tags||v.marks))&&draft.people.length>=draft.k
   if(!conflicts.length&&(!adjustTags||issues.length))return plan
@@ -141,7 +141,7 @@ export function mergeSubmissions(base,files){
 // plans intact, including drag locks on each individual alternative.
 export function reassign(draft){
  const next=draft.plans.map((prior,i)=>{
-  const locked={...draft,people:draft.people.map(p=>({...p,fixed:p.fixed||draft.locks[i][p.id]||0}))}
+  const locked=planWithLocks(draft,i)
   return allocate(locked,prior,18)
  })
  const seats=structuredClone(draft.seats||{})

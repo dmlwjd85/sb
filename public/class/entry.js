@@ -107,8 +107,8 @@ export function importClassRows(existing,rules,rows,serial,k,autoNumbers=false){
    if(!value)continue
    const list=all.filter(q=>room(q.prev)===room(p.prev)&&q.grade===p.grade)
    try{
-    const {local,refs}=splitApart(value,key==='apart'?p.prev:null,list)
-    if(refs.length)p.apartRefs=refs
+    const {local,refs}=splitApart(value,p.prev,list)
+    if(refs.length)p[key+'Refs']=refs
     for(const id of parseList(list,local,p.id))added.push({a:p.id,b:id,same:key==='together'})
    }catch(e){throw Error(shortName(p)+' · '+(key==='apart'?'분리':'함께')+' · '+e.message)}
   }
@@ -121,7 +121,7 @@ export function importClassRows(existing,rules,rows,serial,k,autoNumbers=false){
 // A teacher can name a different class without reading its roster. Keep these
 // references on the submitting student until the head has both classrooms.
 export const bareName=term=>/^\p{L}[\p{L}\p{M}\d .·'’\-]*$/u.test(term)
-export const validRef=(ref,same)=>typeof ref==='string'&&(/^(?:[1-9]|1[0-2])반 .+$/.test(ref)||(!same&&bareName(ref)))
+export const validRef=ref=>typeof ref==='string'&&(/^(?:[1-9]|1[0-2])반 .+$/.test(ref)||bareName(ref))
 export function splitApart(text,prev,people=null,confirmed=[]){
  const local=[],refs=new Set()
  for(const term of parts(text)){
@@ -140,10 +140,11 @@ export function splitApart(text,prev,people=null,confirmed=[]){
 }
 
 // Never ask while typing or from a background autosave. Call on commit only.
-export function confirmOtherClass(refs,known=[],ask=globalThis.confirm){
+export function confirmOtherClass(refs,known=[],ask=globalThis.confirm,key='apart'){
  const names=[...new Set(refs.filter(term=>bareName(term)&&!known.includes(term)))]
  if(!names.length)return
- if(!ask(names.join(', ')+' — 우리 반 명단에 없습니다.\n다른 반 학생인가요?\n\n확인을 누르면 부장님이 같은 학년 명단을 수합할 때 분리 조건을 적용합니다. 이름을 고치려면 취소를 누르세요.')){
+ const action=key==='together'?'같은 반에 배정합니다.':'분리 조건을 적용합니다.'
+ if(!ask(names.join(', ')+' — 우리 반 명단에 없습니다.\n다른 반 학생인가요?\n\n확인을 누르면 부장님이 같은 학년 명단을 수합할 때 '+action+' 이름을 고치려면 취소를 누르세요.')){
   throw Error('다른 반으로 등록하지 않았습니다. 이름을 확인해 주세요.')
  }
 }
@@ -173,7 +174,7 @@ function matchReferences(people){
   }
  }
  for(const p of people)for(const same of [false,true])for(const ref of p[same?'togetherRefs':'apartRefs']||[]){
-  if(!validRef(ref,same))throw Error('다른 반 조건의 이름이나 반과 번호를 확인하세요.')
+  if(!validRef(ref))throw Error('다른 반 조건의 이름이나 반과 번호를 확인하세요.')
   const {rooms,names}=grades.get(grade(p))
   const key=ref.match(/^(\d+)반 (.+)$/)
   const list=key?identify(rooms.get(key[1])||[],key[2]):names.get(compact(ref))||[]
@@ -206,9 +207,10 @@ export function chooseReference(state,request,id){
 }
 
 // Only the grade session can see both rosters. Render the other end of an
-// explicit separation as a read-only notice, never as a second teacher rule.
+// explicit request as a read-only notice, never as a second teacher rule.
 // Classroom-local IDs can repeat, so index the combined view independently.
-export function separationNotices(scope,items){
+export function separationNotices(scope,items,same=false){
+ const prop=same?'togetherRefs':'apartRefs'
  const people=[],byRoom=new Map()
  for(const {room,state} of items){
   if(room.year!==scope.year||room.grade!==scope.grade||byRoom.has(room.prev))throw Error('수합할 학년도와 학급을 확인하세요.')
@@ -216,7 +218,7 @@ export function separationNotices(scope,items){
   for(const p of state.people){
    if(grade(p)!==scope.grade||String(parseInt(p.prev))!==room.prev)throw Error('학생의 출신 반을 확인하세요.')
    people.push({id:people.length,local:p.id,grade:scope.grade,prev:room.prev,
-    name:p.name,num:p.num,apartRefs:p.apartRefs})
+    name:p.name,num:p.num,[prop]:p[prop]})
   }
  }
  const sent=new Set()
