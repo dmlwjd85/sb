@@ -111,7 +111,7 @@ export function classCloud(config,send=fetch){
   if(!doc?.record)return {rooms:[],revision:doc?.revision||null}
   const {rooms,slot}=await unseal(doc.record,{privateKey:head.privateKey})
   if(slot!==group(scope)||!Array.isArray(rooms)||rooms.length>12)throw Error('학급 목록이 일치하지 않습니다.')
-  return {rooms,revision:doc.revision}
+  return {rooms,revision:doc.revision,record:doc.record}
  }
  // Only the head can issue the permanent school address. The registration
  // account contains no rosters and has no authority over a mailbox.
@@ -363,8 +363,9 @@ export function classCloud(config,send=fetch){
   }
   const identity=await unlockTeacher(room,pin,true,'',temporary?random():null)
   const box=await mailbox(room,identity.seed,true)
-  if(await box.store.read(box.token))throw Error('이미 저장된 명단이 있습니다. 덮어쓰지 않았습니다. 저장한 반을 열어 수정하세요.')
-  const session={identity,box,registrar:user,revision:null,state:null,opened:Date.now()}
+  const prior=await box.store.read(box.token)
+  if(prior?.record)throw Error('이미 저장된 명단이 있습니다. 덮어쓰지 않았습니다. 저장한 반을 열어 수정하세요.')
+  const session={identity,box,registrar:user,revision:prior?.revision||null,state:null,opened:Date.now()}
   if(config.profile?.gate||config.profile?.listed)await publishAccess(config,address(room),code,box.seed,identity.alias,send)
   await registerRoute(session,user)
   admitted=null
@@ -378,7 +379,7 @@ export function classCloud(config,send=fetch){
   const user=head.registrar
   if(user.uid!==info.uid)throw Error('학교 등록 정보를 확인하세요.')
   const source=await registrations(scope,user).read(user.token)
-  if(config.tenant)head.routes=raw(source?.record)
+  head.routes=raw(source?.record)
   const extra=[]
   for(const [prev,entry] of Object.entries(source?.record||{})){
    if(!/^([1-9]|1[0-2])$/.test(prev)||rooms.some(r=>r.prev===prev))continue
@@ -403,6 +404,7 @@ export function classCloud(config,send=fetch){
   if(identity.temporary&&next===undefined)return {temporary:true}
   const box=await mailbox(room,identity.seed)
   const stored=await box.store.read(box.token)
+  if(stored&&!stored.record)throw Object.assign(Error('저장한 학급 명단이 없습니다.'),{cleared:true})
   if(stored&&(stored.record.alias||'')!==alias)throw Error('학교 공통 주소에서 담임 비밀번호로 다시 들어오세요.')
   if(!stored&&identity.selfService&&!pin.startsWith('p1:'))throw Error('첫 저장이 끝나지 않았습니다. 처음 입력한 기기에서 다시 저장하세요.')
   const data=stored?await parseBox(box,stored):{}
@@ -446,6 +448,7 @@ export function classCloud(config,send=fetch){
   const {box,identity}=session
   if(await box.store.version(box.token)===session.revision)return null
   const stored=await box.store.read(box.token)
+  if(stored&&!stored.record)throw Object.assign(Error('저장한 학급 명단이 없습니다.'),{cleared:true})
   if(!stored||stored.revision===session.revision)return null
   if((stored.record.alias||'')!==identity.alias)throw Error('기기 연결이 변경되었습니다. 다시 연결하세요.')
   const {state,draft,actor,summary,incoming=[],namesakes=[]}=await parseBox(box,stored)
@@ -458,7 +461,7 @@ export function classCloud(config,send=fetch){
   const access=slot.access??=await classAccess(box.seed)
   for(let i=0;i<5;i++){
    const saved=await box.store.read(box.token)
-   if(!saved)throw Error('수합된 학급을 찾을 수 없습니다.')
+   if(!saved?.record)throw Error('수합된 학급을 찾을 수 없습니다.')
    if((saved.record.alias||'')!==slot.alias)throw Error('학급 연결이 변경되었습니다. 새로고침하세요.')
    const latest=await parseBox(box,saved,head.privateKey)
    // A status change must never replace a teacher's unfinished editor or
@@ -547,7 +550,7 @@ export function classCloud(config,send=fetch){
   // actual Firestore revision for writes, the original one for inbox updates.
   for(let i=0;i<4;i++){
    const saved=await box.store.read(box.token)
-   if(!saved)throw Error('저장한 학급 명단이 없습니다.')
+   if(!saved?.record)throw Error('저장한 학급 명단이 없습니다.')
    if(saved.record.alias===alias)break
    if((saved.record.alias||'')!==(entry.alias||''))throw Error('다른 기기에서 비밀번호를 변경했습니다.')
    await parseBox(box,saved,head.privateKey)
@@ -582,7 +585,7 @@ export function classCloud(config,send=fetch){
   const box=await mailbox(room,item.seed)
   if(box.uid!==item.uid)throw Error('초기화 대상 학급을 다시 확인하세요.')
   const saved=await box.store.read(box.token)
-  if(!saved)throw Error('저장한 학급 명단이 없습니다.')
+  if(!saved?.record)throw Error('저장한 학급 명단이 없습니다.')
   await parseBox(box,saved,head.privateKey)
   if(!await school(head))throw Error('학교 공통 주소를 먼저 발급하세요.')
   if(!temporary?.startsWith('p1:'))throw Error('담임 임시 비밀번호를 설정하세요.')
@@ -652,7 +655,7 @@ export function classCloud(config,send=fetch){
      }
      const cached=slot.snapshot&&changed&&!changed.has(item.uid)
      const stored=cached?null:await slot.box.store.read(slot.box.token)
-     if(!cached&&!stored)continue
+     if(!cached&&!stored?.record){cache.delete(id);continue}
      if(stored&&stored.revision!==slot.revision){
       const data=await parseBox(slot.box,stored,head.privateKey)
       slot.watched=raw(stored.record)
@@ -687,5 +690,73 @@ export function classCloud(config,send=fetch){
   try{if(!config.tenant)progress=await progressList(grouping,head)}catch{discoveryError+=' 진행 현황을 불러오지 못했습니다.'}
   return {progress,message:discoveryError,rooms:combined.map(({prev,ready})=>({prev,ready})),items:results.sort((a,b)=>a.room.prev-b.room.prev),failures}
  }
- return {headCriteria,setCriteria,teacherCriteria,admit,searchPassword,credentialFor,passwordLogin,originalLink,configureSchool,headProfile,watchTargets,teacher,submit,readTeacher,editRoom,gradeTick,changeClass,readGrade,register,school,resetTeacher,registered}
+ // Keep the private directory until every preceding field has been checked.
+ // In particular, newly discovered rooms may only be reachable via routes.
+ async function purgeGrade(target,headPin,options={}){
+  const scope={year:String(target.year),grade:String(target.grade)}
+  const suffix=group(scope).replace('-','_')
+  const head=await openAssignment(config,headPin,undefined,send)
+  if(!head)throw Error('배정용 비밀번호가 맞지 않습니다.')
+  const info=await school(head)
+  if(info)assertGrade(scope,info.profile)
+  const {rooms,record}=await readDirectory(scope,head)
+  const extra=info?await discover(scope,head,rooms):[]
+  const entries=[...rooms,...extra].sort((a,b)=>a.prev-b.prev)
+  if(entries.some(r=>r.reset))throw Error('담임 비밀번호 초기화가 진행 중입니다. 저장 현황을 새로고침한 뒤 다시 시도하세요.')
+  const skipped={status:'skipped'}
+  const registrar={routes:skipped,progress:skipped,login:[]}
+  const result={rooms:[],registrar,work:skipped,directory:skipped,criteria:[],verified:false}
+  let failed=false
+  function failure(e){
+   failed=true
+   return {status:'failed',message:e.message}
+  }
+  const unchanged=expected=>value=>{
+   if(raw(value)!==expected)throw Error('저장 현황을 새로고침한 뒤 다시 시도하세요.')
+  }
+  async function remove(store,user,guard){
+   try{
+    const deleted=await store.clear(user.token,guard)
+    if((await store.read(user.token))?.record!=null)throw Error('삭제를 확인하지 못했습니다.')
+    return {status:deleted?'deleted':'none'}
+   }catch(e){return failure(e)}
+  }
+  for(const entry of entries){
+   const prev=entry.prev
+   let status={status:'none'}
+   try{
+    const room={...scope,prev}
+    address(room)
+    if(entry.invalid||entry.ready&&!entry.seed)throw Error('등록 내용을 확인할 수 없습니다.')
+    if(entry.ready){
+     const box=await mailbox(room,entry.seed)
+     if(box.uid!==entry.uid)throw Error('학급 연결 정보가 일치하지 않습니다.')
+     status=await remove(box.store,box)
+    }
+   }catch(e){status=failure(e)}
+   result.rooms.push({prev,...status})
+  }
+  if(failed)return result
+  const user=head.registrar
+  if(user){
+   registrar.routes=await remove(registrations(scope,user),user,unchanged(head.routes))
+   if(failed)return result
+   registrar.progress=await remove(progressStore(scope,user),user)
+   // These fields share a document revision. Clear them in sequence.
+   for(let i=1;i<=12;i++){
+    const prev=String(i)
+    registrar.login.push({prev,...await remove(loginNotice({...scope,prev},user),user)})
+   }
+  }
+  // Same field name as head-sync.js.
+  result.work=await remove(db.owner(config.uid,'classNoteWork'+suffix),head)
+  if(options.criteria===true){
+   result.criteria.push(await remove(rubricStore(config.uid,scope),head))
+   if(user)result.criteria.push(await remove(rubricStore(user.uid,scope),user))
+  }
+  if(!failed)result.directory=await remove(directory(scope),head,unchanged(raw(record)))
+  result.verified=!failed
+  return result
+ }
+ return {purgeGrade,headCriteria,setCriteria,teacherCriteria,admit,searchPassword,credentialFor,passwordLogin,originalLink,configureSchool,headProfile,watchTargets,teacher,submit,readTeacher,editRoom,gradeTick,changeClass,readGrade,register,school,resetTeacher,registered}
 }

@@ -31,6 +31,26 @@ function transact(db,id,change){
  })
 }
 export const newCredential=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),n=>n.toString(16).padStart(2,'0')).join('')
+export async function forgetAll(tenant=''){
+ const db=await database()
+ const belongs=key=>tenant?key.startsWith('school/'+tenant+'/'):!key.startsWith('school/')
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction('rooms','readwrite')
+  const store=tx.objectStore('rooms'),keys=store.openKeyCursor()
+  let count=0
+  keys.onsuccess=()=>{
+   const cursor=keys.result
+   if(!cursor)return
+   if(typeof cursor.key==='string'&&belongs(cursor.key)){
+    store.delete(cursor.key)
+    count++
+   }
+   cursor.continue()
+  }
+  tx.oncomplete=()=>resolve(count)
+  tx.onabort=()=>reject(Error('이 기기의 저장 내용을 지우지 못했습니다.'))
+ })
+}
 export async function openDevice(room,tenant=''){
  const db=await database(),id=(tenant?'school/'+tenant+'/':'')+slot(room),additionalData=utf8.encode(id)
  const record=await transact(db,id)
