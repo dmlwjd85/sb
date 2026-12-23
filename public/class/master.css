@@ -65,3 +65,9 @@ fieldset{border:none;padding:0;margin:0}
 #manage .actions{align-items:center}
 #manage #templates{padding:10px 12px;font-size:14px}
 @media(max-width:620px){#manage .top:has(#newSchool){flex-wrap:wrap;margin-bottom:12px}#manage .top .actions{flex-wrap:wrap}}
+header .bichum{margin-left:auto;gap:5px;font-size:13px;font-weight:550;color:#e9eee5}
+header .bichum:hover{text-decoration:underline}
+.bichum img{display:none}
+.bichum svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.7}
+header span{margin-left:14px}
+@media(max-width:600px){header span{display:none}header a{font-size:15px;gap:5px}header img{width:25px}header .bichum{font-size:12px}}

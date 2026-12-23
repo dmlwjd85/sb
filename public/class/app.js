@@ -320,7 +320,7 @@ async function unlockSearch(){
 }
 function schoolBar(){
  if(schoolLabel||registration)return '<div class="campus-bar"><strong>'+esc(schoolLabel||'학교 공통 주소')+'</strong>'+btn('staffAddress','공통 주소','copy','text')+btn('anotherSchool','학교 변경','','text')+'</div>'
- return '<div class="school-start"><h1>우리 학교 찾기</h1><p>학교를 검색하고 학년과 반을 선택하세요.</p>'+btn('lookup','학교 검색','search','primary school-search')+'<div class="campus-bar">'+btn('joinSchool','학교 주소로 입장','open','text')+btn('newSchool','개설 코드로 등록','plus','text')+'</div></div>'
+ return '<div class="school-start"><h2>우리 학교 찾기</h2><p>학교를 검색하고 학년과 반을 선택하세요.</p>'+btn('lookup','학교 검색'+icon('right'),'search','primary school-search')+'<div class="campus-bar">'+btn('joinSchool','학교 주소로 입장','open','text')+btn('newSchool','개설 코드로 등록','plus','text')+'</div></div>'
 }
 const groupTitle=key=>key.replace('-','학년도 ')+'학년'
 function profileInputs(name,groups){
@@ -394,21 +394,20 @@ function showAddress(code,isCampus,name,created=false){
   btn('copySchool','주소 복사','copy',created?'soft':'primary')+(created?'<a class="campus-go" href="'+esc(url)+'">우리 학교 입장</a>':btn('cancel','닫기')),'school-address')
 }
 function portal(){
- document.title='역할 선택 · 반배정 노트'
+ document.title='역할 선택 · 쨈\'s 반배정 노트'
  $('#steps').replaceChildren()
  $('#files').replaceChildren()
  if(schoolError){
   view.innerHTML='<section class="campus-error"><h1>학교를 열 수 없습니다</h1><p>'+esc(schoolError)+'</p>'+btn('retrySchool','다시 시도','','primary')+btn('anotherSchool','처음으로')+'</section>'
   return
  }
- view.innerHTML='<section class="entry"><div class="entry-art" aria-hidden="true"></div><div class="entry-content">'+
-  schoolBar()+'<h1>'+(registration?'역할을 선택해 주세요':'기존 학교로 계속하기')+'</h1>'+
-  btn('continueGuide','<span><b>'+(registration?'다른 기기에서도 이어서 작업하려면':'기존 작업을 새 기기에서 열려면')+'</b><small>원래 기기에서 ‘학교 저장 ✓’을 먼저 확인하세요.</small></span>'+icon('next'),'','continue-link')+
-  '<div class="doors">'+
-  btn('startRoom','<span class="door-icon">'+icon('edit')+'</span><span><b>담임 선생님</b><small>학년과 반을 선택하고<br>담임 비밀번호로 이어 씁니다.</small></span>'+icon('next'),'','door')+
-  btn('enterHead','<span class="door-icon">'+icon('lock')+'</span><span><b>부장 선생님</b><small>배정 비밀번호로 입장해<br>명단을 수합하고 배정안을 엽니다.</small></span>'+icon('next'),'','door')+
-  '</div><div class="try-practice"><strong>가상 명단으로 연습</strong><div>'+practiceLinks()+'</div><small>비밀번호 없이 시작해요. 실제 명단에는 반영되지 않습니다.</small></div>'+demoLinks()+'</div></section>'
- $('#foot').innerHTML='<span>'+icon('shield')+' 학교 공통 주소로 접속하면 중간 저장한 명단과 조건도 Firebase에 암호화해 보관합니다.</span>'
+ const cover=$('#front-page').content.cloneNode(true)
+ cover.querySelector('.school-entry').innerHTML=schoolBar()
+ if(registration||schoolLabel)cover.querySelector('.role-heading h2').textContent='역할을 선택해 주세요'
+ cover.querySelector('.practice-links').innerHTML=practiceLinks()
+ cover.querySelector('.demo-links').outerHTML=demoLinks()
+ view.replaceChildren(cover)
+ $('#foot').replaceChildren()
 }
 function go(t){
  if(!head()&&t!==0&&!(teacher()&&t===1))return
@@ -477,7 +476,7 @@ function render(){
  if(!practice&&head()&&headCopy().criteria)s.criteria=headCopy().criteria
  if(!practice&&teacher()&&teacherSync?.auth?.criteria)s.criteria=teacherSync.auth.criteria
  const pages=teacher()?teacherTitles:titles
- document.title=(schoolLabel?schoolLabel+' · ':practice?'[연습] ':'')+pages[tab]+' · 반배정 노트'
+ document.title=(schoolLabel?schoolLabel+' · ':practice?'[연습] ':'')+pages[tab]+' · 쨈\'s 반배정 노트'
  $('#steps').innerHTML=pages.map((title,i)=>btn('tab:'+i,'<span>'+(i+1)+'</span>'+title,'',tab===i?'current':'',tab===i?'aria-current="step"':'')).join('')
  const fileButtons=teacher()?btn('draft','중간 저장','save','primary')+btn('roomSave','제출 (선택)','next','soft',s.people.length?'':'disabled'):
   btn('headSync','자동 저장','','soft')+square('load','작업 파일 열기','open')+square('save','작업 파일 저장','save',s.people.length?'':'disabled')
@@ -489,7 +488,7 @@ function render(){
   $('.brand small').textContent=teacher()?'담임 선생님':'부장 선생님'
   if(start||waiting){
    $('#steps').replaceChildren()
-   document.title=(waiting?'학급별 제출 현황':'반배정 전 과정 시연')+' · 반배정 노트'
+   document.title=(waiting?'학급별 제출 현황':'반배정 전 과정 시연')+' · 쨈\'s 반배정 노트'
    view.innerHTML=start?tour.intro():tour.inbox()
    $('#foot').textContent=''
    return

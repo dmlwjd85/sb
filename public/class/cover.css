@@ -1,0 +1,201 @@
+/* Only the public entrance uses the classroom scene. */
+.notebook[data-role=home]{
+ --paper:#fffef7;
+ --pine:#194f3e;
+ --pencil:#52645a;
+ --gap:clamp(18px,2.6vh,30px);
+ --frame:min(87%,1280px);
+ background:
+  radial-gradient(ellipse 63% 63% at 22% 22%,#fff9eafa 0%,#fff8e9e0 40%,#fff3d669 66%,transparent 89%),
+  linear-gradient(#fffbefc4,transparent 42%),
+  #f5efd9 url(classroom.webp) center bottom / cover no-repeat
+}
+.notebook[data-role=home] header{background:transparent;border:none}
+.notebook[data-role=home] .bar{width:var(--frame);height:clamp(60px,9vh,88px)}
+.notebook[data-role=home] .brand,.notebook[data-role=home] #foot{display:none}
+.notebook[data-role=home] .bar>.actions{width:100%;gap:9px}
+.notebook[data-role=home] .bichum{margin-right:auto;gap:7px;font-size:15px;color:#234c3c;font-weight:720}
+.notebook[data-role=home] .bichum img{display:block;width:32px}
+.notebook[data-role=home] .bar :is(#help,#music){
+ min-height:38px;border-radius:28px;border:1px solid #79684536;
+ font-size:14px;background:#fffdf2de;color:#304e41;padding:0 15px;box-shadow:0 2px 3px #72500b0b
+}
+.notebook[data-role=home] .bar :is(#help,#music):hover{background:var(--paper);border-color:#7e9487}
+.notebook[data-role=home] #music[aria-pressed=true]{background:#fff0c6;border-color:#ca9c4f}
+.notebook[data-role=home] #view{width:var(--frame);padding:16px 0 clamp(42px,8vh,92px)}
+.notebook #opening,.notebook .campus-error{width:min(94%,520px);margin:auto;background:var(--paper);padding:30px;border-radius:16px}
+.welcome{display:grid;grid-template-columns:minmax(0,1fr) min(45%,530px);gap:5%}
+.cover-title{position:relative;align-self:start;margin-top:clamp(28px,7vh,90px);font-size:clamp(52px,6.4vw,98px);color:#163e30}
+.cover-title h1{font-size:inherit;line-height:1.2;color:inherit;white-space:nowrap;letter-spacing:-.075em}
+.book-title{display:block;text-shadow:0 2px 3px #fff5d47a}
+.book-title em{font-style:normal;position:relative;isolation:isolate}
+.book-title em:after{
+ content:"";position:absolute;z-index:-1;inset:auto -3% 3% -2%;height:.16em;
+ border-radius:100% 40% 82% 42%;background:#f5c265;transform:rotate(-2deg)
+}
+.signature{display:block;position:relative;width:fit-content;margin:0 0 .15em .04em;font:800 .55em/1.12 Pre,sans-serif;letter-spacing:-.055em;transform:rotate(-6deg);color:#ac5a28}
+.signature:after{content:"";position:absolute;top:-.4em;right:-.75em;width:.8em;height:.78em;
+ background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M3 17 6 4M13 22 26 10M19 31 34 28' fill='none' stroke='%23d89338' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat}
+.cover-title p{margin:.95em 0 0 .25em;text-shadow:0 1px 3px #fffdf3,0 0 14px #fff9eb;font-size:clamp(17px,1.5vw,23px);font-weight:560;letter-spacing:-.035em;color:#334c3c}
+.paper-plane{position:absolute;width:2em;left:3.1em;top:-.5em;transform:rotate(-4deg)}
+.paper{
+ background:linear-gradient(95deg,#f7f1df,transparent 8%),var(--paper);
+ padding:clamp(30px,4.8vh,56px) clamp(27px,3.1vw,48px) var(--gap) clamp(42px,4vw,62px);
+ border:1px solid #d8cfb4;border-radius:13px 22px 22px 13px;
+ box-shadow:1px 3px #f7f3e5,1px 4px #c2b99d,2px 6px #faf5e6,2px 7px #c6b998,3px 11px #274f40,0 24px 56px #39240742,0 8px 24px #45270922;
+ position:relative;color:#203f35;align-self:center
+}
+/* One row of brass loops and a cloth bookmark. */
+.paper:before{content:"";position:absolute;inset:6% auto 6% -17px;width:37px;pointer-events:none;
+ background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 37 40'%3E%3Cdefs%3E%3ClinearGradient id='b' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop stop-color='%23866334'/%3E%3Cstop offset='.32' stop-color='%23ffedb2'/%3E%3Cstop offset='.63' stop-color='%23d9ae63'/%3E%3Cstop offset='1' stop-color='%237d5326'/%3E%3C/linearGradient%3E%3C/defs%3E%3Ccircle cx='29' cy='20' r='6' fill='%23e0d5bd'/%3E%3Ccircle cx='29' cy='20' r='4.9' fill='%2353402e'/%3E%3Crect x='3' y='18' width='29' height='7' rx='4' fill='%234f340e' opacity='.2'/%3E%3Crect x='3' y='16.3' width='28' height='7' rx='3.5' fill='url(%23b)' stroke='%23856135' stroke-width='.8'/%3E%3C/svg%3E") center top/100% 42px repeat-y;
+ background-repeat:no-repeat round}
+.paper:after{content:"";position:absolute;top:-2px;right:9%;width:29px;height:clamp(42px,7vh,68px);background:linear-gradient(90deg,#c28b36,#edb74d 10%,#f5c365 60%,#e2a441);clip-path:polygon(0 0,100% 0,100% 100%,50% 78%,0 100%);border-radius:2px}
+.paper h2{font-size:20px;font-weight:750;letter-spacing:-.038em}
+.paper .school-start h2,.paper .school-entry>.campus-bar strong{font-size:clamp(26px,2.2vw,34px);letter-spacing:-.045em;line-height:1.2}
+.paper .school-start p{line-height:1.6;margin:8px 0 16px;color:var(--pencil);font-size:15px}
+.paper .school-search{width:100%;position:relative;min-height:54px;font-size:18px;border-radius:11px;background:var(--pine);border:0;gap:10px}
+.paper .school-search:hover{background:#123b2c}
+.paper .school-search .ic:last-child{position:absolute;right:20px;transition:transform .18s}
+.paper .school-search:hover .ic:last-child{transform:translateX(3px)}
+.school-start .campus-bar{display:grid;grid-template-columns:1fr 1fr}
+.paper .campus-bar{gap:0;padding-bottom:14px;margin:7px 0 var(--gap);border-color:#dcdcca}
+.school-start .campus-bar button{width:100%}
+.paper .campus-bar strong{flex-basis:100%;padding:0 44px 12px 0;text-wrap:balance}
+.paper .campus-bar button{min-height:38px;color:#455d4f;padding:0 2px;font-weight:590}
+.paper .campus-bar button+button{position:relative}
+.paper .school-start .campus-bar button+button:before{content:"";position:absolute;left:0;background:#d8d7c9;width:1px;height:14px}
+.paper .role-heading{display:flex;align-items:center;justify-content:space-between;gap:0 6px;flex-wrap:wrap;margin-bottom:11px}
+.role-heading button{font-size:13px;gap:5px;padding:0;color:#52645a;font-weight:550;min-height:31px}
+.role-heading button:after{content:"";width:6px;height:6px;border:solid currentColor;border-width:1.5px 1.5px 0 0;transform:rotate(45deg);margin-right:3px}
+.paper .doors{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.role-card{position:relative;display:flex;align-items:flex-start;flex-direction:column;gap:5px;
+ padding:15px 8px 18px clamp(12px,1.4vw,22px);border-radius:13px;
+ background:#ecf4ea;border:1px solid #c0d5c2;color:#1a503d;text-align:left}
+.role-card:last-child{background:#fcf2dd;color:#704820;border-color:#ebd4aa}
+.role-card:after{content:"";position:absolute;width:8px;height:8px;right:17px;top:22px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg)}
+.role-card svg{width:49px;margin:0 0 3px -3px}
+.role-card b{font-size:20px;letter-spacing:-.04em;font-weight:760}
+.role-card:last-child small{color:#715638}
+.role-card small{color:#3f6051;font-size:14px;font-weight:510;letter-spacing:-.035em}
+.role-card:hover,.role-card:focus-visible{border-color:currentColor;box-shadow:0 5px 10px #48270812}
+.paper .try-practice{margin-top:var(--gap);padding-top:calc(var(--gap) - 4px);border-top:1px dashed #c9cbbb;gap:5px 8px}
+.paper .try-practice strong{font-size:17px}
+.paper .practice-links{margin-left:auto}
+.paper .lab-link{min-height:36px;background:none;color:#365848;font-size:14px;border:0;padding:7px 4px}
+.paper .lab-link span{color:#778b78}
+.paper .lab-link:hover{background:#edf1e7}
+.paper .try-practice small{font-size:14px}
+.paper .demo-links{gap:10px;margin-top:14px}
+.paper .demo-links a{background:transparent;color:var(--pine);border:1px solid #bccbbb;justify-content:center;border-radius:9px;padding:12px 5px;font-size:15px}
+.paper .demo-links a:hover,.paper .demo-links a:focus-visible{background:#eef3e9;border-color:var(--pine)}
+.paper .demo-links a .ic:first-child{color:var(--pine)}
+.paper .tour-link .ic:first-child{fill:#c0d7bc}
+.paper .demo-links .ic:last-child{display:none}
+.save-note{margin-top:var(--gap);font-size:13px;color:#65766b;display:flex;align-items:center;justify-content:center;gap:6px;word-break:keep-all}
+@media(prefers-reduced-motion:no-preference){
+ .role-card:hover{transform:translateY(-2px)}
+ .role-card:active{transform:translateY(1px)}
+}
+@media(min-width:901px) and (max-width:1160px){
+ .notebook[data-role=home]{--frame:92%}
+ .welcome{grid-template-columns:1fr min(49%,485px);gap:3%}
+ .cover-title{font-size:5.9vw}
+ .role-card small{font-size:13px}
+ .paper .try-practice strong{font-size:16px}
+ .paper .role-heading h2{font-size:18px}
+}
+@media(max-height:800px) and (min-width:901px){
+ .notebook[data-role=home]{--gap:16px}
+ .notebook[data-role=home] #view{padding:6px 0 36px}
+ .paper{padding-block:25px 18px}
+ .paper .school-start p{margin:5px 0 11px}
+ .paper .school-search{min-height:48px}
+ .paper .campus-bar{margin:5px 0 13px;padding-bottom:9px}
+ .paper .role-heading{margin-bottom:8px}
+ .role-card{padding-block:12px 14px;gap:3px}
+ .role-card svg{width:44px}
+ .paper .try-practice{row-gap:2px}
+ .paper .demo-links{margin-top:11px}
+ .paper .demo-links a{padding-block:10px}
+}
+@media(max-width:900px){
+ .notebook[data-role=home]{
+  --frame:min(91%,540px);--gap:17px;
+  background:
+   linear-gradient(#fff8eae8,#fff7e9da 17%,transparent 40%),
+   #f1ead6 url(classroom.webp) center top / auto 100% no-repeat
+ }
+ .notebook[data-role=home] .bar{height:58px;width:min(92%,600px)}
+ .notebook[data-role=home] #view{padding:8px 0 42px}
+ .welcome{display:block}
+ .cover-title{font-size:clamp(36px,8vw,66px);text-align:center;margin:0 auto clamp(25px,4.5vh,60px);width:fit-content}
+ .signature{font-size:.58em;margin:0 auto .12em}
+ .paper-plane{top:-.3em;left:auto;right:0;width:1.5em}
+ .cover-title p{font-size:clamp(14px,3vw,18px);margin:.55em 0 0}
+ .paper{padding:26px clamp(20px,6vw,38px) 20px}
+ .paper:before{width:26px;left:-12px;background-size:100% 35px}
+ .paper:after{width:23px;height:44px}
+ .paper .school-start p{margin:5px 0 11px}
+ .paper .school-search{min-height:48px}
+ .paper .campus-bar{margin:5px 0 12px;padding-bottom:9px}
+ .role-card{padding-block:11px 13px}
+ .role-card svg{width:40px;margin-bottom:0}
+ .paper .demo-links{margin-top:10px}
+ .paper .role-heading h2{font-size:18px}
+}
+@media(max-width:520px){
+ .notebook[data-role=home] .bar :is(#help,#music){padding:0 9px;min-height:34px;font-size:13px}
+ .notebook[data-role=home] .bichum{font-size:14px;gap:5px}
+ .notebook[data-role=home] .bichum img{width:26px}
+ .notebook[data-role=home] .bar>.actions{gap:5px}
+ .notebook[data-role=home] #music span{display:none}
+ .notebook[data-role=home] #help span{display:inline}
+ .paper .role-heading{margin-bottom:7px}
+ .paper .school-start p{font-size:14px}
+ .paper .campus-bar button{font-size:13px}
+ .paper .campus-bar strong{padding-right:52px;font-size:23px}
+ .paper .campus-bar .ic{display:none}
+ .paper .role-heading h2{font-size:16px}
+ .role-heading button{font-size:12px}
+ .paper .doors{gap:8px}
+ .role-card{gap:4px;align-items:center;text-align:center;padding-inline:3px}
+ .role-card:after{width:6px;height:6px;right:13px;top:15px}
+ .role-card b{font-size:17px}
+ .role-card small{font-size:12px;white-space:normal;word-break:keep-all}
+ .paper .try-practice{gap:2px}
+ .paper .try-practice strong{font-size:15px}
+ .paper .practice-links{gap:3px}
+ .paper .lab-link{padding-inline:3px;font-size:13px}
+ .paper .try-practice small{font-size:13px}
+ .paper .demo-links a{font-size:14px}
+ .paper .demo-links a .ic:first-child{display:block}
+ .save-note{font-size:12px}
+}
+@media(max-width:386px){
+ .notebook[data-role=home] #help span{display:none}
+ .paper{padding-inline:18px 13px}
+ .paper .role-heading h2,.paper .try-practice strong{font-size:14px}
+ .paper .campus-bar button{font-size:12px}
+ .paper .lab-link{font-size:12px}
+ .paper .lab-link span{display:none}
+ .save-note{font-size:11px}
+}
+
+@media(max-width:520px) and (max-height:800px){
+ .notebook[data-role=home] #view{padding:0 0 23px}
+ .cover-title{margin-bottom:20px}
+ .paper{padding-block:19px 15px}
+ .paper:after{height:33px}
+}
+@media(max-width:520px) and (max-height:700px){
+ .notebook[data-role=home]{--gap:11px}
+ .notebook[data-role=home] .bar{height:51px}
+ .cover-title{font-size:32px;margin-bottom:14px}
+ .cover-title p{display:none}
+ .paper .school-start p{margin:3px 0 8px}
+ .paper .campus-bar{margin:3px 0 6px;padding-bottom:4px}
+ .paper .role-heading{margin-bottom:5px}
+ .role-card{padding-block:7px}
+ .role-card svg{width:34px}
+ .paper .demo-links{margin-top:6px}
+}

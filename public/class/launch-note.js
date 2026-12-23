@@ -15,7 +15,7 @@ const slow = setTimeout(() => retry('화면을 여는 데 시간이 걸리고 �
 try {
   await import(document.querySelector('script[data-note]').dataset.note)
 } catch (error) {
-  retry('반배정 노트를 열지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.')
+  retry('쨈\'s 반배정 노트를 열지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.')
   console.error(error)
 } finally {
   clearTimeout(slow)
