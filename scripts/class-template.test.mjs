@@ -2,6 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {detect,grid,hasSlots,prepare,put,roomOf,rosters} from '../public/class/template-map.js'
 import {openTemplate,maxFile} from '../public/class/template-file.js'
+import {layout,checkBlank} from '../public/class/template-library.js'
 import * as codec from './form-codec.js'
 
 function sample(){
@@ -128,4 +129,26 @@ test('잘못된 형식, 크기 초과, 외부 연결이나 매크로가 있는 �
  for(const entry of ['xl/externalLinks/externalLink1.xml','xl/vbaProject.bin']){
   assert.throws(()=>open('문서.xlsx',codec.pack({[entry]:new Uint8Array(3)})),/외부 데이터/)
  }
+})
+
+test('보관함에는 표와 열 설정만 남기고 미리보기·학년도·메모·특성·덮어쓰기 확인은 제외한다',()=>{
+ const g=sheet('1반')
+ const map=layout(0,{...opts(g),slots:true,scope:'bundle',notes:true,traits:true,people:sample().people,overwrite:true})
+ assert.deepEqual(map,{sheet:0,base:'next',scope:'bundle',header:4,first:5,end:34,slots:true,
+  keys:['name','sex','prev','oldNo','room','no','remark']})
+ assert.throws(()=>layout(1,{...map,keys:['name','name']}),/중복/)
+ assert.throws(()=>layout(1,{...map,keys:['name','unknown']}),/확인/)
+ assert.throws(()=>layout(1,{...map,scope:'13'}),/확인/)
+ assert.throws(()=>layout(1,{...map,first:4}),/확인/)
+})
+test('학교에 등록할 원본은 다른 반과 사용하지 않는 마지막 행까지 성명 칸을 검사한다',()=>{
+ const a=sheet('1반'),b=sheet('2반')
+ const doc={base:'명단',grids:[a,b]}
+ const map=layout(0,{...opts(a),scope:'auto'})
+ assert.doesNotThrow(()=>checkBlank(doc,map,2027))
+ put(b,34,1,'가상예시')
+ assert.throws(()=>checkBlank(doc,map,2027),/2반의 34행 성명/)
+ put(a,4,1,'직접 연결')
+ put(a,6,1,'가상예시')
+ assert.throws(()=>checkBlank(doc,map,2027),/1반의 6행 성명/)
 })
