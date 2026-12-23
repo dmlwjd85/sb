@@ -5,6 +5,38 @@ export function insertRank(order,id,slot){
  if(slot!==null)rest.splice(Math.min(Math.max(slot,0),rest.length),0,id)
  return rest
 }
+// Work on one classroom at a time. Sort the groups, never the input rows:
+// their original positions are also used to resolve classroom conditions.
+export function settleRanks(rows,groupOf,occupied=new Set()){
+ const result={discardedOccupied:0,discardedIncomplete:0,tieGroups:0,tieStudents:0}
+ const groups=new Map()
+ for(const row of rows){
+  const key=groupOf(row)
+  if(!groups.has(key))groups.set(key,[])
+  groups.get(key).push(row)
+ }
+ for(const [key,group] of groups){
+  if(occupied.has(key)||group.some(p=>p.rank==null)){
+   if(occupied.has(key))result.discardedOccupied++
+   else result.discardedIncomplete++
+   for(const p of group)delete p.rank
+   continue
+  }
+  group.sort((a,b)=>a.rank-b.rank||originalOrder(a,b))
+  for(let i=0;i<group.length;){
+   let end=i+1
+   while(end<group.length&&group[end].rank===group[i].rank)end++
+   if(end-i>1){result.tieGroups++;result.tieStudents+=end-i}
+   for(;i<end;i++)group[i].rank=i+1
+  }
+ }
+ return result
+}
+// The caller supplies the selected classroom. New students may not exist yet.
+export function applyRank(people,id,rank){
+ const order=people.filter(p=>p.id!==id).sort((a,b)=>a.rank-b.rank).map(p=>p.id)
+ return insertRank(order,id,rank-1).map((id,i)=>({id,rank:i+1}))
+}
 export function byScore(people){
  const scored=people.filter(p=>Number.isFinite(p.score)).sort((a,b)=>b.score-a.score)
  return {order:scored.map(p=>p.id),ties:new Set(scored.filter((p,i)=>p.score===scored[i-1]?.score).map(p=>p.score))}
@@ -27,6 +59,7 @@ export function rankEditor({people,dialog,modal,esc,message,save,draft}){
  const error=find('#error')
  const number=n=>String(n).padStart(2,'0')
  const max=list.length
+ const clearing=()=>!order.length&&list.some(p=>p.rank)
  modal.style.setProperty('--rank-n',Math.max(1,max))
  function card(id,index){
   const p=lookup.get(id),inList=index>=0
@@ -40,7 +73,7 @@ export function rankEditor({people,dialog,modal,esc,message,save,draft}){
   find('#rightCount').textContent=order.length+' / '+max+'명'
   find('[data-rank=approve]').hidden=!ties.size
   find('[data-rank=undo]').disabled=!undo.length
-  status.textContent=ties.size?'동점 '+ties.size+'그룹 · 교사가 순서를 정한 뒤 확인하세요.':order.length===max?'모든 학생의 순위를 정했습니다.':(max-order.length)+'명을 더 배치해 주세요.'
+  status.textContent=clearing()?'비우기':ties.size?'동점 '+ties.size+'그룹 · 교사가 순서를 정한 뒤 확인하세요.':order.length===max?'모든 학생의 순위를 정했습니다.':(max-order.length)+'명을 더 배치해 주세요.'
  }
  function render(focus){
   const scroll=[waiting.scrollTop,ranked.scrollTop],placed=new Set(order)
@@ -100,6 +133,7 @@ export function rankEditor({people,dialog,modal,esc,message,save,draft}){
   }else if(act==='approve'){
    ties=new Set();render()
   }else if(act==='save'){
+   if(clearing())return save(list.map(({id,score})=>({id,score,rank:null})))
    if(order.length!==max)return message('모든 학생을 오른쪽 순위판으로 옮기세요.')
    if(ties.size)return message('동점 학생의 순서를 직접 조정한 뒤 동점 순서 확인을 누르세요.')
    save(order.map((id,i)=>({id,score:lookup.get(id).score,rank:i+1})))

@@ -1,6 +1,6 @@
 import {dimensions,measurements} from './criteria.js'
 export const tags={multi:'다문화',special:'특수교육 대상',high:'생활 지원 집중',mid:'생활 지원 일반',support:'학습 지원',model:'모범 행동',soccer:'축구',volley:'배구',out:'전출 예정'}
-const basics={name:'이름',sex:'성별',grade:'학년',prev:'기존 반',num:'번호',score:'점수',past:'5학년 때 반',note:'메모'}
+const basics={name:'이름',sex:'성별',grade:'학년',prev:'기존 반',num:'번호',score:'점수',rank:'학급 순위(석차)',past:'5학년 때 반',note:'메모'}
 export const fields={...basics,...tags,life:'생활지도 등급',sport:'운동부',labels:'특성 묶음',apart:'떨어뜨릴 학생',together:'같이 둘 학생',fixed:'지정 반'}
 export const clean=v=>String(v??'').trim()
 const norm=s=>clean(s).toLowerCase().replace(/[\s_·.\-:\[\]()/\\*]/g,'')
@@ -26,7 +26,8 @@ const aliases={
  grade:'학년 현학년 원학년 현재학년 기존학년 전학년 이전학년 grade year',
  prev:'반 학급 소속반 학급명 학반 반명 기존반 이전반 원반 전반 구반 작년반 출신반 전년도반 현재반 원적반 현반 기존학급 현재학급 현재학년반 현학급 종전반 종전학급 재적반 학년반 반번호 class oldclass classroom homeroom',
  num:'번호 순번 출석번호 출석부번호 개인번호 학생번호 현번호 현재번호 출번호 기존번호 반번호표 학번 연번 번 no number studentid id roll',
- score:'점수 성적 평균 평균점수 성적평균 학업성취도 학업성적 종합점수 총점 합계 평가점수 등수 석차 score average points mark rank',
+ score:'점수 성적 평균 평균점수 성적평균 학업성취도 학업성적 종합점수 총점 합계 평가점수 score average points mark',
+ rank:'학급석차 반석차 학급순위 반순위 학급등수 반등수 학년석차 전체석차 전교석차 학년순위 학년등수 석차 등수 순위 rank ranking classrank',
  note:'특이사항 비고 메모 특기사항 참고사항 전달사항 기타 note notes memo'
 }
 const lookup=new Map(Object.entries(aliases).flatMap(([key,v])=>v.split(' ').map(n=>[n,key])))
@@ -40,6 +41,14 @@ export function sexOf(v){
 export function scoreOf(v){
  const s=clean(v).replace(/,/g,'').replace(/점$/,'')
  return s && Number.isFinite(Number(s))?Number(s):null
+}
+export function rankOf(v){
+ const text=clean(v).replace(/^제\s*/,'').replace(/\s*(위|등수?)$/,'')
+ // Accept thousands separators, but never turn "1,2" into twelfth place.
+ const match=text.match(/^(\d+|\d{1,3}(?:,\d{3})+)(?:\.0+)?(?:\s*\/\s*\d+)?$/)
+ if(!match)return null
+ const rank=Number(match[1].replace(/,/g,''))
+ return rank>=1&&rank<=3000?rank:null
 }
 export function infer(rows, header=null, start=0, end=Infinity){
  let best=-1, at=0
@@ -111,7 +120,7 @@ export function flags(read){
 }
 export function headCount(p,settings){return !(settings.ignoreOut&&p.tags?.includes('out'))}
 export function parseRows(sheet){
- const rows=[],warnings={noName:0,sex:0,score:0,skip:0}
+ const rows=[],warnings={noName:0,sex:0,score:0,skip:0,rank:0}
  const {map,first,last,data}=sheet
  for(let i=first-1;i<last;i++){
   const r=data[i]||[]
@@ -119,10 +128,11 @@ export function parseRows(sheet){
   const name=read('name')
   if(!name){if(Object.values(map).some(j=>clean(r[j]))) warnings.noName++;continue}
   if(keyOf(name)==='name'||/^(소계|합계|총계|계|총인원|전체|총[ :]*\d+명)$/.test(name.replace(/\s/g,''))||/^(※|※주의)/.test(name)){warnings.skip++;continue}
-  const sex=sexOf(read('sex')),score=scoreOf(read('score'))
+  const sex=sexOf(read('sex')),score=scoreOf(read('score')),rank=rankOf(read('rank'))
   if(!sex&&read('sex'))warnings.sex++
   if(score===null&&read('score'))warnings.score++
-  rows.push({name,sex,tags:flags(read),apart:read('apart'),together:read('together'),destination:read('fixed'),past:read('past'),grade:read('grade'),prev:read('prev')||sheet.fallback||'',num:read('num'),score,note:read('note'),fixed:0})
+  if(rank===null&&read('rank'))warnings.rank++
+  rows.push({name,sex,tags:flags(read),apart:read('apart'),together:read('together'),destination:read('fixed'),past:read('past'),grade:read('grade'),prev:read('prev')||sheet.fallback||'',num:read('num'),score,...(rank===null?{}:{rank}),note:read('note'),fixed:0})
  }
  return {rows,warnings}
 }
@@ -193,15 +203,20 @@ export function inspect(state,plan){
  if(size>1)issues.push('가장 큰 반과 작은 반의 인원 차이가 '+size+'명입니다.')
  return {issues,conflicts,bad,groups,summary,size,gender:Math.max(gap(summary.map(s=>s.m)),gap(summary.map(s=>s.f))),score:gap(summary.map(s=>s.avg).filter(x=>x!==null))}
 }
+// Keep "01" and "1반" in the same group, as in the importer's roomName.
+const rankRoom=p=>[clean(p.grade).replace(/학년$/,''),clean(p.prev).replace(/반$/,'')]
+ .map(part=>part.replace(/^0+(?=\d+$)/,'')).join('-')
 // Compare confirmed ranks across different class sizes without changing the
 // teacher's original scores. Unranked students retain their numeric scores.
 export function performance(people){
  const rooms=new Map()
- const group=p=>String(p.grade||'').replace(/학년$/,'')+'-'+String(p.prev||'').replace(/반$/,'')
- for(const p of people)if(p.rank)rooms.set(group(p),Math.max(rooms.get(group(p))||0,p.rank))
+ for(const p of people)if(p.rank){
+  const group=rankRoom(p)
+  rooms.set(group,Math.max(rooms.get(group)||0,p.rank))
+ }
  return people.map(p=>{
   if(!p.rank)return p
-  const n=rooms.get(group(p))
+  const n=rooms.get(rankRoom(p))
   return {...p,score:n>1?100*(n-p.rank)/(n-1):50}
  })
 }
@@ -296,8 +311,17 @@ export function allocate(state,prior=null,movePenalty=120){
   }
   return best
  }
+ // For equally balanced plans only, prefer separating the highest and
+ // lowest confirmed ranks in each classroom. Never add a hard constraint.
+ const ends=new Map()
+ if(balance.score)for(const p of active)if(p.rank&&(p.score===0||p.score===100)){
+  const group=rankRoom(p)
+  if(!ends.has(group))ends.set(group,[])
+  ends.get(group).push(map.get(find(p.id)))
+ }
+ const pairs=[...ends.values()].filter(group=>group.length===2)
  const repaired=repair()
- let best=null,bestCost=Infinity
+ let best=null,bestCost=Infinity,bestPairs=Infinity
  const limit=Date.now()+1800
  for(let trial=0;trial<16&&Date.now()<limit;trial++){
   const classes=Array.from({length:k},bucket)
@@ -344,11 +368,12 @@ export function allocate(state,prior=null,movePenalty=120){
    }else{put(x,a,1);put(y,b,1)}
   }
   const value=classes.reduce((v,b)=>v+cost(bucket(),b),0)+nodes.reduce((v,g)=>v+disruption(g,g.place),0)
-  if(value<bestCost){
+  const paired=pairs.reduce((n,[a,b])=>n+Number(a.place===b.place),0)
+  if(value<bestCost||value===bestCost&&paired<bestPairs){
    const p={}
    for(const g of nodes)for(const id of g.ids)p[id]=g.place+1
    if(!inspect(state,p).issues.length){
-    best=p;bestCost=value
+    best=p;bestCost=value;bestPairs=paired
     if(trial===0&&repaired&&movePenalty>=12)break
    }
   }
