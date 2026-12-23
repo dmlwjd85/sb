@@ -1,3 +1,4 @@
+import {showComparison} from './plan-comparison.js'
 import {additionalPlan,addPlan,alignPlanSets,changeCount,checkPlans,emptyPlans,groupFor,missingStudents,planLabel,planNumber,removePlan,savedCounts} from './plan-sets.js'
 import {planDialog} from './plan-dialog.js'
 import {criteria,axes,captions,validMarks,markedForHead} from './criteria.js'
@@ -192,6 +193,7 @@ function canUse(act){
  if(schoolError)return ['anotherSchool','retrySchool'].includes(act)
  if(act==='exportInfo')return practice&&head()
  if(['createPlan','askDeletePlan','deletePlan','otherPlan','plan'].includes(act))return head()
+ if(act==='comparePlans')return head()&&savedCounts(s).length>0
  if(act==='schoolForms')return head()&&!!plan()
  if(['customTemplate','fillTemplate','fillBatch','saveTemplate','loadTemplate','refreshTemplates','deleteTemplate'].includes(act))return !practice&&head()&&!!headAuth&&!!plan()
  if(['headSync','keepHead','takeHead','cleanup','purgeNext','purgeConfirm','purgeGrade','forgetHead'].includes(act))return !practice&&head()
@@ -681,6 +683,10 @@ function roster(){
   return '<tr data-act="edit:'+p.id+'"><td>'+(i+1)+'</td><td><strong>'+esc(p.name)+'</strong>'+(names.has(normName(p))||gradeDuplicate(p)?' '+pill('동명이인','amber'):'')+'</td><td>'+sexBadge(p)+'</td>'+[p.grade,p.prev,p.num,p.score,p.rank?p.rank+'위':'',p.past,destination(p)?fmtClass(destination(p)):'',showTags(p)].map(x=>'<td>'+esc(x??'')+'</td>').join('')+peerSummary(p.id)+'<td>'+esc(p.note)+'</td><td>'+square('edit:'+p.id,'학생 수정','edit')+'</td></tr>'
  }).join('')||'<tr><td colspan="13">검색 결과가 없습니다.</td></tr>'
 }
+function compareButton(){
+ const n=savedCounts(s).reduce((n,k)=>n+groupFor(s,k).plans.length,0)
+ return n?btn('comparePlans',n>1?'두 안 비교':'배정 조건 보기',n>1?'chart':'settings',n>1?'primary compare-plans':'quiet compare-plans'):''
+}
 function planBar(){
  const groups=savedCounts(s).map(k=>{
   const set=groupFor(s,k)
@@ -694,7 +700,7 @@ function planBar(){
   return '<div class="saved-count"><b>'+k+'개 반</b>'+buttons+'</div>'
  }).join('')
  return '<div class="plan-bar" aria-label="학급 수별 배정안"><div class="saved-plans">'+groups+'</div>'+
-  (plan()?btn('run','다른 안 만들기','plus','soft new-plan'):'')+'</div>'
+  (plan()?btn('run','다른 안 만들기','plus','soft new-plan'):'')+compareButton()+'</div>'
 }
 function allowRepair(k){
  const missing=missingStudents(s,groupFor(s,k))
@@ -1077,7 +1083,7 @@ function statistics(playTour=false){
   return presentStatistics(playTour===true)
  }
  dialog('배정 통계 · '+planLabel(s),dashboard(s),
-  btn('statsExcel','통계 엑셀 받기','download','soft',practice?'disabled':'')+btn('statsPrint','통계 인쇄','print')+btn('cancel','닫기','','primary'),'review-stats')
+  compareButton()+btn('statsExcel','통계 엑셀 받기','download','soft',practice?'disabled':'')+btn('statsPrint','통계 인쇄','print')+btn('cancel','닫기','','primary'),'review-stats')
 }
 function presentStatistics(playTour){
  const pages=$$('.stats-show [data-screen]'),tabs=$$('.stats-show [data-stats-tab]')
@@ -3116,7 +3122,7 @@ const acts={
   if(teacher()&&s.people.some(p=>p.rank)){byRank=!byRank;sortByClass=true}
   else {byRank=false;sortByClass=!sortByClass}
   render()
- },report:statistics,
+ },report:statistics,comparePlans:()=>showComparison(s,{dialog,modal,opt}),
  cleanup,purgeNext,purgeConfirm,purgeGrade,forgetHead,headSync,keepHead:()=>chooseHead(true),takeHead:()=>chooseHead(false),tab:go,load:()=>$('#load').click(),save,excel:()=>$('#excel').click(),add:()=>studentForm(),edit:studentForm,
  paste:()=>dialog('표 붙여넣기','<p>엑셀에서 명단을 복사해 붙여넣으세요. 이름만 한 줄에 한 명씩 입력해도 됩니다.</p><textarea id="pasted" autofocus rows="9" placeholder="이름&#9;성별&#9;기존 반&#10;김지우&#9;여&#9;1"></textarea>',finish('pasted','열 확인')),
  pasted:()=>{const t=$('#pasted').value;if(!t.trim())return message('명단을 붙여넣어 주세요.');readFiles([new File([t],'붙여넣기.tsv')])},

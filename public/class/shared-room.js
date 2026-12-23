@@ -1,3 +1,4 @@
+import {recordRun} from './plan-run.js'
 import {planContext} from './plan-settings.js'
 import {alignPlanSets} from './plan-sets.js'
 import {mergeMarks,difference} from './criteria.js'
@@ -266,6 +267,7 @@ export function reconcileGrade(base,items){
   if(!structural&&!inspect(planContext(out,i),plan).conflicts.length)return plan
   const locked=planWithLocks(out,i)
   const next=allocate(locked,plan,16)
+  recordRun(out,i)
   if(out.seats?.[i])for(const id in plan)if(plan[id]!==next[id])delete out.seats[i][id]
   return next
  })

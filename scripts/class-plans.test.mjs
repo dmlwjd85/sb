@@ -5,6 +5,7 @@ import {simulatedYear} from '../public/class/practice.js'
 import {captureSettings} from '../public/class/plan-settings.js'
 import {additionalPlan,alignPlanSets,changeCount,checkPlans,groupFor,missingStudents,planNumber,planLabel,removePlan,savedCounts} from '../public/class/plan-sets.js'
 import {classFile,reassign} from '../public/class/workflow.js'
+import {comparisonChoices,comparisonData,comparisonBody} from '../public/class/plan-comparison.js'
 import {printReport} from '../public/class/reports.js'
 
 function legacy(n=220){
@@ -147,4 +148,102 @@ test('깨진 보관함의 중복 번호, 다른 반으로 향하는 고정, 잘�
   assert.throws(()=>validate(clone))
  }
  validate(state)
+})
+
+test('9개 반과 10개 반 비교는 각 안의 수치·순위 환산·배정 조건을 읽고 선택과 저장본을 보존한다',()=>{
+ const old=legacy()
+ for(const p of old.people)p.rank=Number(p.num)
+ const settings=captureSettings(old)
+ settings.head=7
+ Object.assign(settings.balance,{cap:22,sex:false,score:true})
+ settings.placements=[{id:1,fixed:7,lead:true}]
+ settings.extras=[{a:2,b:3,same:true},{a:4,b:5,same:false}]
+ const state=restore(additionalPlan(old,10,settings))
+ const copy=structuredClone(state)
+ const {a,b}=comparisonChoices(state)
+ assert.deepEqual([a.k,b.k],[10,9])
+ const [ten,nine]=[a,b].map(v=>comparisonData(state,v))
+ assert.equal(ten.recorded,true)
+ assert.equal(nine.recorded,false)
+ assert.equal(ten.conditions.lead,1)
+ assert.equal(ten.conditions.extraTogether,1)
+ assert.equal(ten.conditions.extraApart,1)
+ assert.equal(ten.conditions.ranked,216)
+ assert.equal(nine.conditions.fixed,0)
+ assert.equal(nine.conditions.pins,1)
+ assert.deepEqual([ten.conditions.cap,nine.conditions.cap],[22,24])
+ assert.deepEqual([ten.conditions.sex,nine.conditions.sex],[false,true])
+ assert.deepEqual(nine.inspection.summary,inspect(old,old.plans[0]).summary)
+ assert.equal(ten.rooms.filter(r=>r.n===21).length,4)
+ assert.equal(ten.rooms.filter(r=>r.n===22).length,6)
+ assert.ok(nine.rooms.every(r=>r.n===24))
+ for(const item of [ten,nine]){
+  assert.equal(item.data.all.n,216)
+  assert.equal(item.rooms.reduce((total,r)=>total+r.out,0),4)
+  assert.equal(item.inspection.issues.length,0)
+  for(const [j,room] of item.rooms.entries()){
+   const active=state.people.filter(p=>item.plan[p.id]===j+1&&!p.tags.includes('out'))
+   const mean=active.reduce((n,p)=>n+100*(22-p.rank)/21,0)/active.length
+   assert.ok(Math.abs(room.average-mean)<1e-9)
+  }
+ }
+ const items=[nine,ten]
+ const html=comparisonBody(items)
+ assert.equal(html.match(/class="cmp-absent"/g).length,1)
+ assert.match(html,/21~22명/)
+ assert.match(html,/이전 저장본/)
+ for(const page of ['overview','settings','distribution']){
+  const content=comparisonBody(items,page)
+  assert.ok(!state.people.some(p=>content.includes(p.name)))
+  assert.doesNotMatch(content,/undefined|NaN/)
+ }
+ assert.match(comparisonBody(items,'settings'),/이 안만 함께/)
+ assert.match(comparisonBody(items,'overview','ratio'),/%/)
+ assert.match(comparisonBody(items,'overview','out'),/전출 1/)
+ assert.match(comparisonBody(items,'overview','score'),/평균 점수 편차/)
+ assert.deepEqual(state,copy)
+})
+test('조건 기록은 계산 직후 값을 보존하고 수정·삭제·복구·새 배정 뒤에도 해당 안을 따라간다',()=>{
+ const old=legacy(72)
+ const justOne=comparisonChoices(old)
+ assert.equal(justOne.b,undefined)
+ assert.equal(comparisonData(old,justOne.a).spread,null)
+ const cfg=captureSettings(old)
+ cfg.balance.cap=26
+ const second=additionalPlan(old,3,cfg)
+ cfg.balance.cap=28
+ const third=additionalPlan(second,3,cfg)
+ third.locks[2][3]=third.plans[2][3]
+ const {a,b}=comparisonChoices(third)
+ const data=comparisonData(third,a)
+ assert.equal(data.conditions.pins,0)
+ assert.equal(data.current.pins,1)
+ const body=comparisonBody([data,comparisonData(third,b)],'settings')
+ assert.match(body,/계산 후 변경/)
+ assert.match(body,/A · 3안/)
+ removePlan(third,3,1)
+ assert.equal(third.planRuns[1].cap,28)
+ cfg.balance.cap=30
+ const fresh=restore(additionalPlan(third,3,cfg))
+ assert.deepEqual(fresh.planRuns.map(r=>r?.cap),[undefined,30,28])
+ const rerun=restore(reassign(fresh))
+ assert.deepEqual(rerun.planRuns.map(r=>r.cap),[24,30,28])
+ assert.equal(rerun.planRuns[2].pins,1)
+ assert.equal(fresh.planRuns[2].pins,0)
+ rerun.planRuns[0].axes=[42]
+ assert.throws(()=>validate(rerun))
+})
+test('미배정 학생이 남은 안을 비교할 때 자동 재배정이나 불완전한 합계를 표시하지 않는다',()=>{
+ const old=legacy(72)
+ const state=additionalPlan(old,4,captureSettings(old))
+ state.people[0].id=500
+ alignPlanSets(state)
+ state.plans[0]=allocate(state)
+ const before=structuredClone(state)
+ const {a,b}=comparisonChoices(state)
+ const items=[a,b].map(choice=>comparisonData(state,choice))
+ assert.match(items[1].warning,/1명이 아직 배정되지/)
+ assert.equal(items[1].rooms,undefined)
+ assert.doesNotMatch(comparisonBody(items),/cmp-rooms/)
+ assert.deepEqual(state,before)
 })
