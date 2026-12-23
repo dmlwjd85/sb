@@ -5,7 +5,7 @@ import {duplicateNames,normName} from './engine.js'
 import {applyDelta,alignDraft,roomDelta} from './shared-room.js'
 import {openAssignment} from './assignment.js'
 import {authRequest,signIn} from './firebase-auth.js'
-import {claim,schoolId,checkEntrance,createGate,openGate,disableGate,publish,publishAccess,findAccess} from './directory.js'
+import {directoryCards,originalInvitation,claim,schoolId,checkEntrance,createGate,openGate,disableGate,publish,publishAccess,findAccess} from './directory.js'
 import {unpack} from './authority.js'
 import {encode,protect,recover,classAccess,seal,unseal,rotateTeacherAccess} from './locked.js'
 import {firestore} from './store.js'
@@ -155,7 +155,14 @@ export function classCloud(config,send=fetch){
   }
   return {name:'',groups:[...new Set(keys.map(v=>v.slice(-6).replace('_','-')))].sort().reverse()}
  }
- async function configureSchool(head,label,groups,{invitation='',entrance=''}={}){
+ // Only a successful original head login can finish publishing the private
+ // grade list and existing classroom routes. Never load student data here.
+ async function originalLink(head){
+  if(config.tenant||head.school?.gate)return null
+  const id=await schoolId(config)
+  return (await directoryCards(config,send)).find(c=>c.binding&&!c.removed&&c.cert.id===id)
+ }
+ async function configureSchool(head,label,groups,{invitation='',entrance='',binding=null}={}){
   const requested=profileFor(label,groups)
   const info=await school(head,true)
   const user=await registrar(info.code)
@@ -170,6 +177,12 @@ export function classCloud(config,send=fetch){
    checkEntrance(entrance)
    if(await signIn(config,entrance,send))throw Error('학교 첫 입장 비밀번호는 배정용 비밀번호와 다르게 정하세요.')
   }
+  let approval
+  if(binding&&!current.grant){
+   if(binding.cert.name!==profile.name)throw Error('기존 학교의 등록명을 확인하세요.')
+   approval=await originalInvitation(config,head,binding,send)
+   current.grant=approval.grant
+  }
   if(!current.grant&&(invitation||entrance)){
    if(!invitation||!entrance)throw Error('학교 검색을 켜려면 개설 코드와 첫 입장 비밀번호를 함께 입력하세요.')
    current.grant=(await claim(config,invitation,profile.name,await schoolId(config),send)).grant
@@ -180,13 +193,17 @@ export function classCloud(config,send=fetch){
    if(current.gate)update.retired=[...current.retired||[],current.gate]
   }
   if(update.gate)profile.gate=update.gate.id
+  else if(update.grant&&!config.tenant)profile.listed=true
   await store.write(head.token,await seal(update,assignmentPublicKey),saved.revision)
+  // Commit the binding first. If a connection drops, the head can retry
+  // with the saved approval. This invitation only applies to this same ID.
+  if(approval)await approval.consume().catch(()=>{})
   head.school=update
   head.registrar=user
   try{await publishProfile(db,user,info.code,config.uid,profile)}
   catch{throw Error('부장 화면에 저장했습니다. 담임 화면에 반영하려면 다시 저장하세요.')}
   config.profile=profile
-  if(update.gate){
+  if(update.gate||profile.listed){
    for(const gate of update.retired||[])await disableGate(config,gate,send)
    if(update.retired?.length){
     const latest=await store.read(head.token)
@@ -348,7 +365,7 @@ export function classCloud(config,send=fetch){
   const box=await mailbox(room,identity.seed,true)
   if(await box.store.read(box.token))throw Error('이미 저장된 명단이 있습니다. 덮어쓰지 않았습니다. 저장한 반을 열어 수정하세요.')
   const session={identity,box,registrar:user,revision:null,state:null,opened:Date.now()}
-  if(config.profile?.gate)await publishAccess(config,address(room),code,box.seed,identity.alias,send)
+  if(config.profile?.gate||config.profile?.listed)await publishAccess(config,address(room),code,box.seed,identity.alias,send)
   await registerRoute(session,user)
   admitted=null
   session.criteria=await teacherCriteria(room,user,code)
@@ -542,7 +559,7 @@ export function classCloud(config,send=fetch){
    catch(e){if(!e.conflict||i===3)throw e}
   }
   await publishAlias(room,head,alias)
-  if(head.school?.gate)await publishAccess(config,address(room),head.school.code,seed,alias,send)
+  if(head.school?.gate||head.school?.profile?.listed)await publishAccess(config,address(room),head.school.code,seed,alias,send)
   for(let i=0;i<5;i++){
    const {rooms,revision}=await readDirectory(room,head)
    const item=rooms.find(r=>r.prev===room.prev)
@@ -670,5 +687,5 @@ export function classCloud(config,send=fetch){
   try{if(!config.tenant)progress=await progressList(grouping,head)}catch{discoveryError+=' 진행 현황을 불러오지 못했습니다.'}
   return {progress,message:discoveryError,rooms:combined.map(({prev,ready})=>({prev,ready})),items:results.sort((a,b)=>a.room.prev-b.room.prev),failures}
  }
- return {headCriteria,setCriteria,teacherCriteria,admit,searchPassword,credentialFor,passwordLogin,configureSchool,headProfile,watchTargets,teacher,submit,readTeacher,editRoom,gradeTick,changeClass,readGrade,register,school,resetTeacher,registered}
+ return {headCriteria,setCriteria,teacherCriteria,admit,searchPassword,credentialFor,passwordLogin,originalLink,configureSchool,headProfile,watchTargets,teacher,submit,readTeacher,editRoom,gradeTick,changeClass,readGrade,register,school,resetTeacher,registered}
 }

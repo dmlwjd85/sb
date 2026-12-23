@@ -50,7 +50,7 @@ async function readProfile(base,user,code,send){
  if(!saved?.record)return null
  const value=JSON.parse(new TextDecoder().decode(await recover(saved.record,code)))
  if(value.uid!==base.uid)throw invalid()
- return {...profileFor(value.name,value.groups),...(value.gate?{gate:value.gate}:{})}
+ return {...profileFor(value.name,value.groups),...(value.gate?{gate:value.gate}:!base.tenant&&value.listed?{listed:true}:{})}
 }
 export async function legacyProfile(base,code,send=fetch){
  const login=await staff(base,code,false,send,base)

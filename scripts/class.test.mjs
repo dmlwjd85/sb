@@ -1236,3 +1236,36 @@ test('220명에 세부 등급을 적용해 9개 반으로 배정하고 통계·�
  assert.match(printReport(s,'stats'),/생활 습관 · 5등급/)
  assert.doesNotMatch(printReport(s,'all'),/등급/)
 })
+
+test('처음 쓰던 학교 연결에는 마스터 승인과 원래 식별번호가 필요하고 새 반 입장은 열리지 않는다',async()=>{
+ const {default:issuer}=await import('../public/class/school-issuer.js')
+ const {linkOriginal,schoolId,openGate,originalInvitation}=await import('../public/class/directory.js')
+ const base={uid:'demo-original',projectId:'demo-connect'},id=await schoolId(base)
+ const {signer,verify}=await makeSigner()
+ const previous=issuer.verify
+ const pending={id,name:'가상기존학교',state:'waiting',existing:true,code:'example-only-private-approval'}
+ let card
+ const mock=async (url,{method,body})=>{
+  if(url.includes('signInWithPassword'))return Response.json({localId:'public',idToken:'demo'})
+  if(method==='GET')return Response.json({}, {status:404})
+  assert.ok(url.endsWith(':commit'))
+  const {update}=JSON.parse(body).writes[0]
+  assert.deepEqual(Object.keys(update.fields),['classNoteIndex'])
+  assert.ok(!body.includes(pending.code))
+  card=JSON.parse(update.fields.classNoteIndex.stringValue)[id]
+  return Response.json({writeResults:[{updateTime:'mock'}]})
+ }
+ try{
+  issuer.verify=verify
+  await assert.rejects(linkOriginal(base,{signer},{...pending,existing:false},mock))
+  await linkOriginal(base,{signer},pending,mock)
+  assert.equal(await verifiedCard(base,card,id),true)
+  assert.equal(await verifiedCard({...base,uid:'other'},card,id),false)
+  for(const patch of [{groups:['2026-5']},{gate:'f'.repeat(32)},{cert:{...card.cert,name:'다른 학교'}},{binding:{}}]){
+   assert.equal(await verifiedCard(base,{...card,...patch},id),false)
+  }
+  await assert.rejects(openGate(base,card,'112233',()=>assert.fail()),/첫 입장/)
+  await assert.rejects(originalInvitation(base,{},card,()=>assert.fail()))
+  await assert.rejects(originalInvitation(base,{},{...card,removed:true},()=>assert.fail()))
+ }finally{issuer.verify=previous}
+})

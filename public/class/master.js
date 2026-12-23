@@ -49,7 +49,9 @@ task('login',async()=>{
 function render(){
  const status=$('filter').value,q=$('query').value.trim().toLowerCase()
  const active=rows.filter(row=>row.state==='active')
- const stats=[['개설 학교',active.length+'곳','active'],['개설 학년',active.reduce((n,r)=>n+r.card.groups.length,0)+'개','active'],['개설 대기',rows.filter(r=>r.state==='waiting').length+'건','waiting'],['휴지통',rows.filter(r=>r.state==='removed').length+'곳','removed']]
+ const gradeCount=active.reduce((n,r)=>n+r.card.groups.length,0)
+ const grades=active.some(r=>r.card.binding)?(gradeCount?gradeCount+'개 + 대기':'확인 대기'):gradeCount+'개'
+ const stats=[['개설 학교',active.length+'곳','active'],['개설 학년',grades,'active'],['개설 대기',rows.filter(r=>r.state==='waiting').length+'건','waiting'],['휴지통',rows.filter(r=>r.state==='removed').length+'곳','removed']]
  $('counts').replaceChildren(...stats.map(([name,count,key])=>{
   const stat=el('button',name);stat.append(el('b',count))
   stat.onclick=()=>{$('filter').value=key;render()}
@@ -64,18 +66,24 @@ function render(){
   const previous=card&&name!==card.cert.name?'승인명 '+card.cert.name+' · ':''
   label.append(el('small',previous+(row.legacy?'처음 쓰던 학교':(card?.tenant||id).slice(0,5).toUpperCase())+(created?' · '+new Date(created).toLocaleDateString('ko-KR')+' 발급':'')))
   if(groups)label.append(el('span',groups))
+  if(card?.binding)label.append(el('span','기존 학교 연결됨 · 다음 부장 로그인 시 학년 자동 반영'))
+  else if(card&&!card.gate)label.append(el('span','기존 반 입장 가능 · 새 반은 부장 화면에서 첫 입장 번호 설정'))
   const add=(title,fn,cls='')=>{const btn=el('button',title,cls);btn.onclick=fn;actions.append(btn)}
-  if(state==='unlinked')add('연결 코드 발급',()=>start('legacy'))
+  if(state==='unlinked')add('기존 학교 연결',()=>start('link'))
   if(state==='active'){
    add('정보 수정',()=>edit(row,'rename'))
    add('삭제',()=>edit(row,'remove'),'danger')
   }
   if(state==='removed')add('복원',()=>edit(row,'restore'))
   if(state==='waiting'){
+   if(row.legacy&&row.existing)add('기존 학교 연결',()=>run(async()=>{
+    await book.connectOriginal()
+    await refresh()
+   }),'primary')
    add('코드 보기',()=>reveal(row.name,row.code,row.existing))
    add('발급 취소',()=>edit(row,'revoke'),'danger')
   }
-  node.append(el('span',states[state],'status '+state),label,actions)
+  node.append(el('span',card?.binding&&state==='active'?'기존 연결':states[state],'status '+state),label,actions)
   return node
  })
  $('schools').replaceChildren(...cards.length?cards:[el('p',q?'검색 결과가 없습니다.':'표시할 학교가 없습니다.','empty')])
@@ -112,8 +120,8 @@ function purpose(){
  $('idField').hidden=kind!=='existing'
  $('existingId').required=kind==='existing'
  $('direct').hidden=$('direct').disabled=kind!=='direct'
- $('note').textContent=kind==='direct'?'개설 후 부장에게 두 번호를 안전하게 전달하세요. 관리 화면에 번호가 남지 않습니다.':kind==='new'?'기존 학교는 새로 등록하지 마세요. 같은 이름의 학교는 지역을 함께 기재하면 편리합니다.':'기존 명단과 주소는 그대로 두고 학교 검색을 연결합니다. 부장 화면에 표시된 이름과 같게 입력하세요.'
- $('issueButton').textContent=kind==='direct'?'학교 개설':'1회용 개설 코드 발급'
+ $('note').textContent=kind==='link'?'처음 쓰던 학교에 이 이름을 연결합니다. 기존 계정과 비밀번호를 유지하고 다음 부장 로그인 때 학년과 담임 입장을 자동으로 연결합니다.':kind==='direct'?'개설 후 부장에게 두 번호를 안전하게 전달하세요. 관리 화면에 번호가 남지 않습니다.':kind==='new'?'기존 학교는 새로 등록하지 마세요. 같은 이름의 학교는 지역을 함께 기재하면 편리합니다.':'기존 명단과 주소는 그대로 두고 학교 검색을 연결합니다. 부장 화면에 표시된 이름과 같게 입력하세요.'
+ $('issueButton').textContent=kind==='link'?'기존 학교에 연결':kind==='direct'?'학교 개설':'1회용 개설 코드 발급'
 }
 $('kind').onchange=purpose
 function reveal(name,code,existing,direct=false){
@@ -125,13 +133,18 @@ function reveal(name,code,existing,direct=false){
 }
 task('issue',async()=>{
  const name=$('name').value.trim().normalize('NFC'),kind=$('kind').value
- const existing=kind==='legacy'?await schoolId(base):kind==='existing'?$('existingId').value.trim().toLowerCase():''
+ const existing=kind==='legacy'||kind==='link'?await schoolId(base):kind==='existing'?$('existingId').value.trim().toLowerCase():''
  if(kind==='existing'&&!existing)throw Error('기존 학교 식별번호를 확인하세요.')
- if(!existing&&rows.some(r=>r.name===name&&r.state!=='unlinked'))throw Error('같은 이름의 학교나 발급한 코드가 있습니다. 기존 등록을 확인하거나 지역을 함께 적어 주세요.')
+ if((!existing||kind==='link')&&rows.some(r=>r.name===name&&r.state!=='unlinked'))throw Error('같은 이름의 학교나 발급한 코드가 있습니다. 기존 등록을 확인하거나 지역을 함께 적어 주세요.')
  const pin=$('headPin').value,entrance=$('firstPin').value
  if(kind==='direct'&&pin===entrance)throw Error('두 비밀번호를 다르게 설정하세요.')
  const code=await book.add(name,existing)
- if(kind==='direct'){
+ if(kind==='link'){
+  await book.connectOriginal()
+  $('panel').close()
+  $('filter').value=''
+  $('query').value=''
+ }else if(kind==='direct'){
   const campus=await createCampus(base,name,pin,[$('year').value+'-'+$('grade').value],{invitation:code,entrance})
   $('issue').reset()
   reveal(name,new URL('./#campus='+campus.code,location.href).href,false,true)

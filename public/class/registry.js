@@ -1,5 +1,5 @@
 import {firestore} from './store.js'
-import {issue,revokeInvitation,schoolId,directoryCards} from './directory.js'
+import {issue,revokeInvitation,schoolId,directoryCards,linkOriginal} from './directory.js'
 import {hashId,pack,unpack} from './authority.js'
 
 // This log is private to the master. Invitation codes never go into the
@@ -38,5 +38,10 @@ export function registry(base,master,send=fetch){
   await revokeInvitation(base,entry.code,send)
   await update(entries=>entries.map(item=>item.code===entry.code?{...item,code:'',revoked:true}:item))
  }
- return {list,add,revoke}
+ async function connectOriginal(){
+  const entry=(await list()).find(row=>row.legacy&&row.state==='waiting'&&row.existing)
+  if(!entry)throw Error('기존 학교의 연결 코드를 먼저 발급해 주세요.')
+  await linkOriginal(base,master,entry,send)
+ }
+ return {list,add,revoke,connectOriginal}
 }

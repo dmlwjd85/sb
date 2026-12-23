@@ -1,4 +1,6 @@
 import issuer from './school-issuer.js'
+import {assignmentPublicKey} from './assignment-public.js'
+import {seal,unseal} from './locked.js'
 import {hashId,login,makeSigner,newCode,normalizeCode,pack,randomId,sign,unpack,valid} from './authority.js'
 import {passwordFor} from './firebase-auth.js'
 import {firestore} from './store.js'
@@ -32,7 +34,7 @@ export async function issue(base,master,name,existing='',send=fetch,record){
 }
 // Validate the recipient and purpose before claiming an invitation. A
 // Firestore revision precondition makes concurrent redemptions exclusive.
-export async function claim(base,code,name,existing='',send=fetch){
+async function readInvitation(base,code,name,existing,send){
  const {store,token,secret}=await invitation(base,code,false,send)
  const saved=await store.read(token)
  if(!saved?.record||saved.record.used)throw error()
@@ -40,7 +42,11 @@ export async function claim(base,code,name,existing='',send=fetch){
  const {cert}=grant
  if(!await verifyCert(cert)||!!tenant===!!existing||cert.id!==(existing||await schoolId({tenant})))throw error()
  if(cert.name!==name)throw Error('개설 코드에 등록된 학교명과 동일하게 입력하세요.')
- await store.write(token,{used:true},saved.revision)
+ return {tenant,grant,consume:()=>store.write(token,{used:true},saved.revision)}
+}
+export async function claim(base,code,name,existing='',send=fetch){
+ const {tenant,grant,consume}=await readInvitation(base,code,name,existing,send)
+ await consume()
  return {tenant,grant}
 }
 export async function approved(config,name,grant){
@@ -67,6 +73,7 @@ export async function disableGate(config,gate,send){
  await firestore(config,send).owner(user.localId,'classNoteEntrance').write(user.idToken,{disabled:true},null,{existing:true})
 }
 export async function openGate(base,card,pin,send=fetch){
+ if(!card.gate)throw Error('부장 선생님께 학교 첫 입장 비밀번호 설정을 요청하세요.')
  checkEntrance(pin)
  const email=entrance(card.gate)
  const user=await login(base,email,await passwordFor(email,pin),false,send)
@@ -108,17 +115,49 @@ async function updateIndex(user,field,merge){
   catch(e){if(!e.conflict||i===5)throw e}
  }
 }
+// The original account predates the school directory. The master can link
+// that one fixed ID, without access to its private address, classes or PINs.
+// Only its authenticated head can accept the sealed, school-bound invitation.
+const bindingData=card=>['original-school-v1',card.uid,card.cert.id,card.cert.name,card.binding]
+export async function linkOriginal(base,master,entry,send=fetch){
+ const id=await schoolId(base)
+ if(base.tenant||!entry.existing||entry.id!==id||!entry.code||entry.state!=='waiting')throw error()
+ const binding=await seal({id,code:entry.code},assignmentPublicKey)
+ const card={cert:{id,name:entry.name},uid:base.uid,tenant:'',groups:[],gate:'',binding}
+ card.sig=await sign(master.signer,bindingData(card))
+ if(!await verifiedCard(base,card,id))throw error()
+ const user=await bulletin(base,'schools',true,send)
+ await updateIndex(user,'classNoteIndex',previous=>{
+  if(previous?.[id])throw Error('이미 연결된 학교입니다. 새로고침하세요.')
+  return {...previous,[id]:card}
+ })
+}
+export async function originalInvitation(base,head,card,send=fetch){
+ const id=await schoolId(base)
+ if(base.tenant||!card?.binding||card.removed||!await verifiedCard(base,card,id))throw error()
+ const data=await unseal(card.binding,{privateKey:head.privateKey})
+ if(data.id!==id||!data.code)throw error()
+ return readInvitation(base,data.code,card.cert.name,id,send)
+}
 export async function publish(config,info,send){
  const {grant,profile,gate}=info
  if(!await approved(config,profile.name,grant))throw error()
- const card={cert:grant.cert,groups:profile.groups,gate:gate.id,tenant:config.tenant||'',uid:config.uid}
+ const card={cert:grant.cert,groups:profile.groups,gate:gate?.id||'',tenant:config.tenant||'',uid:config.uid}
  card.sig=await sign(grant.signer,cardData(card))
  const user=await bulletin(config,'schools',true,send)
  await updateIndex(user,'classNoteIndex',prior=>({...prior,[card.cert.id]:card}))
 }
 export async function verifiedCard(base,card,id){
  try{
-  if(!/^[a-f0-9]{32}$/.test(card.gate)||card.cert.id!==id||await schoolId(card)!==id)return false
+  if(card.cert.id!==id||await schoolId(card)!==id)return false
+  if(card.binding){
+   return !base.tenant&&card.uid===base.uid&&card.tenant===''&&card.gate===''&&
+    Array.isArray(card.groups)&&!card.groups.length&&typeof card.cert.name==='string'&&
+    await valid(issuer.verify,bindingData(card),card.sig)
+  }
+  // A linked original school can publish returning classes before the head
+  // chooses a first-entry PIN. An empty gate never admits a new teacher.
+  if(!/^[a-f0-9]{32}$/.test(card.gate)&&!(card.tenant===''&&card.gate===''))return false
   if(card.tenant?!/^[a-f0-9]{24}$/.test(card.tenant):card.uid!==base.uid)return false
   if(!Array.isArray(card.groups)||!card.groups.length||!card.groups.every(g=>/^20\d\d-[1-6]$/.test(g)))return false
   return await verifyCert(card.cert)&&await valid(card.cert.verify,cardData(card),card.sig)

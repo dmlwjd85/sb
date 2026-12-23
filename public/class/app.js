@@ -251,19 +251,24 @@ async function searchSchools(){
  await lockTask('searchSchools',async()=>{
   $('#results').replaceChildren()
   foundSchools=await directory.findSchools(baseFirebase,$('#schoolQuery').value)
-  $('#results').innerHTML=foundSchools.map((card,i)=>btn('chooseSchool:'+i,'<span><b>'+esc(card.displayName)+'</b><small>'+esc(card.groups.map(groupTitle).join(' · '))+' / '+esc((card.tenant||card.cert.id).slice(0,5).toUpperCase())+'</small></span>'+icon('next'),'','school-option')).join('')||'<p class="hint">일치하는 학교가 없습니다. 학교 이름을 확인하거나 부장 선생님께 검색 연결을 요청하세요.</p>'
+  $('#results').innerHTML=foundSchools.map((card,i)=>btn('chooseSchool:'+i,'<span><b>'+esc(card.displayName)+'</b><small>'+esc(card.binding?'기존 작업 학교':card.groups.map(groupTitle).join(' · '))+' / '+esc((card.tenant||card.cert.id).slice(0,5).toUpperCase())+'</small></span>'+icon('next'),'','school-option')).join('')||'<p class="hint">일치하는 학교가 없습니다. 학교 이름을 확인하거나 부장 선생님께 검색 연결을 요청하세요.</p>'
  })
 }
 function chooseSchool(i){
  selectedCard=foundSchools[i]
  const card=selectedCard,groups=card.groups
- dialog(card.displayName,'<div class="pin-fields"><div class="campus-select"><label>학년도 · 학년<select id="schoolGroup">'+groups.map(g=>opt(g,groupTitle(g),groups[0])).join('')+'</select></label><label>현재 반<select id="schoolRoom">'+roomOptions(1)+'</select></label></div><p class="hint">처음 등록하는 반만 학교 공통 비밀번호를 확인합니다. 등록한 반은 담임 비밀번호로 바로 입장합니다.</p></div>',btn('lookup','다시 검색')+btn('searchHead','부장 입장','lock','soft')+btn('pickSearchRoom','담임 입장','edit','primary'),'campus-form')
+ if(card.binding){
+  return dialog(card.displayName,'<div class="pin-fields"><p>기존 명단과 비밀번호를 그대로 사용합니다.</p><p class="hint">부장 선생님이 기존 배정 비밀번호로 한 번 입장하면 학년과 반을 학교 검색에서 바로 선택할 수 있습니다. 그전에도 담임은 연결된 기기나 학교 공통 주소로 입장할 수 있습니다.</p></div>',
+   btn('lookup','다시 검색')+btn('joinSchool','학교 공통 주소','open','soft')+btn('startRoom:1','연결된 반 열기','edit','soft')+btn('enterHead','부장 입장','lock','primary'),'campus-form')
+ }
+ dialog(card.displayName,'<div class="pin-fields"><div class="campus-select"><label>학년도 · 학년<select id="schoolGroup">'+groups.map(g=>opt(g,groupTitle(g),groups[0])).join('')+'</select></label><label>현재 반<select id="schoolRoom">'+roomOptions(1)+'</select></label></div><p class="hint">'+(card.gate?'처음 등록하는 반만 학교 공통 비밀번호를 확인합니다.':'새 반 등록은 부장 선생님께 문의하세요.')+' 등록한 반은 담임 비밀번호로 바로 입장합니다.</p></div>',btn('lookup','다시 검색')+btn('searchHead','부장 입장','lock','soft')+btn('pickSearchRoom','담임 입장','edit','primary'),'campus-form')
 }
 async function pickSearchRoom(){
  await lockTask('pickSearchRoom',async()=>{
   const [year,grade]=$('#schoolGroup').value.split('-')
   const room={year,grade,prev:$('#schoolRoom').value}
   const record=await directory.findAccess(baseFirebase,selectedCard,[year,grade,room.prev].join('-'))
+  if(!record?.door&&!selectedCard.gate)throw Error('검색에 연결된 반이 없습니다. 기존 학교 공통 주소로 입장하거나 부장 선생님께 새 반의 첫 입장 번호 설정을 요청하세요.')
   searchForm(room,record?.door?'teacher':'first')
  })
 }
@@ -291,7 +296,7 @@ async function unlockSearch(){
    credential=result.credential
   }
   const next=await schoolConfig(baseFirebase,code,!!card.tenant)
-  if(next.uid!==card.uid||await directory.schoolId(next)!==card.cert.id||next.profile?.name!==card.cert.name||next.profile.gate!==card.gate||room&&!next.profile.groups.includes(room.year+'-'+room.grade))throw Error('학교 설정이 바뀌었습니다. 학교를 다시 검색하세요.')
+  if(next.uid!==card.uid||await directory.schoolId(next)!==card.cert.id||next.profile?.name!==card.cert.name||(next.profile.gate||'')!==card.gate||room&&!next.profile.groups.includes(room.year+'-'+room.grade))throw Error('학교 설정이 바뀌었습니다. 학교를 다시 검색하세요.')
   const service=classCloud(next)
   let auth
   if(credential)auth=await service.teacher(room,credential,undefined,code)
@@ -332,10 +337,10 @@ function profileInputs(name,groups){
 const selectedGroup=()=>$('#campusYear').value+'-'+$('#campusGrade').value
 async function schoolSettings(){
  const profile=onboarding?.profile||firebase.profile
- const approved=!!(onboarding?.key||headAuth)?.school?.grant
+ const approved=!!(onboarding?.binding||(onboarding?.key||headAuth)?.school?.grant)
  const id=await directory.schoolId(firebase)
- const note=approved?'검색에 등록된 학교입니다. 학년을 추가하거나 학교 첫 입장 비밀번호를 바꿀 수 있습니다.':'기존 명단과 주소는 유지됩니다. 학교 검색은 아래에서 연결하세요.'
- const search=approved?gateField('첫 입장 비밀번호 변경 · 비워 두면 유지'):'<details class="enable-search" '+(onboarding?'':'open')+'><summary>학교 검색 연결 · 선택</summary><p class="hint">마스터에게 기존 학교 연결용 코드를 받으세요. 담임에게는 첫 입장 비밀번호만 알려 주세요.</p>'+(!firebase.tenant?'<small>마스터 승인 대상에서 ‘기존 작업 학교 연결’을 선택하세요.</small>':'<label>기존 학교 식별번호<input readonly value="'+id+'"></label>')+inviteField()+gateField('학교 첫 입장 비밀번호')+'</details>'
+ const note=approved?'검색에 등록된 학교입니다. 새 반이 검색으로 처음 입장할 때 사용할 공통 번호를 정할 수 있습니다. 기존 담임 비밀번호는 유지됩니다.':'기존 명단과 주소는 유지됩니다. 학교 검색은 아래에서 연결하세요.'
+ const search=approved?gateField(profile.gate?'첫 입장 비밀번호 변경 · 비워 두면 유지':'새 반의 첫 입장 비밀번호 · 선택'):'<details class="enable-search" '+(onboarding?'':'open')+'><summary>학교 검색 연결 · 선택</summary><p class="hint">마스터에게 기존 학교 연결용 코드를 받으세요. 담임에게는 첫 입장 비밀번호만 알려 주세요.</p>'+(!firebase.tenant?'<small>마스터 승인 대상에서 ‘기존 작업 학교 연결’을 선택하세요.</small>':'<label>기존 학교 식별번호<input readonly value="'+id+'"></label>')+inviteField()+gateField('학교 첫 입장 비밀번호')+'</details>'
  dialog(onboarding?'기존 학교 이름 등록':'학교 설정 · 학년 개설','<div class="pin-fields"><p class="hint">'+note+'</p>'+profileInputs(profile.name,profile.groups)+search+'</div>',finish('saveProfile','저장'),'campus-form')
  $('#campusName').readOnly=approved
 }
@@ -343,7 +348,7 @@ async function saveProfile(){
  await lockTask('saveProfile',async()=>{
   const key=onboarding?.key||headAuth,profile=onboarding?.profile||firebase.profile
   const choice=selectedGroup()
-  const updated=await cloud.configureSchool(key,$('#campusName').value,[...profile.groups,choice],{invitation:$('#invitation')?.value.trim(),entrance:$('#entrance').value})
+  const updated=await cloud.configureSchool(key,$('#campusName').value,[...profile.groups,choice],{binding:onboarding?.binding,invitation:$('#invitation')?.value.trim(),entrance:$('#entrance').value})
   registration=key.school.code
   identify(updated)
   const first=!!onboarding
@@ -1352,10 +1357,25 @@ async function checkPin(){
   if(!modal.open||!el.isConnected)return
   if(!key){message('배정용 비밀번호가 맞지 않습니다.');return}
   if(!changing){
-   const profile=await cloud.headProfile(key)
+   let profile=await cloud.headProfile(key)
+   let binding
+   if(!firebase.tenant&&!profile.gate){
+    // Directory availability must never prevent an existing head signing in.
+    try{
+     binding=await cloud.originalLink(key)
+     if(binding&&key.school&&profile.groups.length){
+      submit.textContent='기존 반 연결 중…'
+      profile=await cloud.configureSchool(key,binding.cert.name,profile.groups,{binding})
+      firebase.displayName=binding.displayName
+     }
+    }catch{
+     key.linkPending=true
+     toast('기존 학교로 입장합니다. 학교 검색 연결은 다음 부장 입장 때 다시 시도합니다.')
+    }
+   }
    if(!modal.open||!el.isConnected)return
    if(!profile.name){
-    onboarding={key,profile}
+    onboarding={key,profile:binding?{...profile,name:binding.cert.name}:profile,binding}
     return schoolSettings()
    }
    registration=key.school.code
@@ -1406,12 +1426,13 @@ function readInvite(){
  invite={room:{year,grade,prev},pin}
  dialog(year+'학년도 '+roomName(invite.room)+' 연결','<p>이 브라우저에서 비밀번호 없이 이어 씁니다. 본인 전용 기기에서만 연결하세요.</p>',finish('openCloudRoom','연결하고 입장'))
 }
-function startRoom(){
+function startRoom(linkedOnly=0){
  invite=null
  dialog('우리 반 선택','<div class="pin-fields"><div class="grade-pickers"><label>학년도<select id="roomYear">'+openYears(scope.year)+'</select></label><label>학년<select id="roomGrade">'+openGrades(scope.year,scope.grade)+'</select></label><label>현재 반<select id="roomNo">'+roomOptions(1)+'</select></label></div>'+
-  '<p id="deviceStatus" role="status"></p><p class="hint">'+(registration?'학교에 자동 저장되며 부장님이 제출 전에도 명단과 조건을 확인하고 배정할 수 있습니다.':'학교에 자동 저장하려면 부장님이 공유한 학교 공통 주소로 접속하세요. 연결 전에는 이 기기에만 저장됩니다.')+' 다른 기기에서는 같은 학년과 반을 선택한 뒤 담임 비밀번호를 입력하세요.</p></div>',
+  '<p id="deviceStatus" role="status"></p><p class="hint">'+(linkedOnly?'이미 연결한 반을 선택하세요. 새 기기에서는 학교 공통 주소를 이용하세요.':registration?'학교에 자동 저장되며 부장님이 제출 전에도 명단과 조건을 확인하고 배정할 수 있습니다.':'학교에 자동 저장하려면 부장님이 공유한 학교 공통 주소로 접속하세요. 연결 전에는 이 기기에만 저장됩니다.')+' 다른 기기에서는 같은 학년과 반을 선택한 뒤 담임 비밀번호를 입력하세요.</p></div>',
   btn('newRoom','우리 반 열기','edit','primary'),'class-choice')
  const box=$('#deviceStatus')
+ if(linkedOnly)modal.querySelector('[data-act=newRoom]').dataset.linkedOnly='1'
  async function check(){
   const room=selectedRoom()
   try{
@@ -1463,6 +1484,7 @@ async function newRoom(){
   const room=selectedRoom(),device=await accounts.openDevice(room,firebase.tenant)
   const {draft,connected,credential,code,base}=device.value
   const school=code||registration
+  if(!school&&!connected&&modal.querySelector('[data-act=newRoom]')?.dataset.linkedOnly)return joinSchool()
   if(connected&&(base||credential?.startsWith('p1:'))){
    let auth
    try{auth=await cloud.teacher(room,credential,undefined,school)}
@@ -1661,8 +1683,8 @@ async function bindLocal(device,code){
  const password=$('#choosePin').value
  if(password!==$('#repeatTeacherPin').value)throw Error('비밀번호가 일치하지 않습니다.')
  const active=await schoolConfig(baseFirebase,code,false)
+ if(active.profile)firebase.profile=active.profile
  if(active.profile?.gate){
-  firebase.profile=active.profile
   await cloud.admit(s.room,code,$('#entrance').value)
  }
  const credential=await cloud.credentialFor(s.room,password)
@@ -1741,6 +1763,13 @@ function interim(){
  window.print()
 }
 
+function schoolSearchNote(){
+ if(headAuth?.linkPending)return '<div class="search-note">학교 검색 연결 대기 중입니다. 기존 작업은 그대로 유지됩니다. 다시 입장하면 재시도합니다.</div>'
+ if(firebase.profile?.gate)return ''
+ const listed=firebase.profile?.listed
+ const hint=listed?'기존 반은 학교 이름으로 검색해 입장할 수 있습니다. 새 반을 등록하려면 첫 입장 번호를 정하세요.':'학교 검색을 연결하면 담임이 학교명으로 입장할 수 있습니다.'
+ return '<div class="search-note">'+hint+btn('schoolSettings',listed?'첫 입장 번호 설정':'검색 연결하기','search','soft')+'</div>'
+}
 function renderInbox(){
  const box=$('#inbox')
  if(!box||!head())return
@@ -1750,7 +1779,7 @@ function renderInbox(){
  const actions='<div class="row"><small>'+status+'</small>'+(inbox.authError?btn('renew','다시 인증','lock','primary'):btn('refresh','새로고침','','',inbox.loading?'disabled':''))+(inbox.items.length?btn('resetClass','담임 비밀번호 초기화','lock'):'')+btn('schoolSettings','학교 설정 · 학년 개설','settings')+btn('sharedAddress','학교 공통 주소','copy','soft')+'</div>'
  const rooms=progressRows().map(([room,status,count,time],i)=>'<div class="'+(status==='제출 완료'?'received':status==='입력 전'?'':'waiting')+'"><b>'+room+'</b><span>'+status+'</span><small>'+count+' · '+time+'</small>'+btn('manageRoom:'+(i+1),'관리','edit','manage-room','aria-label="'+room+' 관리"')+'</div>').join('')
  box.innerHTML='<div class="apart">'+choices+actions+'</div>'+(errors.length?'<p role="alert" class="danger">'+esc(errors.join(' '))+'</p>':'')+
-  (firebase.profile?.gate?'':'<div class="search-note">학교 검색을 연결하면 담임이 학교명으로 입장할 수 있습니다.'+btn('schoolSettings','검색 연결하기','search','soft')+'</div>')+
+  schoolSearchNote()+
   (rooms?'<div class="submission-list">'+rooms+'</div>':!errors.length&&inbox.stamp?'<p>모든 담임에게 같은 학교 공통 주소를 알려 주세요. 담임이 저장하면 반별 명단이 이곳에 모입니다.</p>':'')+
   (pending.length?'<div class="apart"><p>'+pending.map(item=>item.room.prev+'반').join(', ')+'의 새 저장본이 있습니다.</p>'+btn('acceptRooms','최신 저장본 반영','check','primary')+'</div>':'')
 }
