@@ -13,7 +13,38 @@ import {duplicateNames,normName,fields,tags,headCount,editPlacement,rosterNumber
 import {icon} from './icons.js'
 
 const practice=document.documentElement.hasAttribute('data-practice')
-const {classCloud,schoolYear,sharedSchool,classAccess,seal,unseal,openAssignment,assignmentPublicKey,firebase}=practice?{}:await import('./services.js')
+const {classCloud,schoolYear,sharedSchool,classAccess,seal,unseal,openAssignment,assignmentPublicKey:originalKey,firebase:baseFirebase,campusCode,createCampus,schoolConfig}=practice?{}:await import('./services.js')
+const schoolHash=location.hash
+let firebase=baseFirebase,schoolError=''
+if(!practice){
+ // Re-enter with a fresh module graph on school changes, even across browser history.
+ window.addEventListener('hashchange',()=>location.reload())
+ if(schoolHash.startsWith('#campus=')){
+  document.querySelector('#opening').textContent='학교 공통 주소를 확인하고 있습니다.'
+  try{firebase=await schoolConfig(baseFirebase,campusCode(schoolHash),true)}
+  catch(e){schoolError=e.message}
+ }else if(sharedSchool(schoolHash)){
+  try{firebase=await schoolConfig(baseFirebase,sharedSchool(schoolHash),false)}
+  catch(e){schoolError=e.message}
+ }else if(schoolHash&&!schoolHash.startsWith('#class=')){
+  schoolError='학교에서 받은 공통 주소 전체를 다시 확인해 주세요.'
+ }
+}
+const assignmentPublicKey=firebase?.publicKey||originalKey
+let schoolLabel='',onboarding=null
+function identify(profile){
+ firebase.profile=profile
+ schoolLabel=profile.name+(firebase.tenant?' · '+firebase.tenant.slice(0,5).toUpperCase():'')
+ const brand=document.querySelector('.brand')
+ if(!brand.querySelector('small')){
+  const line=document.createElement('span')
+  line.append(brand.lastChild,document.createElement('small'))
+  brand.append(line)
+ }
+ const label=brand.querySelector('small')
+ label.textContent=label.title=schoolLabel
+}
+if(firebase?.profile?.name)identify(firebase.profile)
 const $=q=>document.querySelector(q), $$=q=>[...document.querySelectorAll(q)]
 const esc=v=>String(v??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]))
 const btn=(action,label,ic='',cls='',attr='')=>'<button type="button" class="'+cls+'" data-act="'+action+'" '+attr+'>'+icon(ic)+label+'</button>'
@@ -59,7 +90,7 @@ function dialog(title,body,foot='',cls=''){
  if(!modal.open)modal.showModal()
  modal.scrollTop=0
 }
-modal.addEventListener('close',()=>{if(modal.open)return;editingRoom=null;collection=null;pendingFile=null;revision=null;imports=[];worker?.terminate();worker=null;modal.innerHTML=''})
+modal.addEventListener('close',()=>{if(modal.open)return;onboarding=null;editingRoom=null;collection=null;pendingFile=null;revision=null;imports=[];worker?.terminate();worker=null;modal.innerHTML=''})
 const finish=(action,label)=>btn('cancel','취소')+btn(action,label,'','primary')
 function remember(invalidate=false,share=true){
  if(teacher())drafts?.schedule()
@@ -124,15 +155,21 @@ const tour=fullTour?(await import('./tour.js')).createTour({
 }):null
 const accounts=practice?null:await import('./device.js')
 const {draftSync,isSynced}=practice?{}:await import('./draft-sync.js')
-const drafts=practice?null:(await import('./drafts.js')).teacherDrafts({modal,manual,onSave:d=>teacherSync.push(d),onSettled:teacherSaved,school:()=>registration,getState:()=>s,getTab:()=>tab,record:studentForm,ranking:ranks,go})
+const drafts=practice?null:(await import('./drafts.js')).teacherDrafts({modal,manual,batch:!!firebase.tenant,onSave:d=>teacherSync.push(d),onSettled:teacherSaved,school:()=>registration,getState:()=>s,getTab:()=>tab,record:studentForm,ranking:ranks,go})
 const conditionCount=state=>state.rules.length+state.people.reduce((n,p)=>n+(p.apartRefs?.length||0)+(p.togetherRefs?.length||0),0)
 const originText=p=>p.prev?(p.grade?p.grade.replace(/학년$/,'')+'-'+p.prev.replace(/반$/,''):fmtClass(p.prev)):'—'
 const teacherTitles=['우리 반 명단','우리 반 조건']
 const teacherActions=new Set(('leave tab load draft otherDevice forgetRoom forgetConfirm sendRoom backupRoom roomSave ranks downloadRoom unlockRoom excel add edit paste pasted template order rule unrule fix unfix undo redo submit nextStudent again delete cancel resolve fast namesOnly startGuide openMissing batchTraits setTraits lines fillNames applyGrid headerRow sheet allSheets import').split(' '))
+const schoolActions=new Set(['newSchool','registerSchool','joinSchool','goSchool','staffAddress','anotherSchool','retrySchool'])
 const homeActions=new Set(['startRoom','newRoom','storedRoom','openCloudRoom','enterHead','checkPin','cancel'])
 const exerciseActions=new Set(('practiceTeacher practiceHead practiceAgain practiceReceive practiceFit practiceSize').split(' '))
 const practiceDenied=new Set(('join combine backupRoom downloadRoom unlockRoom excel load paste pasted import template save sharedAddress copySchool resetClass issueTemporary copyTemp refresh renew renewAccess acceptRooms enterHead checkPin pinSettings startRoom newRoom storedRoom openCloudRoom changeClassPin rotateClass sendRoom reset export xlsx statsExcel demo example').split(' '))
 function canUse(act){
+ if(schoolError)return ['anotherSchool','retrySchool'].includes(act)
+ if(act==='saveProfile')return !practice&&(head()||!!onboarding)
+ if(act==='schoolSettings')return !practice&&head()
+ if(schoolActions.has(act))return !practice&&role==='home'
+ if(act==='copySchool'&&role==='home')return !practice
  if(act==='interim')return !practice&&(teacher()||head())
  if(['draft','otherDevice','forgetRoom','forgetConfirm'].includes(act))return !practice&&teacher()
  if(act.startsWith('tour'))return !!tour
@@ -183,12 +220,88 @@ function demoLinks(){
  const link=(key,ic,title)=>'<a class="'+key+'-link" href="./practice.html?role='+key+(practice?'':'&amp;new=1')+'"'+(practice?'':' target="_blank" rel="noopener noreferrer"')+'>'+icon(ic)+'<strong>'+title+'</strong>'+icon('next')+'</a>'
  return '<div class="demo-links">'+link('tour','play','전 과정 시연')+link('stats','chart','배정 통계 시연')+'</div>'
 }
+const staffURL=(code,isCampus)=>location.origin+location.pathname+(isCampus?'#campus=':'#school=')+code
+function schoolBar(){
+ if(schoolLabel||registration)return '<div class="campus-bar"><strong>'+esc(schoolLabel||'학교 공통 주소')+'</strong>'+btn('staffAddress','공통 주소','copy','text')+btn('anotherSchool','학교 변경','','text')+'</div>'
+ return '<div class="school-start"><h1>우리 학교 시작하기</h1><p>부장 선생님이 학교와 학년을 먼저 개설한 뒤<br>담임 선생님께 학교 공통 주소를 공유하세요.</p><div class="campus-bar">'+btn('newSchool','새 학교 등록','plus','primary')+btn('joinSchool','학교 주소로 입장','open','soft')+'</div></div>'
+}
+const groupTitle=key=>key.replace('-','학년도 ')+'학년'
+function profileInputs(name,groups){
+ const [year,grade]=groups[0]?.split('-')||[schoolYear(),'5']
+ return '<label>학교명<input id="campusName" maxlength="40" value="'+esc(name)+'" placeholder="예) 한빛초등학교" autocomplete="off" autofocus></label>'+
+  (groups.length?'<div class="opened-grades"><b>개설한 학년</b><div>'+groups.map(g=>'<span>'+esc(groupTitle(g))+'</span>').join('')+'</div></div>':'')+
+  '<div class="campus-select"><label>학년도<select id="campusYear">'+years(year)+'</select></label><label>'+(groups.length?'추가할 학년':'개설할 학년')+'<select id="campusGrade">'+grades(grade)+'</select></label></div>'
+}
+const selectedGroup=()=>$('#campusYear').value+'-'+$('#campusGrade').value
+function schoolSettings(){
+ const profile=onboarding?.profile||firebase.profile
+ const note=onboarding?'기존 학교의 이름을 한 번만 등록하세요. 사용하던 공통 주소와 저장된 학년별 명단은 그대로 유지됩니다.':
+  '학교명을 수정하거나 새 학년을 추가할 수 있습니다. 기존 학년과 명단은 유지됩니다.'
+ dialog(onboarding?'기존 학교 이름 등록':'학교 설정 · 학년 개설','<div class="pin-fields"><p class="hint">'+note+'</p>'+profileInputs(profile.name,profile.groups)+'</div>',finish('saveProfile','저장'),'campus-form')
+}
+async function saveProfile(){
+ await lockTask('saveProfile',async()=>{
+  const key=onboarding?.key||headAuth,profile=onboarding?.profile||firebase.profile
+  const choice=selectedGroup()
+  const updated=await cloud.configureSchool(key,$('#campusName').value,[...profile.groups,choice])
+  registration=key.school.code
+  identify(updated)
+  const first=!!onboarding
+  onboarding=null
+  modal.close()
+  if(first)switchRole('head',null,key)
+  else{
+   renderInbox()
+   switchScope(choice)
+  }
+  toast(updated.name+' · '+groupTitle(choice)+' 저장 완료')
+ })
+}
+function newSchool(){
+ dialog('새 학교 등록','<div class="pin-fields"><p class="hint">학교별로 부장 선생님 한 분만 등록하세요. 같은 학교명을 다시 등록하면 별도 공간이 만들어집니다.</p>'+
+  profileInputs('',[])+
+  pinField('campusPin','배정용 비밀번호')+pinField('campusConfirm','비밀번호 확인')+
+  '<small>숫자 6~12자리로 설정하세요. 비밀번호는 부장 선생님만 보관하세요. 분실하면 자료를 복구할 수 없습니다.</small></div>',
+  finish('registerSchool','학교 등록'),'campus-form')
+ for(const el of $$('.campus-form input[type=password]'))el.placeholder='숫자 6~12자리'
+}
+async function registerSchool(){
+ await lockTask('registerSchool',async()=>{
+  const pin=$('#campusPin').value
+  if(pin!==$('#campusConfirm').value)throw Error('비밀번호가 일치하지 않습니다.')
+  const campus=await createCampus(baseFirebase,$('#campusName').value,pin,[selectedGroup()])
+  showAddress(campus.code,true,campus.name,true)
+  modal.addEventListener('close',()=>location.assign(staffURL(campus.code,true)),{once:true})
+ })
+}
+function joinSchool(){
+ dialog('학교 주소로 입장','<div class="pin-fields"><label>학교 공통 주소 또는 학교 코드<input id="campusAddress" placeholder="부장 선생님께 받은 주소를 붙여 넣으세요" autocomplete="off" autofocus></label><p class="hint">같은 학교의 모든 학년과 반이 한 주소를 사용합니다.</p></div>',finish('goSchool','입장'),'campus-form')
+}
+function goSchool(){
+ const input=$('#campusAddress').value.trim()
+ try{
+  const old=sharedSchool(input)
+  location.assign(staffURL(old||campusCode(input),!old))
+ }catch(e){message(e.message)}
+}
+function showAddress(code,isCampus,name,created=false){
+ const url=staffURL(code,isCampus)
+ dialog(created?'학교 등록 완료':'학교 공통 주소','<p><b>'+esc(name)+'</b> 모든 학년과 반이 같은 주소를 씁니다.</p>'+
+  '<label>학교 공통 주소<input id="staffUrl" readonly aria-label="학교 공통 주소" value="'+esc(url)+'"></label>'+
+  (isCampus?'<label>학교 코드<input readonly value="'+esc(code)+'"></label>':'')+
+  '<p class="hint">주소를 즐겨찾기에 저장하고 교직원에게만 공유하세요. 주소를 가진 사람은 빈 반을 등록할 수 있습니다. 부장 비밀번호는 공유하지 마세요.</p>',
+  btn('copySchool','주소 복사','copy',created?'soft':'primary')+(created?'<a class="campus-go" href="'+esc(url)+'">우리 학교 입장</a>':btn('cancel','닫기')),'school-address')
+}
 function portal(){
  document.title='역할 선택 · 반배정 노트'
  $('#steps').replaceChildren()
  $('#files').replaceChildren()
+ if(schoolError){
+  view.innerHTML='<section class="campus-error"><h1>학교를 열 수 없습니다</h1><p>'+esc(schoolError)+'</p>'+btn('retrySchool','다시 시도','','primary')+btn('anotherSchool','처음으로')+'</section>'
+  return
+ }
  view.innerHTML='<section class="entry"><div class="entry-art" aria-hidden="true"></div><div class="entry-content">'+
-  '<h1>역할을 선택해 주세요</h1>'+
+  schoolBar()+'<h1>'+(registration?'역할을 선택해 주세요':'기존 학교로 계속하기')+'</h1>'+
   '<div class="doors">'+
   btn('startRoom','<span class="door-icon">'+icon('edit')+'</span><span><b>담임 선생님</b><small>우리 반을 입력하고<br>다른 기기에서 이어 씁니다.</small></span>'+icon('next'),'','door')+
   btn('enterHead','<span class="door-icon">'+icon('lock')+'</span><span><b>부장 선생님</b><small>중간 저장한 명단부터 수합하고<br>학년 전체 반배정을 진행합니다.</small></span>'+icon('next'),'','door')+
@@ -209,7 +322,7 @@ function render(){
  document.body.dataset.role=role
  if(role==='home')return portal()
  const pages=teacher()?teacherTitles:titles
- document.title=(practice?'[연습] ':'')+pages[tab]+' · 반배정 노트'
+ document.title=(schoolLabel?schoolLabel+' · ':practice?'[연습] ':'')+pages[tab]+' · 반배정 노트'
  $('#steps').innerHTML=pages.map((title,i)=>btn('tab:'+i,'<span>'+(i+1)+'</span>'+title,'',tab===i?'current':'',tab===i?'aria-current="step"':'')).join('')
  const fileButtons=teacher()?btn('draft','중간 저장','save','primary')+btn('roomSave','제출 (선택)','next','soft',s.people.length?'':'disabled'):
   btn('load','작업 열기','open','quiet')+btn('save','작업 저장','save','',s.people.length?'':'disabled')
@@ -933,7 +1046,7 @@ async function save(){
  if(teacher())return drafts.save(true)
  if(!head()||!assignmentKey||!s.people.length)return
  const token=session,copy=structuredClone(s)
- const file=await seal(copy,assignmentPublicKey)
+ const file=await seal({...copy,schoolId:firebase.uid},assignmentPublicKey)
  if(token!==session)return
  download(file,'반배정_작업_'+new Date().toISOString().slice(0,10)+'.json')
  if(JSON.stringify(s)===JSON.stringify(copy))dirty=false
@@ -946,6 +1059,8 @@ async function readDocument(file){
 async function readWork(doc,access){
  if(doc.version==='class-1')return validateWork(doc)
  const state=await unseal(doc,{privateKey:head()?assignmentKey:null,access})
+ if(state.schoolId&&state.schoolId!==firebase.uid)throw Error('다른 학교의 백업입니다. 해당 학교의 공통 주소에서 열어 주세요.')
+ delete state.schoolId
  return validateWork({version:'class-1',state})
 }
 function validateWork({version,state:d}){
@@ -1048,7 +1163,7 @@ async function unlockRoom(){
  })
 }
 let collection,revision
-const pinField=(id,label)=>'<label>'+label+'<input type="password" id="'+id+'" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="숫자 4~12자리" '+(id==='pin'?'autofocus':'')+'></label>'
+const pinField=(id,label)=>'<label>'+label+'<input type="password" id="'+id+'" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="숫자 '+(firebase?.tenant?'6':'4')+'~12자리" '+(id==='pin'?'autofocus':'')+'></label>'
 function gate(change=false){
  if(role!==(change?'head':'home'))return
  const note=change?'변경 후 모든 기기에서 새 배정용 비밀번호로 입장합니다. 담임의 기기 연결은 유지됩니다.':'배정용 비밀번호를 입력하면 제출 여부와 관계없이 학급별 최신 저장본을 수합합니다.'
@@ -1059,8 +1174,8 @@ async function checkPin(){
  if(role!==(changing?'head':'home'))return
  const submit=$('[data-act="checkPin"]')
  if(submit.disabled)return
- const valid=/^\d{4,12}$/
- if(!valid.test(value))return message('숫자 4~12자리를 입력하세요.')
+ const valid=firebase.tenant?/^\d{6,12}$/:/^\d{4,12}$/
+ if(!valid.test(value))return message('숫자 '+(firebase.tenant?'6':'4')+'~12자리를 입력하세요.')
  if(changing&&(!valid.test(next)||next!==$('#repeatPin').value))return message('같은 새 비밀번호를 두 번 입력하세요.')
  if(changing&&next===value)return message('현재 비밀번호와 다른 번호를 입력하세요.')
  const label=submit.textContent
@@ -1072,9 +1187,19 @@ async function checkPin(){
   const key=await openAssignment(firebase,value,next)
   if(!modal.open||!el.isConnected)return
   if(!key){message('배정용 비밀번호가 맞지 않습니다.');return}
+  if(!changing){
+   const profile=await cloud.headProfile(key)
+   if(!modal.open||!el.isConnected)return
+   if(!profile.name){
+    onboarding={key,profile}
+    return schoolSettings()
+   }
+   registration=key.school.code
+   identify(profile)
+  }
   modal.close()
   if(!changing)switchRole('head',null,key)
-  else {headAuth=key;assignmentKey=key.privateKey;toast('배정용 비밀번호를 변경했습니다. 다음 입장부터 새 번호를 사용하세요.')}
+  else {headAuth=key;assignmentKey=key.privateKey;refresh();toast('배정용 비밀번호를 변경했습니다. 다음 입장부터 새 번호를 사용하세요.')}
  }catch(e){
   if(modal.open&&el.isConnected){message(e.message)}
  }finally{
@@ -1084,17 +1209,27 @@ async function checkPin(){
  }
 }
 modal.addEventListener('cancel',e=>{if(modal.dataset.busy||$('[data-act="checkPin"]')?.disabled||!manual.allowClose())e.preventDefault()})
-const cloud=practice?null:classCloud(firebase)
-const defaultScope=()=>({year:practice?'연습':String(schoolYear()),grade:'5'})
+const cloud=practice||schoolError?null:classCloud(firebase)
+const watcher=cloud&&firebase.tenant?(await import('./watch.js')).schoolWatch(firebase):null
+function defaultScope(){
+ if(practice)return {year:'연습',grade:'5'}
+ const groups=firebase.profile?.groups
+ const year=String(schoolYear())
+ const preferred=groups?.find(g=>g.startsWith(year+'-'))||groups?.[0]||year+'-5'
+ const [y,grade]=preferred.split('-')
+ return {year:y,grade}
+}
+const openYears=year=>firebase.profile?.groups?[...new Set(firebase.profile.groups.map(g=>g.slice(0,4)))].map(y=>opt(y,y+'학년도',year)).join(''):years(year)
+const openGrades=(year,grade)=>firebase.profile?.groups?firebase.profile.groups.filter(g=>g.startsWith(year+'-')).sort().map(g=>opt(g.at(-1),g.at(-1)+'학년',grade)).join(''):grades(grade)
 const years=year=>Array.from({length:6},(_,i)=>opt(schoolYear()-3+i,schoolYear()-3+i+'학년도',year)).join('')
 const grades=g=>Array.from({length:6},(_,i)=>opt(i+1,(i+1)+'학년',g)).join('')
 const roomOptions=n=>Array.from({length:12},(_,i)=>opt(i+1,(i+1)+'반',n)).join('')
 const showTime=stamp=>new Date(stamp).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
 const initialInbox=()=>({progress:{},items:[],rooms:[],failures:[],message:'',stamp:0,loading:false})
 let scope=defaultScope(),inbox=initialInbox(),headAuth,teacherSync,cache=new Map(),invite=null
-let registration=!practice&&sharedSchool(location.hash)
-if(!practice)window.addEventListener('hashchange',()=>{registration=sharedSchool(location.hash)})
+let registration=!practice&&(firebase.code||sharedSchool(schoolHash))
 function clearSync(){
+ watcher?.clear()
  gradeSessions.clear();headCopies.clear()
  headAuth=teacherSync=invite=null
  scope=defaultScope();inbox=initialInbox();cache=new Map()
@@ -1109,18 +1244,19 @@ function readInvite(){
 }
 function startRoom(){
  invite=null
- dialog('우리 반 선택','<div class="pin-fields"><div class="grade-pickers"><label>학년도<select id="roomYear">'+years(scope.year)+'</select></label><label>학년<select id="roomGrade">'+grades(scope.grade)+'</select></label><label>현재 반<select id="roomNo">'+roomOptions(1)+'</select></label></div>'+
+ dialog('우리 반 선택','<div class="pin-fields"><div class="grade-pickers"><label>학년도<select id="roomYear">'+openYears(scope.year)+'</select></label><label>학년<select id="roomGrade">'+openGrades(scope.year,scope.grade)+'</select></label><label>현재 반<select id="roomNo">'+roomOptions(1)+'</select></label></div>'+
   '<p id="deviceStatus" role="status"></p><p class="hint">'+(registration?'학교에 자동 저장되며 부장님이 제출 전에도 명단과 조건을 확인하고 배정할 수 있습니다.':'학교에 자동 저장하려면 부장님이 공유한 학교 공통 주소로 접속하세요. 연결 전에는 이 기기에만 저장됩니다.')+' 다른 컴퓨터에서는 처음 한 번만 연결 코드를 입력하세요. 본인 전용 기기에서 이용해 주세요.</p></div>',
   btn('storedRoom','기존 반 연결','open')+btn('newRoom','입력·이어쓰기','edit','primary'),'class-choice')
  const box=$('#deviceStatus')
  async function check(){
   const room=selectedRoom()
   try{
-   const {value}=await accounts.openDevice(room)
+   const {value}=await accounts.openDevice(room,firebase.tenant)
    if(!box.isConnected||keyFor(room)!==keyFor(selectedRoom()))return
    box.textContent=value.draft?'중간 저장한 내용이 있습니다. 입력·이어쓰기를 눌러 계속하세요.':value.connected?'이 기기에 연결된 반입니다.':'처음 입력하면 입력·이어쓰기를, 다른 기기에서 저장했다면 기존 반 연결을 선택하세요.'
   }catch{box.textContent='기기 저장소를 사용할 수 없습니다. 사이트 데이터 저장 설정을 확인하세요.'}
  }
+ $('#roomYear').addEventListener('change',()=>{$('#roomGrade').innerHTML=openGrades($('#roomYear').value,$('#roomGrade').value)})
  for(const el of $$('.grade-pickers select'))el.addEventListener('change',check)
  check()
 }
@@ -1159,7 +1295,7 @@ async function useRemote(room,device,auth,changes={}){
 }
 async function newRoom(){
  await lockTask('newRoom',async()=>{
-  const room=selectedRoom(),device=await accounts.openDevice(room)
+  const room=selectedRoom(),device=await accounts.openDevice(room,firebase.tenant)
   const {draft,connected,credential,code,base}=device.value
   const school=code||registration
   if(connected&&base){
@@ -1194,7 +1330,7 @@ function storedRoom(){
 async function openCloudRoom(){
  await lockTask('openCloudRoom',async()=>{
   const room=invite?.room||JSON.parse(modal.querySelector('[data-act=openCloudRoom]').dataset.room)
-  const device=await accounts.openDevice(room)
+  const device=await accounts.openDevice(room,firebase.tenant)
   const code=registration||device.value.code||''
   let credential=invite?accounts.newCredential():$('#roomPassword').value.trim()
   if(/^SB-(?:[A-Z0-9]{4}-){3}[A-Z0-9]{4}$/i.test(credential))credential=await cloud.claimDevice(room,code,credential)
@@ -1356,8 +1492,8 @@ function renderInbox(){
  if(!box||!head())return
  const pending=pendingRooms(),errors=[headCopy().syncError,inbox.message,...inbox.items.filter(v=>v.notice).map(v=>v.room.prev+'반 '+v.notice),...inbox.failures.map(f=>f.room.prev+'반 '+f.message)].filter(Boolean)
  const status=inbox.loading&&!inbox.stamp?'확인 중…':inbox.stamp?showTime(inbox.stamp)+' 확인':''
- const choices='<div class="row"><select aria-label="학년도" id="syncYear">'+years(scope.year)+'</select><select aria-label="기존 학년" id="syncGrade">'+grades(scope.grade)+'</select><b>'+inboxCounts()+'</b>'+btn('interim','중간 현황 출력','print','soft')+'</div>'
- const actions='<div class="row"><small>'+status+'</small>'+(inbox.authError?btn('renew','다시 인증','lock','primary'):btn('refresh','새로고침','','',inbox.loading?'disabled':''))+(inbox.items.length?btn('resetClass','학급 기기 재연결','lock'):'')+btn('sharedAddress','학교 공통 주소','copy','soft')+'</div>'
+ const choices='<div class="row"><select aria-label="학년도" id="syncYear">'+openYears(scope.year)+'</select><select aria-label="기존 학년" id="syncGrade">'+openGrades(scope.year,scope.grade)+'</select><b>'+inboxCounts()+'</b>'+btn('interim','중간 현황 출력','print','soft')+'</div>'
+ const actions='<div class="row"><small>'+status+'</small>'+(inbox.authError?btn('renew','다시 인증','lock','primary'):btn('refresh','새로고침','','',inbox.loading?'disabled':''))+(inbox.items.length?btn('resetClass','학급 기기 재연결','lock'):'')+btn('schoolSettings','학교 설정 · 학년 개설','settings')+btn('sharedAddress','학교 공통 주소','copy','soft')+'</div>'
  const rooms=progressRows().map(([room,status,count,time],i)=>'<div class="'+(status==='제출 완료'?'received':status==='입력 전'?'':'waiting')+'"><b>'+room+'</b><span>'+status+'</span><small>'+count+' · '+time+'</small>'+btn('manageRoom:'+(i+1),'관리','edit','manage-room','aria-label="'+room+' 관리"')+'</div>').join('')
  box.innerHTML='<div class="apart">'+choices+actions+'</div>'+(errors.length?'<p role="alert" class="danger">'+esc(errors.join(' '))+'</p>':'')+
   (rooms?'<div class="submission-list">'+rooms+'</div>':!errors.length&&inbox.stamp?'<p>모든 담임에게 같은 학교 공통 주소를 알려 주세요. 담임이 저장하면 반별 명단이 이곳에 모입니다.</p>':'')+
@@ -1486,7 +1622,7 @@ const gradeKey=source=>source.year+'-'+source.grade
 function headCopy(){
  const key=gradeKey(scope)
  if(!headCopies.has(key)){
-  const device=accounts.openDevice({...scope,prev:'head'})
+  const device=accounts.openDevice({...scope,prev:'head'},firebase.tenant)
   headCopies.set(key,{device,writing:Promise.resolve(),pending:0,error:false,edits:[]})
  }
  return headCopies.get(key)
@@ -1534,13 +1670,13 @@ function checkpointHead(){
  })
 }
 const gradeSessions=new Map()
-function switchScope(){
+function switchScope(choice){
  if(headCopy().sending){
-  $('#syncYear').value=scope.year;$('#syncGrade').value=scope.grade
+  $('#syncYear').value=scope.year;$('#syncGrade').innerHTML=openGrades(scope.year,scope.grade)
   return toast('담임에게 수정 내용을 전송하고 있습니다. 잠시 후 학년을 전환하세요.')
  }
  $('#roomNotice')?.remove()
- const next={year:$('#syncYear').value,grade:$('#syncGrade').value}
+ const next=choice?{year:choice.slice(0,4),grade:choice.at(-1)}:{year:$('#syncYear').value,grade:$('#syncGrade').value}
  if(next.year===scope.year&&next.grade===scope.grade)return
  gradeSessions.set(scope.year+'-'+scope.grade,{state:s,history,future,dirty,originFocus})
  const saved=gradeSessions.get(next.year+'-'+next.grade)
@@ -1743,6 +1879,10 @@ async function liveCheck(force=false){
  checking=true
  try{
   if(teacher()){
+   if(watcher){
+    const changes=watcher.changes(cloud.watchTargets(teacherSync.auth),force)
+    if(changes?.size===0){updateReceived();return}
+   }
    const ready=()=>active===session&&teacher()&&!drafts.busy&&!drafts.problem&&!$('#handoff')&&!$('#walkthrough')&&
     (!modal.open||modal.matches('.record,.grid-dialog,.ranking:not(.drag-rank)'))
    await teacherSync.pull(ready,(auth,previous,delta)=>{
@@ -1758,9 +1898,15 @@ async function liveCheck(force=false){
   }else if(head()){
    const target=inbox,copy=headCopy()
    if(target.loading||copy.sending||target.authError)return
-   if(!target.stamp){if(force||target.message)await refresh();return}
+   if(!target.stamp){if(force||target.message&&Date.now()-(target.lastAttempt||0)>15000)await refresh();return}
    if(copy.edits.length&&(!copy.syncError||force)){sendHeadEdits();return}
    if(!modal.open&&!copy.edits.length&&!target.message)applyIncoming()
+   if(watcher){
+    if(!force&&target.message&&Date.now()-target.lastAttempt<15000)return
+    const changed=watcher.changes(cloud.watchTargets(null,headAuth,scope,cache),force||!!target.message)
+    if(!changed||changed.size)await refresh(changed)
+    return
+   }
    if(force||Date.now()-target.stamp>30000||!headAuth.registrar){await refresh();return}
    const tick=await cloud.gradeTick(headAuth)
    if(target!==inbox||!tick||tick===target.tick)return
@@ -1776,14 +1922,15 @@ async function liveCheck(force=false){
  }finally{checking=false}
 }
 
-async function refresh(){
+async function refresh(changed=null){
  if(practice||!headAuth||inbox.loading||headCopy().sending||$('#walkthrough'))return
  const target=inbox,writes=target.writes
  target.loading=true
+ target.lastAttempt=Date.now()
  if(!target.stamp)renderInbox()
  else if($('#inbox [data-act=refresh]'))$('#inbox [data-act=refresh]').disabled=true
  try{
-  const result=await cloud.readGrade(scope,headAuth,cache)
+  const result=await cloud.readGrade(scope,headAuth,cache,changed instanceof Set?changed:null)
   if(target!==inbox||writes!==target.writes)return
   target.message='';target.authError=false
   const items=[]
@@ -1831,8 +1978,7 @@ async function sharedAddress(){
   const info=await cloud.school(user,true)
   if(user!==headAuth||!modal.open||!modal.classList.contains('school-address'))return
   registration=info.code
-  const url=location.origin+location.pathname+'#school='+registration
-  dialog('학교 공통 주소','<p>모든 학년과 반이 같은 주소를 씁니다. 각 담임은 자기 반을 고르고 바로 입력할 수 있습니다.</p><input id="staffUrl" readonly aria-label="학교 공통 주소" value="'+esc(url)+'"><p class="hint">입력한 명단과 조건은 중간 저장부터 부장님이 수합합니다. 비어 있는 반을 등록할 수 있으니 교직원에게만 공유하세요.</p>',btn('cancel','닫기')+btn('copySchool','주소 복사','copy','primary'),'school-address')
+  showAddress(registration,!!firebase.tenant,firebase.profile?.name||'')
  }catch(e){if(user===headAuth&&modal.classList.contains('school-address'))message(e.message)}
 }
 async function copySchool(){
@@ -1867,7 +2013,7 @@ async function downloadRoom(){
   const value=$('#classPin').value
   if(value!==$('#classConfirm').value)throw Error('비밀번호 두 칸이 일치하지 않습니다.')
   const access=await classAccess(value)
-  const doc=await seal(file,assignmentPublicKey,access)
+  const doc=await seal({...file,schoolId:firebase.uid},assignmentPublicKey,access)
   if(token!==session)return
   download(doc,name.replace(/\s/g,'_')+'_반파일.json')
   modal.close()
@@ -2084,6 +2230,8 @@ const acts={
   manual.fast()
   showGuide('grid',$('#batchNames'))
  },openMissing:manual.openMissing,lines:manual.lines,fillNames:manual.fillNames,applyGrid:manual.applyGrid,resolve:manual.resolve,
+ schoolSettings,saveProfile,newSchool,registerSchool,joinSchool,goSchool,anotherSchool:()=>location.assign(location.pathname),retrySchool:()=>location.reload(),
+ staffAddress:()=>showAddress(registration,!!firebase.tenant,firebase.profile?.name||''),
  checkPin,pinSettings:()=>gate(true),enterHead:()=>gate(),leave,
  startRoom,newRoom,storedRoom,openCloudRoom,otherDevice,forgetRoom,forgetConfirm,draft:()=>drafts.save(true),interim,sendRoom,roomSave:saveRoom,backupRoom:chooseRoom,unlockRoom,downloadRoom,
  refresh,renew,renewAccess,resetClass,issueTemporary,copyTemp,sharedAddress,copySchool,acceptRooms:()=>{try{mergeInbox()}catch(e){message(e.message)}},join:()=>$('#rooms').click(),
@@ -2155,7 +2303,10 @@ document.addEventListener('change',e=>{
  if(practice&&t.type==='file'){t.value='';return}
  if(role==='home'){if(t.type==='file')t.value='';return}
  if(!head()&&(t.dataset.balance||['classes','head','sport','cap','boardOrder','to','who','quickKind'].includes(id)))return
- if(head()&&['syncYear','syncGrade'].includes(id))return switchScope()
+ if(head()&&['syncYear','syncGrade'].includes(id)){
+  if(id==='syncYear')$('#syncGrade').innerHTML=openGrades(t.value,scope.grade)
+  return switchScope()
+ }
  if(id==='rooms'){const files=[...t.files];t.value='';gather(files)}
  else if(id==='who'||id==='quickKind')quickDetails()
  else if(id==='excel'){readFiles([...t.files]);t.value=''}
@@ -2202,6 +2353,13 @@ document.addEventListener('keydown',e=>{
  if(e.key==='Enter'&&manual.enter(e)){e.preventDefault();return}
  if(e.key==='Enter'&&e.target.id==='assigned'){e.preventDefault();massEdit(true);return}
  if(modal.open){
+  if(e.key==='Enter'&&modal.matches('.campus-form')){
+   e.preventDefault()
+   const inputs=$$('#modal input'),next=inputs[inputs.indexOf(e.target)+1]
+   if(next)next.focus()
+   else $('#modal .dfoot .primary')?.click()
+   return
+  }
   if(e.key==='Enter'&&e.target.type==='password'&&($('#roomPassword')||$('#renewPin')||$('#resetHeadPin'))){
    e.preventDefault()
    const inputs=$$('#modal input[type=password]'),next=inputs[inputs.indexOf(e.target)+1]

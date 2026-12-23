@@ -1,9 +1,9 @@
 import {isSynced} from './draft-sync.js'
 // Keep unfinished fields as plain values, including incomplete links and scores.
 // Authentication dialogs and passwords are deliberately outside this list.
-export function teacherDrafts({modal,manual,getState,getTab,onSave,onSettled,school,record,ranking,go}){
+export function teacherDrafts({modal,manual,batch=false,getState,getTab,onSave,onSettled,school,record,ranking,go}){
  const $=q=>document.querySelector(q),all=q=>Array.from(document.querySelectorAll(q))
- let storage,timer,generation=0,saved='',busy=false,problem='',restoring=false
+ let storage,timer,lastPush=0,generation=0,saved='',busy=false,problem='',restoring=false
  function editor(){
   if(!modal.open)return
   if($('#gridBody'))return manual.snapshot()
@@ -25,6 +25,7 @@ export function teacherDrafts({modal,manual,getState,getTab,onSave,onSettled,sch
  function attach(device){
   clearTimeout(timer)
   storage=device
+  lastPush=0
   generation++
   busy=false
   saved=device?.value.draft?.time||'';problem=''
@@ -43,9 +44,9 @@ export function teacherDrafts({modal,manual,getState,getTab,onSave,onSettled,sch
   saved='';problem=''
   busy=true
   label('저장 중…')
-  timer=setTimeout(()=>save(),450)
+  timer=setTimeout(()=>save(false,false,true),450)
  }
- async function save(explicit=false,localOnly=false){
+ async function save(explicit=false,localOnly=false,scheduled=false){
   if(!storage)return false
   if(explicit)manual.confirmActive()
   clearTimeout(timer)
@@ -62,7 +63,19 @@ export function teacherDrafts({modal,manual,getState,getTab,onSave,onSettled,sch
    await device.save({draft,code})
    if(generation!==id)return false
    local=true;saved=time
-   const result=(code||device.value.connected)&&!localOnly?await onSave(draft):null
+   const connected=code||device.value.connected
+   // Persist each pause locally. Combine bursts of edits before sending the
+   // next encrypted snapshot. Explicit saves and hiding the page always flush.
+   if(connected&&!localOnly){
+    const wait=lastPush+8000-Date.now()
+    if(batch&&scheduled&&!explicit&&!document.hidden&&wait>0){
+     label('기기 저장 ✓ · 학교 저장 대기')
+     timer=setTimeout(()=>save(),wait)
+     return true
+    }
+    lastPush=Date.now()
+   }
+   const result=connected&&!localOnly?await onSave(draft):null
    if(generation!==id){result?.acknowledge(false);return false}
    busy=false;update()
    if(result)onSettled(result,explicit)

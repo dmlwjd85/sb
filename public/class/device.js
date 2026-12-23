@@ -31,8 +31,8 @@ function transact(db,id,change){
  })
 }
 export const newCredential=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),n=>n.toString(16).padStart(2,'0')).join('')
-export async function openDevice(room){
- const db=await database(),id=slot(room),additionalData=utf8.encode(id)
+export async function openDevice(room,tenant=''){
+ const db=await database(),id=(tenant?'school/'+tenant+'/':'')+slot(room),additionalData=utf8.encode(id)
  const record=await transact(db,id)
  const key=record?.key||await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt'])
  let value={},version=record?.version,queue=Promise.resolve()

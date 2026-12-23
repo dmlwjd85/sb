@@ -5,7 +5,8 @@ import {openAssignment} from './assignment.js'
 import {authRequest} from './firebase-auth.js'
 import {encode,protect,recover,classAccess,seal,unseal,rotateTeacherAccess} from './locked.js'
 import {firestore} from './store.js'
-import {assignmentPublicKey} from './assignment-public.js'
+import {staffCredentials,profileFor,publishProfile} from './campus.js'
+import {assignmentPublicKey as originalKey} from './assignment-public.js'
 
 export const sharedSchool=address=>String(address).match(/#school=([A-Za-z0-9_-]{32})$/)?.[1]
 export const resetEnabled=true
@@ -36,12 +37,14 @@ async function pinPassword(email,pin){
  const key=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',iterations:600000,salt:bytes.encode('sb-teacher-v3/'+email)},raw,256)
  return 'Sb1!'+encode(key)
 }
-const emailFor=(area,room)=>'sb-note-v3-'+area+'-'+address(room)+'@school.invalid'
 
 // Each teacher and each private classroom mailbox has its own account.
 // The school-wide registration address only allows posting sealed routes.
 // Neither a classroom password nor a mailbox secret is derived from it.
 export function classCloud(config,send=fetch){
+ const assignmentPublicKey=config.publicKey||originalKey
+ const prefix=config.tenant?'sb-'+config.tenant+'-':'sb-note-v3-'
+ const emailFor=(area,room)=>prefix+(config.tenant?area.replace('teacher-','t'):area)+'-'+address(room)+'@school.invalid'
  const db=firestore(config,send)
  const auth=(method,body)=>authRequest(config.apiKey,method,{...body,returnSecureToken:true},send)
  async function account(email,password,create){
@@ -99,9 +102,8 @@ export function classCloud(config,send=fetch){
  // Only the head can issue the permanent school address. The registration
  // account contains no rosters and has no authority over a mailbox.
  async function registrar(code,create=false){
-  if(!/^[A-Za-z0-9_-]{32}$/.test(code||''))throw Error('교직원 공통 주소를 확인하세요.')
-  const id=(await digest('school-name/'+config.uid+'/'+code)).replace(/[^a-zA-Z0-9]/g,'').slice(0,25)
-  const login=await account('sb-school-'+id+'@school.invalid','Sb1!'+await digest('school-registration/'+code),create)
+  const {email,password}=await staffCredentials(config,code)
+  const login=await account(email,password,create)
   if(!login)throw Error('학교 공통 주소가 맞지 않습니다. 부장 선생님께 공통 주소를 확인하세요.')
   return {...login,opened:Date.now()}
  }
@@ -111,9 +113,10 @@ export function classCloud(config,send=fetch){
   const saved=await store.read(head.token)
   if(saved?.record){
    const info=await unseal(saved.record,{privateKey:head.privateKey})
-   if(info.head!==config.uid||!info.uid)throw Error('학교 등록 정보를 확인하세요.')
+   if(info.head!==config.uid||!info.uid||config.tenant&&info.code!==config.code)throw Error('학교 등록 정보를 확인하세요.')
    return head.school=info
   }
+  if(config.tenant)throw Error('학교 등록 정보를 확인하세요.')
   if(!create)return null
   const code=random(24)
   const login=await registrar(code,true)
@@ -123,7 +126,59 @@ export function classCloud(config,send=fetch){
   head.registrar=login
   return head.school=info
  }
- const registrations=(scope,user)=>db.owner(user.uid,'classNoteRoutes'+group(scope).replace('-','_'))
+ // Only the head can update the authoritative list. The staff account
+ // gets a copy containing just the school label and available grades.
+ async function headProfile(head){
+  const info=await school(head)
+  if(info?.profile)return info.profile
+  const years=Array.from({length:6},(_,i)=>schoolYear()-3+i)
+  const suffixes=years.flatMap(year=>Array.from({length:6},(_,i)=>year+'_'+(i+1)))
+  const keys=await db.populated(config.uid,head.token,suffixes.map(v=>'classNoteGrade'+v))
+  if(info){
+   const user=await registrar(info.code)
+   if(info.uid!==user.uid)throw Error('학교 등록 정보를 확인하세요.')
+   keys.push(...await db.populated(user.uid,user.token,suffixes.map(v=>'classNoteRoutes'+v)))
+  }
+  return {name:'',groups:[...new Set(keys.map(v=>v.slice(-6).replace('_','-')))].sort().reverse()}
+ }
+ async function configureSchool(head,label,groups){
+  const requested=profileFor(label,groups)
+  const info=await school(head,true)
+  const user=await registrar(info.code)
+  if(info.uid!==user.uid)throw Error('학교 등록 정보를 확인하세요.')
+  const store=db.owner(config.uid,'classNoteSchool')
+  const saved=await store.read(head.token)
+  const current=await unseal(saved.record,{privateKey:head.privateKey})
+  if(current.head!==config.uid||current.code!==info.code||current.uid!==user.uid)throw Error('학교 등록 정보를 확인하세요.')
+  const profile=profileFor(requested.name,[...current.profile?.groups||[],...requested.groups])
+  const update={...current,profile}
+  await store.write(head.token,await seal(update,assignmentPublicKey),saved.revision)
+  head.school=update
+  head.registrar=user
+  try{await publishProfile(db,user,info.code,config.uid,profile)}
+  catch{throw Error('부장 화면에 저장했습니다. 담임 화면에 반영하려면 다시 저장하세요.')}
+  config.profile=profile
+  return profile
+ }
+ function assertGrade(scope,profile){
+  if((config.tenant||profile?.name)&&!profile?.groups?.includes(group(scope)))throw Error('부장 선생님이 먼저 해당 학년을 개설해야 합니다. 학교 공통 주소를 다시 열어 주세요.')
+ }
+ const routeField=scope=>'classNoteRoutes'+group(scope).replace('-','_')
+ const registrations=(scope,user)=>db.owner(user.uid,routeField(scope))
+ const raw=record=>record?JSON.stringify(record):''
+ function watchTargets(teacher,head,scope,cache){
+  if(!config.tenant)return []
+  const boxTarget=({box,watched})=>({
+   uid:box.uid,field:'classNoteSubmission',value:watched||'',
+   credentials:async()=>({email:emailFor('box',box.room),password:await boxPassword(box.seed)})
+  })
+  if(teacher?.box)return [boxTarget(teacher)]
+  if(!head?.registrar||head.school?.code!==config.code)return []
+  return [
+   {uid:head.registrar.uid,field:routeField(scope),value:head.routes||'',credentials:()=>staffCredentials(config,config.code)},
+   ...[...cache.values()].filter(slot=>group(slot.box.room)===group(scope)).map(boxTarget)
+  ]
+ }
  // Read count-only updates from older clients during the transition.
  const progressStore=(room,user)=>db.owner(user.uid,'classNoteProgress'+group(room).replace('-','_'))
  async function registered(room,code){
@@ -194,6 +249,7 @@ export function classCloud(config,send=fetch){
  }
  async function register(room,pin,code){
   address(room)
+  assertGrade(room,config.profile)
   const user=await registrar(code)
   const identity=await unlockTeacher(room,pin,true)
   const box=await mailbox(room,identity.seed,true)
@@ -209,6 +265,7 @@ export function classCloud(config,send=fetch){
   const user=head.registrar
   if(user.uid!==info.uid)throw Error('학교 등록 정보를 확인하세요.')
   const source=await registrations(scope,user).read(user.token)
+  if(config.tenant)head.routes=raw(source?.record)
   const extra=[]
   for(const [prev,entry] of Object.entries(source?.record||{})){
    if(!/^([1-9]|1[0-2])$/.test(prev)||rooms.some(r=>r.prev===prev))continue
@@ -238,7 +295,7 @@ export function classCloud(config,send=fetch){
   if(stored&&(stored.record.alias||'')!==alias)throw Error('학교 공통 주소에서 기존 반 연결을 이용하세요.')
   if(!stored&&identity.selfService)throw Error('첫 저장이 끝나지 않았습니다. 처음 입력한 기기에서 다시 저장하세요.')
   const data=stored?await parseBox(box,stored):{}
-  const session={identity,box,registrar:user,revision:stored?.revision||null,state:data.state,draft:data.draft,incoming:data.incoming||[],namesakes:data.namesakes||[],actor:data.actor,summary:data.summary,opened:Date.now()}
+  const session={identity,box,registrar:user,watched:raw(stored?.record),revision:stored?.revision||null,state:data.state,draft:data.draft,incoming:data.incoming||[],namesakes:data.namesakes||[],actor:data.actor,summary:data.summary,opened:Date.now()}
   if(next!==undefined){
    if(stored&&!identity.temporary)throw Error('사용 중인 반입니다. 현재 학급 비밀번호로 입장하세요.')
    await changeClass(session,pin,next)
@@ -249,7 +306,7 @@ export function classCloud(config,send=fetch){
  // of polling every class at high frequency. No names or rooms in the marker.
  const pulse=user=>db.owner(user.uid,'classNoteWake')
  function signal(user){
-  if(user)pulse(user).write(user.token,random(12),null,{existing:true}).catch(()=>{})
+  if(!config.tenant&&user)pulse(user).write(user.token,random(12),null,{existing:true}).catch(()=>{})
  }
  async function gradeTick(head){
   const user=head.registrar
@@ -263,7 +320,7 @@ export function classCloud(config,send=fetch){
   if(!stored||stored.revision===session.revision)return null
   if((stored.record.alias||'')!==identity.alias)throw Error('기기 연결이 변경되었습니다. 다시 연결하세요.')
   const {state,draft,actor,summary,incoming=[],namesakes=[]}=await parseBox(box,stored)
-  return {...session,state,draft,actor,summary,incoming,namesakes,revision:stored.revision}
+  return {...session,state,draft,actor,summary,incoming,namesakes,watched:raw(stored.record),revision:stored.revision}
  }
  async function editRoom(room,delta,head,cache){
   const slot=cache.get(address(room))
@@ -302,7 +359,7 @@ export function classCloud(config,send=fetch){
   const data=await seal({slot,state,draft,notice,actor,summary,incoming:session.incoming||[],namesakes:session.namesakes||[]},assignmentPublicKey,access)
   if(identity.alias)data.alias=identity.alias
   const updated=await box.store.write(box.token,data,revision)
-  Object.assign(session,{revision:updated,state,draft,actor,summary})
+  Object.assign(session,{revision:updated,watched:raw(data),state,draft,actor,summary})
   signal(session.registrar)
   return updated
  }
@@ -426,10 +483,12 @@ export function classCloud(config,send=fetch){
    if(alias)record.alias=alias
    const updated=await box.store.write(box.token,record,base)
    slot.revision=updated
+   slot.watched=raw(record)
    slot.snapshot=data
   }
  }
- async function readGrade(grouping,head,cache){
+ async function readGrade(grouping,head,cache,changed=null){
+  if(config.tenant||head.school?.profile)assertGrade(grouping,(await school(head))?.profile)
   let {rooms,revision}=await readDirectory(grouping,head)
   if(rooms.some(r=>r.reset)){
    for(const entry of rooms.filter(r=>r.reset))await finishReset({...grouping,prev:entry.prev},head,entry)
@@ -458,10 +517,13 @@ export function classCloud(config,send=fetch){
       slot={box,opened:Date.now()}
       cache.set(id,slot)
      }
-     const stored=await slot.box.store.read(slot.box.token)
-     if(!stored)continue
-     if(stored.revision!==slot.revision){
+     const cached=slot.snapshot&&changed&&!changed.has(item.uid)
+     const stored=cached?null:await slot.box.store.read(slot.box.token)
+     if(!cached&&!stored)continue
+     if(stored&&stored.revision!==slot.revision){
       const data=await parseBox(slot.box,stored,head.privateKey)
+      slot.watched=raw(stored.record)
+      slot.submitted=stored.record.submitted||stored.revision
       slot.alias=stored.record.alias||''
       slot.snapshot=data
       slot.state=data.state
@@ -471,7 +533,7 @@ export function classCloud(config,send=fetch){
       slot.summary=data.summary||''
       slot.revision=stored.revision
      }
-     results.push({room,actor:slot.actor,summary:slot.summary,state:structuredClone(slot.state),draft:slot.draft,notice:slot.notice,revision:stored.record.submitted||slot.revision})
+     results.push({room,actor:slot.actor,summary:slot.summary,state:structuredClone(slot.state),draft:slot.draft,notice:slot.notice,revision:slot.submitted})
     }catch(e){cache.delete(id);failures.push({room,message:e.message})}
    }
   }
@@ -489,8 +551,8 @@ export function classCloud(config,send=fetch){
    catch(e){discoveryError=e.conflict?'학급 수정 중 · 다른 반 분리 알림을 다시 확인합니다.':'다른 반 분리 알림 대기 · '+e.message}
   }
   let progress={}
-  try{progress=await progressList(grouping,head)}catch{discoveryError+=' 진행 현황을 불러오지 못했습니다.'}
+  try{if(!config.tenant)progress=await progressList(grouping,head)}catch{discoveryError+=' 진행 현황을 불러오지 못했습니다.'}
   return {progress,message:discoveryError,rooms:combined.map(({prev,ready})=>({prev,ready})),items:results.sort((a,b)=>a.room.prev-b.room.prev),failures}
  }
- return {teacher,submit,readTeacher,editRoom,gradeTick,changeClass,readGrade,register,school,resetTeacher,registered,offerDevice,claimDevice}
+ return {configureSchool,headProfile,watchTargets,teacher,submit,readTeacher,editRoom,gradeTick,changeClass,readGrade,register,school,resetTeacher,registered,offerDevice,claimDevice}
 }

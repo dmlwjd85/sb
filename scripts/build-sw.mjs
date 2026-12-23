@@ -2,6 +2,11 @@ import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { versionClassAssets } from './class-assets.mjs'
 
+// Keep the web SDK local, versioned with the app and out of practice mode.
+await (await import('vite')).build({configFile:false,publicDir:false,logLevel:'error',build:{
+  lib:{entry:'scripts/class-listener.js',fileName:()=>'listener.js',formats:['es']},
+  outDir:'dist/class',emptyOutDir:false,minify:true
+}})
 const unversionedClassFiles = versionClassAssets('dist/class')
 
 // Include Vite's hashed entry points, artwork, audio and both 3D scenes.

@@ -50,5 +50,11 @@ export function firestore(config,send=fetch){
    }
   }
  }
- return {owner:(uid,field)=>at('users/'+encodeURIComponent(uid),field)}
+ // During legacy onboarding, inspect only the fields for this app.
+ async function populated(uid,token,fields){
+  const mask=fields.map(f=>'mask.fieldPaths='+encodeURIComponent(f)).join('&')
+  const doc=await request(token,'users/'+encodeURIComponent(uid)+'?'+mask)
+  return Object.keys(doc?.fields||{}).filter(key=>fields.includes(key))
+ }
+ return {owner:(uid,field)=>at('users/'+encodeURIComponent(uid),field),populated}
 }

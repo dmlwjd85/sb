@@ -1100,3 +1100,40 @@ test('받은 요청 연습에서 다른 반의 요청과 다른 성씨의 동명
  assert.notEqual(assigned('강서준'),assigned('이서준'))
  assert.deepEqual(inspect(s,plan).issues,[])
 })
+
+import {campusCode,profileFor,staffCredentials} from '../public/class/campus.js'
+import {schoolWatch} from '../public/class/watch.js'
+
+test('학교 코드와 학년을 검증하고 이전 학교와 새 학교의 계정을 분리한다',async()=>{
+ const code='Abc_8-z5'.repeat(4)
+ assert.equal(campusCode('https://example.invalid/class/#campus='+code),code)
+ assert.equal(campusCode(code),code)
+ for(const value of [code+'x','#campus=','#school='+code,'#campus=x#campus='+code])assert.throws(()=>campusCode(value))
+ assert.deepEqual(profileFor(' 가상초 ',['2026-4','2026-5','2026-4']),{name:'가상초',groups:['2026-5','2026-4']})
+ for(const groups of [[],['2026-0'],['2026-7'],['2026-1x'],['26-1']])assert.throws(()=>profileFor('학교',groups))
+ assert.throws(()=>profileFor('  ',['2026-1']))
+ const legacy=await staffCredentials({uid:'original'},code)
+ const school=await staffCredentials({tenant:true,code},code)
+ assert.notEqual(legacy.email,school.email)
+ await assert.rejects(staffCredentials({tenant:true,code},'B'.repeat(32)))
+})
+test('변경 알림은 바뀐 학급만 확인하고 학년 변경 및 나가기 때 기존 구독을 닫는다',async()=>{
+ const subscriptions=new Map()
+ const watch=schoolWatch({},async()=>({watchDocument(config,target,data,fail){
+  subscriptions.set(target.uid,{data,fail})
+  return ()=>subscriptions.delete(target.uid)
+ }}))
+ const targets=['one','two'].map(uid=>({uid,field:'classNoteSubmission',value:'draft'}))
+ assert.equal(watch.changes(targets,false,100).size,0)
+ await Promise.resolve()
+ for(const s of subscriptions.values())s.data('draft')
+ for(let i=1;i<100;i++)assert.equal(watch.changes(targets,false,i*2400).size,0)
+ subscriptions.get('one').data('saved')
+ assert.deepEqual([...watch.changes(targets,false,250000)],['one'])
+ subscriptions.get('one').fail()
+ assert.equal(watch.changes(targets,false,251000),null)
+ watch.changes(targets.slice(1),false,252000)
+ assert.ok(!subscriptions.has('one'))
+ watch.clear()
+ assert.equal(subscriptions.size,0)
+})

@@ -881,3 +881,44 @@ dialog.room-manager{width:min(780px,96vw)}
  .batch td.peer-col:has(.one-peer){position:relative}
  .batch .peer-col input:placeholder-shown:not(:focus)+small.one-peer{position:absolute;top:50%;left:1px;transform:translateY(-50%);width:calc(100% - 2px);pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 }
+
+/* The address belongs to the school, never to an individual classroom. */
+.brand small{display:block;font:650 12px/1.4 Pre,sans-serif;max-width:180px;overflow:hidden;text-overflow:ellipsis;letter-spacing:0;color:#476455}
+.campus-bar{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:19px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.campus-bar strong{font-size:16px;color:#214c40;overflow-wrap:anywhere;flex:1;min-width:110px}
+.campus-bar button{min-height:34px;font-size:14px;padding:0 10px}
+.campus-bar button:last-child{margin-left:auto}
+.campus-bar+h1:before{display:none}
+.campus-form .pin-fields small{line-height:1.6;color:#705532}
+.school-address label{display:block;margin-top:16px}
+.school-address input{margin-top:5px;width:100%;font-size:14px}
+.campus-go{padding:12px 18px;background:var(--green);color:white;text-decoration:none;border-radius:7px;font-weight:650}
+.campus-error{max-width:540px;background:#fffef9;padding:32px;border:1px solid var(--line);border-radius:12px;margin:60px auto}
+.campus-error button+button{margin-left:8px}
+@media(max-height:800px),(max-width:885px){
+ .campus-bar{margin-bottom:12px;padding-bottom:10px}
+ .campus-bar button{font-size:13px;padding-inline:6px}
+ .campus-bar+h1{margin-bottom:16px}
+ .brand small{max-width:135px}
+}
+.school-start h1{margin-bottom:8px}
+.school-start p{font-size:15px;line-height:1.6;color:#53675e;margin:0 0 12px}
+.school-start .campus-bar{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.school-start .campus-bar button{min-height:43px;width:100%}
+.school-start+h1{font:680 16px Pre,sans-serif;letter-spacing:-.03em;margin-bottom:10px}
+.school-start+h1:before{display:none}
+.entry-content:has(.school-start){padding-block:24px}
+.school-start~.doors{gap:9px}
+.school-start~.doors .door{padding-block:11px}
+.school-start~.doors .door b{font-size:19px}
+.school-start~.doors .door small{margin-top:1px;line-height:1.45}
+.campus-select{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.opened-grades{font-size:14px}
+.opened-grades div{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.opened-grades span{background:#ecf1e9;color:#274d41;padding:5px 8px;border-radius:4px}
+@media(max-width:460px){
+ .school-start .campus-bar button{font-size:13px;padding-inline:4px}
+ .school-start .campus-bar{gap:5px}
+ .school-start p{font-size:13px}
+ .school-start .ic{display:none}
+}

@@ -1,6 +1,6 @@
 // Only the Authentication REST API sees this request. Roster data never enters it.
 // Firebase issues fresh credentials on each sign-in. Never persist tokens.
-async function passwordFor(email,pin){
+export async function passwordFor(email,pin){
  if(!/^\d{4,12}$/.test(pin))throw Error('비밀번호는 숫자 4~12자리로 입력하세요.')
  const utf8=new TextEncoder()
  const key=await crypto.subtle.importKey('raw',utf8.encode(pin),'PBKDF2',false,['deriveBits'])
