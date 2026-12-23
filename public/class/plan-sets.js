@@ -1,3 +1,4 @@
+import {recordRun,validRun} from './plan-run.js'
 import {applySettings,captureSettings} from './plan-settings.js'
 // The open count keeps the original class-1 layout. Other counts store only
 // assignments and per-count settings, never another copy of the roster.
@@ -11,6 +12,7 @@ export const savedCounts=s=>[...Object.keys(s.planSets||{}).map(Number),...(s.pl
 export function emptyPlans(s){
  s.plans=[];s.locks=[];s.seats={};s.active=0
  delete s.planNumbers
+ delete s.planRuns
  delete s.planSettings
  delete s.planRules
 }
@@ -21,13 +23,13 @@ function settingsOf(s){
 
 function snapshot(s){
  const {k,active,plans,locks,seats={},planNumbers}=s
- return {k,active,plans,locks,seats,planNumbers,planSettings:settingsOf(s)}
+ return {k,active,plans,locks,seats,planNumbers,planSettings:settingsOf(s),planRuns:s.planRuns||plans.map(()=>null)}
 }
 
 function activate(s,set,i){
  const {k,plans,locks,seats,planNumbers,planSettings}=set
  const applied=applySettings(s,planSettings[i],plans[i])
- Object.assign(s,{k,plans,locks,seats,planNumbers,planSettings,active:i},applied)
+ Object.assign(s,{k,plans,locks,seats,planNumbers,planSettings,planRuns:set.planRuns,active:i},applied)
  // The live values are authoritative until switching to another plan.
  s.planSettings[i]=null
 }
@@ -42,6 +44,7 @@ function reorder(set,indices,selected){
  set.locks=indices.map(i=>set.locks[i])
  set.planSettings=indices.map(i=>set.planSettings[i])
  set.seats=seats
+ if(set.planRuns)set.planRuns=indices.map(i=>set.planRuns[i]??null)
  set.planNumbers=numbers
  set.active=Math.max(0,indices.indexOf(selected))
 }
@@ -54,6 +57,7 @@ export function addPlan(s,plan,settings=captureSettings(s)){
  set.plans.push(plan);set.locks.push({});set.planSettings.push(settings)
  reorder(set,set.plans.map((_,i)=>i).sort((i,j)=>planNumber(set,i)-planNumber(set,j)),set.plans.length-1)
  activate(s,set,set.active)
+ recordRun(s)
 }
 
 export function removePlan(s,k,i){
@@ -106,6 +110,7 @@ export function changeCount(state,k,index,repair=false,creating=false){
   }
   next.plans=next.plans.map((prior,i)=>{
    const plan=allocate(planWithLocks(next,i),prior)
+   recordRun(next,i)
    for(const id in next.seats?.[i])if(plan[id]!==prior[id])delete next.seats[i][id]
    return plan
   })
@@ -168,6 +173,7 @@ export function checkPlans(s,ids,ok){
   ok(Number.isInteger(k)&&k>=1&&k<=12)
   ok(Array.isArray(plans)&&plans.length<=3&&Number.isInteger(active)&&active>=0&&active<Math.max(plans.length,1))
   ok(Array.isArray(locks)&&locks.length===plans.length)
+  ok(set.planRuns===undefined||Array.isArray(set.planRuns)&&set.planRuns.length===plans.length&&set.planRuns.every(run=>validRun(run,k)))
   ok(planNumbers===undefined||Array.isArray(planNumbers)&&planNumbers.length===plans.length&&
    planNumbers.every((n,i)=>[1,2,3].includes(n)&&(!i||n>planNumbers[i-1])))
   const roster=archived?new Set(Object.keys(plans[0]).map(Number)):ids

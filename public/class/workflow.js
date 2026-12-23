@@ -1,3 +1,4 @@
+import {recordRun} from './plan-run.js'
 import {alignPlanSets,emptyPlans} from './plan-sets.js'
 import {mergeRules,fifthRoom,resolveApart} from './entry.js'
 import {allocate,inspect,planWithLocks} from './engine.js'
@@ -73,6 +74,7 @@ export function revise(state,change){
   const adjustTags=(change.kind==='tags'||change.updates?.some(v=>v.tags||v.marks))&&draft.people.length>=draft.k
   if(!conflicts.length&&(!adjustTags||issues.length))return plan
   const next=allocate(locked,plan,adjustTags?4:120)
+  recordRun(draft,i)
   for(const v of draft.people)if(plan[v.id]!==next[v.id]){
    changes.push({i,id:v.id,name:v.name,from:plan[v.id],to:next[v.id]})
    if(draft.seats?.[i])delete draft.seats[i][v.id]
@@ -155,7 +157,9 @@ export function reassign(draft){
  next.forEach((plan,i)=>{
   for(const id of Object.keys(seats[i]||{}))if(plan[id]!==draft.plans[i][id])delete seats[i][id]
  })
- return {...draft,plans:next,seats}
+ const result={...draft,plans:next,seats,planRuns:next.map(()=>null)}
+ next.forEach((_,i)=>recordRun(result,i))
+ return result
 }
 
 // Use grade IDs when the head opens just one classroom in the teacher grid.
