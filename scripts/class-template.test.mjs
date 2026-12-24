@@ -199,7 +199,7 @@ test('여러 양식의 ZIP은 원본 이름이 같아도 보존하고 실패한 
  assert.equal(out.completed,3)
  assert.equal(out.failures.length,2)
  const files=codec.unpack(out.bytes)
- assert.deepEqual(Object.keys(files),['01_동일_전체_작성완료.xlsx','02_동일_전체_작성완료.xlsx','04_1반_동일.xlsx','04_2반_동일.xlsx'])
+ assert.deepEqual(Object.keys(files),['01_동일_전체_작성완료 (2학급 안).xlsx','02_동일_전체_작성완료 (2학급 안).xlsx','04_1반_동일 (2학급 안).xlsx','04_2반_동일 (2학급 안).xlsx'])
  assert.deepEqual(Object.values(files).map(b=>b[0]),[6,6,3,3])
 })
 
@@ -236,7 +236,7 @@ test('작성할 시트만 제안하고 원본·학적 열 제목·안내문·학
  assert.equal(title2.after,'2027 반편성내역(6학년 2반)')
  assert.equal(withLabels(doc,p).plan,p)
  const output=withLabels(doc,p,[file,tab,title2])
- assert.equal(completedName(output.doc,o),'6학년 2학급.xlsx')
+ assert.equal(completedName(output.doc,o,s.k),'6학년 2학급 (2학급 안).xlsx')
  assert.equal(output.plan.jobs[0].rename,tab.after)
  assert.equal(output.plan.jobs[1].rename,undefined)
  assert.equal(output.plan.jobs[0].edits.length,p.jobs[0].edits.length)
@@ -274,13 +274,22 @@ test('반별 나누기와 여러 양식 ZIP에서 승인한 파일 이름과 반
  const {changes}=labelProposal(doc,p,o)
  const out=withLabels(doc,p,changes)
  const read=value=>new TextDecoder().decode(value)
- const files=codec.unpack(singleOutput(out.doc,out.plan,o,codec))
- assert.equal(read(files['6학년 1반 학생 명단.xlsx']),'6학년 1반')
- assert.equal(read(files['6학년 2반 학생 명단.xlsx']),'6학년 2반')
+ const files=codec.unpack(singleOutput(out.doc,out.plan,o,codec,s.k))
+ assert.equal(read(files['6학년 1반 학생 명단 (2학급 안).xlsx']),'6학년 1반')
+ assert.equal(read(files['6학년 2반 학생 명단 (2학급 안).xlsx']),'6학년 2반')
  const entries=[{ready:true,options:o},{ready:true,options:o}]
  const result=await batchOutput(s,entries,()=>doc,codec,()=>{},new Map([[entries[0],changes]]))
  const batch=codec.unpack(result.bytes)
  assert.equal(Object.keys(batch).length,4)
- assert.equal(read(batch['01_6학년 1반 학생 명단.xlsx']),'6학년 1반')
- assert.equal(read(batch['02_2반_0학년 0반 학생 명단.xlsx']),'0학년 0반')
+ assert.equal(read(batch['01_6학년 1반 학생 명단 (2학급 안).xlsx']),'6학년 1반')
+ assert.equal(read(batch['02_2반_0학년 0반 학생 명단 (2학급 안).xlsx']),'0학년 0반')
+})
+
+test('학급 수 표시는 작성 기준과 무관하게 선택한 배정안을 따르고, 다시 넣어도 중복되지 않는다',()=>{
+ const o={scope:'auto',base:'old'}
+ const doc={base:'5학년 10학급',ext:'xlsx'}
+ assert.equal(completedName(doc,o,9),'5학년 10학급_전체_작성완료 (9학급 안).xlsx')
+ assert.equal(completedName({...doc,outputBase:'5학년 10학급'},o,9),'5학년 10학급 (9학급 안).xlsx')
+ assert.equal(completedName({...doc,base:'명단 (9학급 안)',ext:'hwpx'},o,10),'명단_전체_작성완료 (10학급 안).hwpx')
+ assert.equal(completedName({...doc,outputBase:'양식 (9학급 안)'},{scope:'bundle'},12),'양식_반별 (12학급 안).zip')
 })

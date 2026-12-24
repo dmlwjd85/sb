@@ -131,6 +131,13 @@ function roster(grade,{room,people}){
  for(const {p} of people)rows.push(row(18,[room,p.name,p.sex].map(v=>cell(v,'listValue',departing(p)))))
  return {name:grade+'학년 '+room+'반',rows,widths:[7.125,14.25,28.625]}
 }
+// A 10-class source roster and a 9-class destination can belong to the
+// same plan. Keep the source label and mark the chosen plan separately.
+export function formFilename(stem,k,ext='xlsx'){
+ if(!Number.isInteger(k)||k<1||k>12)throw Error('선택한 배정안의 학급 수를 확인하세요.')
+ const title=stem.replace(/\s*\(\d{1,2}학급\s*안\)/g,'').trim()
+ return (title||'배정표')+' ('+k+'학급 안).'+ext
+}
 export function submissionFile(X,s,options){
  const opts={...options,year:Number(options.year),grade:Number(options.grade)}
  const {year,grade,kind}=opts
@@ -152,5 +159,5 @@ export function submissionFile(X,s,options){
   title=grade+(opts.room?'-'+Number(opts.room):'학년')+'학생명렬표_반배정'
   sheets=selected.map(group=>roster(grade,group))
  }else throw Error('제출용 양식을 선택하세요.')
- return {filename:title+'.xlsx',bytes:formFile(X,sheets)}
+ return {filename:formFilename(title,s.k),bytes:formFile(X,sheets)}
 }
