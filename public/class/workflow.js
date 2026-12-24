@@ -55,6 +55,7 @@ export function revise(state,change){
    const student=draft.people.find(v=>v.id===update.id)
    if(!student)throw Error('대상 학생을 확인하세요.')
    Object.assign(student,update)
+   if(update.tags&&!update.tags.includes('multi'))delete student.numberFirst
    if('fixed' in update)for(const pins of draft.locks)delete pins[student.id]
   }
  }else if(change.kind==='fixed'){
@@ -62,6 +63,7 @@ export function revise(state,change){
   for(const pins of draft.locks)delete pins[p.id]
  }else if(change.kind==='tags'){
   p.tags=change.tags
+  if(!p.tags.includes('multi'))delete p.numberFirst
  }else{
   const next=mergeRules(draft.people,draft.rules,change.links||[{a:p.id,b:change.other,same:change.kind==='same'}])
   if(next.length===draft.rules.length)throw Error('이미 적용된 조건입니다.')

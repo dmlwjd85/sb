@@ -1,6 +1,6 @@
 import {planContext} from './plan-settings.js'
 import {axes,dimensions,measurements,markedForHead} from './criteria.js'
-import {distributedTraits,tags} from './traits.js'
+import {distributedTraits,inputTraits,tags} from './traits.js'
 export {tags}
 const basics={name:'이름',sex:'성별',grade:'학년',prev:'기존 반',num:'번호',score:'점수',rank:'학급 순위(석차)',past:'5학년 때 반',note:'메모'}
 export const fields={...basics,...tags,life:'생활지도 등급',sport:'운동부',labels:'특성 묶음',apart:'떨어뜨릴 학생',together:'같이 둘 학생',fixed:'지정 반'}
@@ -484,10 +484,13 @@ export function numbered(group,_balance,compare){
 export const originalOrder=(a,b)=>a.prev.localeCompare(b.prev,'ko',{numeric:true})||a.num.localeCompare(b.num,'ko',{numeric:true})||a.name.localeCompare(b.name,'ko')
 
 // Numbering is a grade-level display and export preference. Only the letters
-// in the name suggest a default. Tags, nationality and allocation play no role.
+// in the name suggest a default. A trait alone never assigns priority.
 const otherLetter=/(?!\p{Script_Extensions=Hangul})\p{Letter}/u
 export const foreignScript=name=>otherLetter.test(name)
-export const priorityName=(settings,p)=>settings?.overrides?.[p.id]??foreignScript(p.name)
+// A teacher's explicit answer is separate from both the trait and the
+// head's grade-wide overrides. Missing answers keep the existing behavior.
+export const priorityName=(settings,p,allowMulti=true)=>settings?.overrides?.[p.id]??
+ (allowMulti&&p.tags?.includes('multi')?p.numberFirst:null)??foreignScript(p.name)
 
 // A pin fixes the assigned class, never the new number.
 const byName=new Intl.Collator('ko',{numeric:true})
@@ -495,7 +498,8 @@ const nameOrder=(a,b)=>byName.compare(a.name,b.name)||originalOrder(a,b)||byName
 export function rosterNumbers(state,group){
  const settings=state.nameNumbering
  if(!settings?.first)return numbered(group,state.balance,nameOrder)
- const first=new Set(group.filter(p=>!departing(p)&&priorityName(settings,p)))
+ const allowMulti=inputTraits(state.criteria).includes('multi')
+ const first=new Set(group.filter(p=>!departing(p)&&priorityName(settings,p,allowMulti)))
  return numbered(group,state.balance,(a,b)=>Number(first.has(b))-Number(first.has(a))||nameOrder(a,b))
 }
 

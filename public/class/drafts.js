@@ -9,7 +9,7 @@ export function teacherDrafts({modal,manual,batch=false,autosave=()=>true,onEdit
   if(!modal.open)return
   if($('#gridBody'))return manual.snapshot()
   if(modal.matches('.record'))return {
-   kind:'record',refs:$('#f-apart')?.approved,withRefs:$('#f-together')?.approved,id:Number(modal.querySelector('[data-act^="submit:"]').dataset.act.split(':')[1]),
+   kind:'record',numberFirst:modal.numberFirst??null,refs:$('#f-apart')?.approved,withRefs:$('#f-together')?.approved,id:Number(modal.querySelector('[data-act^="submit:"]').dataset.act.split(':')[1]),
    values:Object.fromEntries(all('.record input[id],.record select[id]').map(el=>[el.id,el.type==='checkbox'?String(Number(el.checked)):el.value])),
    flags:editTags(getState().criteria,modal.savedTraits,all('.record [name=flag]:checked').map(el=>el.value))
   }
@@ -124,6 +124,8 @@ export function teacherDrafts({modal,manual,batch=false,autosave=()=>true,onEdit
    if(data.withRefs&&$('#f-together'))$('#f-together').approved=data.withRefs
    for(const el of all('.record input[id],.record select[id]'))if(el.id in data.values){if(el.type==='checkbox')el.checked=!!Number(data.values[el.id]);else el.value=data.values[el.id]}
    for(const el of all('.record [name=flag]'))el.checked=data.flags.includes(el.value)
+   if(data.numberFirst!==undefined)modal.numberFirst=data.numberFirst
+   modal.refreshNumberChoice?.()
    for(const el of all('.record [data-list]'))manual.hint(el)
    manual.showReceived()
   }

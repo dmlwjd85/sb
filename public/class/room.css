@@ -1429,3 +1429,16 @@ dialog.comparison{width:min(1220px,97vw);max-height:96dvh;max-width:98vw;backgro
  .number-modes label{padding:8px 10px}
  .matrix-options{flex-wrap:wrap}
 }
+
+#numberRequest .dbody{overflow-wrap:anywhere}
+#numberRequest .dbody label{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) 118px;padding:5px 0}
+#numberRequest .dbody p{margin:14px 0 0;line-height:1.65;word-break:keep-all}
+#numberRequest .dfoot{gap:6px;flex-wrap:wrap;padding:13px 16px}
+#numberRequest .dfoot button{padding-inline:12px}
+#recordNumber[hidden],#gridNumbers[hidden]{display:none}
+.batch .trait button[data-trait=multi][aria-pressed=true][data-choice=first]::before{content:'1';background:#1c557a}
+.batch .trait button[data-trait=multi][aria-pressed=true][data-choice=pending]::before{content:'?';background:#97570f}
+.number-choices .answer-summary{font-size:14px;border-left:3px solid #366953;padding:7px 12px;background:#f2f6f2}
+.number-choices .number-modes{margin-bottom:12px}
+.number-choices #nameSelection{margin-bottom:12px}
+#numberList em{color:#874410;font-style:normal;font-weight:700}
