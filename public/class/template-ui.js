@@ -9,7 +9,7 @@ import {formFilename,formGroups,submissionFile} from './school-forms.js'
 import {planLabel} from './plan-sets.js'
 
 const input=(id,title,value,max=5000)=>'<label>'+title+'<input type="number" id="'+id+'" min="1" max="'+max+'" value="'+value+'"></label>'
-const check=(id,label)=>'<label class="row"><input type="checkbox" id="'+id+'">'+label+'</label>'
+const check=(id,label,checked=false)=>'<label class="row"><input type="checkbox" id="'+id+'" '+(checked?'checked':'')+'>'+label+'</label>'
 const mime={xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',hwpx:'application/hwp+zip',hwp:'application/x-hwp',zip:'application/zip'}
 
 export function templateDialog({s,year,grade,nextGrade,config,auth,shared,dialog,btn,opt,esc,openExcel,showWarning,download}){
@@ -25,7 +25,7 @@ export function templateDialog({s,year,grade,nextGrade,config,auth,shared,dialog
   '<div id="tplDirection" role="status"></div><details><summary>반별 인원 확인 · 전출 예정 포함</summary>'+
   '<div class="tpl-counts">'+old.map(v=>'<span>출신 '+v.room+'반 <b>'+v.people.length+'명</b></span>').join('')+'</div>'+
   '<div class="tpl-counts">'+next.map((v,i)=>'<span>진급 '+(i+1)+'반 <b>'+v.length+'명</b></span>').join('')+'</div></details>'+
-  '<small>파일명 끝에 ('+s.k+'학급 안)을 붙입니다. 기본 엑셀의 지도 참고사항에는 전출 예정만 표시합니다.</small></section>'+
+  '<small>파일명 끝에 ('+s.k+'학급 안)을 붙입니다. 기본 엑셀에는 전출 예정·메모·체크한 특성이 들어갑니다. 엑셀 양식을 열면 아래의 메모·특성 선택을 따릅니다.</small></section>'+
   '<label class="template-file" id="tplDrop"><span class="tpl-pick">파일 선택</span>'+
   '<span><b>클릭해서 빈 양식을 선택하거나 여기에 끌어다 놓으세요</b>'+
   '<small>엑셀 XLSX·XLS / 한글 HWPX·HWP 5.0 · 여러 파일 선택 가능 · 파일당 20MB</small></span>'+
@@ -86,7 +86,8 @@ export function templateDialog({s,year,grade,nextGrade,config,auth,shared,dialog
   const info=$('tplYear')?options():{year,grade,nextGrade}
   const X=await openExcel()
   if(!loaded())return
-  const {filename,bytes}=submissionFile(X,s,{kind:'next',year:info.year,grade:info.grade,nextGrade:info.nextGrade})
+  const selection=doc?.ext==='xlsx'&&$('tplYear')?{notes:info.notes,traits:info.traits}:{}
+  const {filename,bytes}=submissionFile(X,s,{kind:'next',year:info.year,grade:info.grade,nextGrade:info.nextGrade,...selection})
   download(bytes,prefix+filename,mime.xlsx)
   $('templateResult').textContent='다운로드 · '+prefix+filename
  }
@@ -179,8 +180,8 @@ export function templateDialog({s,year,grade,nextGrade,config,auth,shared,dialog
    '<label>기존 학년<select id="tplGrade">'+grades(grade)+'</select></label><label>진급 학년<select id="tplNext">'+grades(nextGrade)+'</select></label></div>'+
    '<div class="template-range">'+input('tplHeader','제목 마지막 줄',1)+input('tplFirst','학생 첫 줄',2)+input('tplEnd','학생 마지막 줄',30)+input('tplWidth','열 수',5,MAX_COLUMNS)+'</div></details>'+
    '<b>양식의 열에 넣을 내용</b><div class="template-map" id="tplMap"></div><small id="tplSkipped"></small><div class="template-checks">'+
-   check('tplSlots','양식에 적힌 번호에 맞추기')+check('tplNotes','메모 포함')+check('tplTraits','특성·분류 포함')+'</div>'+
-   '<small>전출 예정은 빨간색으로 표시합니다. 메모와 특성은 ‘지도 참고사항’에만 들어갑니다.</small>'+
+   check('tplSlots','양식에 적힌 번호에 맞추기')+check('tplNotes','메모 포함',doc.ext==='xlsx')+check('tplTraits','특성·분류 포함',doc.ext==='xlsx')+'</div>'+
+   '<small id="tplRemarkHint"></small>'+
    '<div class="tpl-save"><div class="tpl-library-row"><label>양식 이름<input id="tplTitle" maxlength="80" value="'+esc(active?.title||doc.base)+'"></label>'+
    btn('saveTemplate',active?'변경 저장':'학교 양식으로 저장','save','soft')+'</div>'+
    '<small id="tplSaveHint" role="status"></small></div>'+
@@ -305,6 +306,10 @@ export function templateDialog({s,year,grade,nextGrade,config,auth,shared,dialog
   if(!current||!doc)return
   current.labels=valid?.labels
   current.options={sheet:num('tplGrid'),...options()}
+  const {keys,notes,traits}=current.options
+  $('tplRemarkHint').textContent=keys.includes('remark')
+   ?'전출 예정은 빨간색으로 표시합니다. 메모와 특성은 ‘지도 참고사항’에만 들어갑니다.'
+   :notes||traits?'참고사항 열이 연결되지 않았습니다. 메모와 특성을 넣으려면 사용할 열을 ‘지도 참고사항’에 연결하세요.':'전출 예정은 빨간색으로 표시합니다.'
   const skipped=[...$('tplMap').querySelectorAll('select')].filter(el=>el.value==='skip')
   $('tplSkipped').textContent=skipped.length?'작성하지 않는 열 '+skipped.map(el=>el.getAttribute('aria-label')).join(', ')+' · 필요한 항목은 직접 선택하세요.':''
   current.skipped=skipped.length

@@ -20,7 +20,7 @@ const label=n=>n+'반'
 const titles=k=>Array.from({length:k},(_,i)=>label(i+1))
 const table=(header,rows,cls='')=>'<table class="'+cls+'"><thead><tr>'+header.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table>'
 const clean=v=>String(v).trim().replace(/반$/,'').replace(/^0+(?=\d)/,'')
-export function breakdown(s,data=inspect(s,s.plans[s.active])){
+export function breakdown(s,data=inspect(s,s.plans[s.active]),includeTraits=true){
  const {summary,groups}=data
  const active=groups.map(g=>g.filter(p=>headCount(p,s.balance)))
  const all=stats(active.flat())
@@ -34,10 +34,12 @@ export function breakdown(s,data=inspect(s,s.plans[s.active])){
  const linked=same=>new Set([...s.rules,...s.planRules||[]].filter(r=>r.same===same).flatMap(r=>[r.a,r.b]))
  const together=linked(true),apart=linked(false)
  const byClass=(key,title)=>section(title,[...new Set(active.flat().map(p=>clean(p[key])).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko',{numeric:true})).map(v=>[label(v),p=>clean(p[key])===v]),key)
+ const columns=includeTraits?axes(s.criteria):[]
+ const enabled=includeTraits?inputTraits(s.criteria):[]
  const sections=[
-  section('학생 특성',Object.entries(tags).filter(([k])=>k!=='out'&&inputTraits(s.criteria).includes(k)).map(([k,name])=>[name,p=>p.tags.includes(k)])),
-  ...(axes(s.criteria).length?[section(s.criteria.advanced?'세부분류 등급별 분포':'추가 분류 항목',
-    axes(s.criteria).flatMap(({key,name})=>s.criteria.advanced?
+  section('학생 특성',Object.entries(tags).filter(([k])=>k!=='out'&&enabled.includes(k)).map(([k,name])=>[name,p=>p.tags.includes(k)])),
+  ...(columns.length?[section(s.criteria.advanced?'세부분류 등급별 분포':'추가 분류 항목',
+    columns.flatMap(({key,name})=>s.criteria.advanced?
      [...scale.map((text,i)=>[name+' · '+(i+1)+'등급',p=>p.marks?.[key]===i+1]),[name+' · 미입력',p=>!p.marks?.[key]]]:
      [[name,p=>!!p.marks?.[key]]]))]:[]),
   ...(s.people.some(p=>p.rank)?[section('학급 성적 순위',[
@@ -49,7 +51,6 @@ export function breakdown(s,data=inspect(s,s.plans[s.active])){
   ]),byClass('prev','기존 반별 분산'),byClass('past','5학년 때 반별 분산')
  ].filter(g=>g.rows.length)
  const header=['인원',...titles(s.k),'합계','최대차']
- const columns=axes(s.criteria)
  const averages=s.criteria?.advanced&&columns.length?{
   header:['항목별 평균',...titles(s.k),'학년 평균','입력 인원'],
   rows:columns.map(({name,key})=>{

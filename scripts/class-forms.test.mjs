@@ -54,24 +54,25 @@ test('10개 출신 반에서 9개 반으로, 두 양식의 220명 학적이 서�
   assert.equal(after[1],s.plans[0][p.id])
   assert.equal(after[0],6)
   assert.equal(after[4],p.sex)
-  assert.equal(after[8],p.tags.includes('out')?'전출 예정':undefined)
+  assert.equal(after[8],before[8])
+  assert.equal(!!after[8]?.includes('전출 예정'),p.tags.includes('out'))
   if(p.tags.includes('out'))assert.equal(after[2],25)
  }
  assert.deepEqual(s,copy)
 })
-test('메모와 특성은 명시적으로 선택한 항목만 포함하며 이름과 메모는 수식으로 해석하지 않는다',()=>{
+test('기본으로 메모와 특성을 모두 표시하고, 해제한 항목을 빼며 이름과 메모는 수식으로 해석하지 않는다',()=>{
  const s=assigned(72),p=s.people[0]
  p.name='=2+3';p.note='=가상 & <확인> "기록"';p.tags=['model']
  s.criteria={items:[{id:'x1234567890abcdef',name:'가상항목'}]}
  p.marks={cx1234567890abcdef:1}
- for(const opts of [{},{notes:true},{traits:true},{traits:true,notes:true}]){
+ for(const opts of [{},{notes:false},{traits:false},{traits:false,notes:false}]){
   const book=read(make(s,'old',opts)),sh=book.Sheets[book.SheetNames[0]]
   assert.equal(sh.D7.v,p.name)
   assert.ok(!sh.D7.f&&!sh.I7?.f)
   const v=sh.I7?.v||''
-  assert.equal(v.includes('가상항목'),!!opts.traits)
-  assert.equal(v.includes('모범 행동'),!!opts.traits)
-  assert.equal(v.includes(p.note),!!opts.notes)
+  assert.equal(v.includes('가상항목'),opts.traits!==false)
+  assert.equal(v.includes('모범 행동'),opts.traits!==false)
+  assert.equal(v.includes(p.note),opts.notes!==false)
   assert.ok(!JSON.stringify(book.Sheets).includes('점수'))
  }
 })
@@ -88,11 +89,12 @@ test('수동 추가 후 전출이 26번으로 밀려도 두 진급 양식과 가
  assert.equal(sh['!merges'].length,9)
  assert.match(sh.I1.v,/부장님반/)
 })
-test('기존 명렬표의 세 열만 한 반 또는 전체 반에 출력하고, 12반과 30번 초과도 보존한다',()=>{
+test('기본 명렬표에 참고사항을 추가하고 세 열 옵션, 12반과 30번 초과도 보존한다',()=>{
  const s=assigned(288)
  const all=read(make(s,'list'))
  assert.equal(all.SheetNames.length,12)
- const one=read(make(s,'list',{room:'10',notes:true,traits:true}))
+ assert.equal(all.Sheets[all.SheetNames[0]].D1.v,'참고사항')
+ const one=read(make(s,'list',{room:'10',listRemarks:false}))
  assert.equal(one.SheetNames.length,1)
  const sh=one.Sheets[one.SheetNames[0]]
  assert.deepEqual([sh.A1.v,sh.B1.v,sh.C1.v],['기존 반','성명','성별'])
@@ -119,7 +121,7 @@ test('학적 누락, 중복과 잘못된 학년도는 제출 양식에서 알린
 test('진급 양식의 실제 XML에서 전출 행만 빨간 글씨이고 생략한 메모는 파일에 남지 않는다',()=>{
  const s=assigned(),p=s.people.find(q=>q.tags.includes('out'))
  p.note='가상숨김메모'
- const zip=X.CFB.read(make(s,'next').bytes,{type:'array'})
+ const zip=X.CFB.read(make(s,'next',{notes:false}).bytes,{type:'array'})
  const decode=part=>new TextDecoder().decode(part.content)
  const file=name=>decode(X.CFB.find(zip,name))
  const styles=file('styles.xml')
@@ -158,7 +160,7 @@ test('엑셀은 정확한 확장자와 형식으로 만들고 수정 후 다시 
  }
  assert.deepEqual(copy,s)
 })
-test('담임의 명단과 부장의 기본 배정표는 상세 정보를 제외하고 선택한 경우만 포함한다',()=>{
+test('담임 명단과 부장 기본 배정표에 참고사항이 포함되고 학급 순위는 상세 엑셀에만 나온다',()=>{
  const s=assigned(72)
  s.locks=[{}]
  const p=s.people[0]
@@ -169,10 +171,11 @@ test('담임의 명단과 부장의 기본 배정표는 상세 정보를 제외�
  assert.equal(f.filename,'5학년_1반_학생명단.xlsx')
  const teacher=read(f).Sheets['학생 명단']
  assert.equal(teacher.D2.v,p.name)
- assert.equal(teacher['!ref'],'A1:E2')
+ assert.equal(teacher.F1.v,'참고사항')
+ assert.ok(teacher.F2.v.includes(p.note))
  for(const details of [false,true]){
   const sheet=read(excelFile(X,s,'result',{details})).Sheets['전체 배정표']
-  assert.equal(JSON.stringify(sheet).includes(p.note),details)
+  assert.ok(JSON.stringify(sheet).includes(p.note))
   assert.equal(JSON.stringify(sheet).includes('학급 순위'),details)
  }
 })
@@ -349,5 +352,55 @@ test('다문화 학생의 한글 이름에 대한 담임 요청과 부장 변경
   assert.equal(row[1],no)
   assert.ok(printReport(s,'1').includes('<td>'+no+'</td><td>'+target.name+'</td>'))
   assert.deepEqual(s.plans,original)
+ }
+})
+
+test('9·10학급의 기본·상세·수합·두 진급 양식·명렬표·가로표에 동일한 학생 참고사항이 들어간다',()=>{
+ const s=assigned()
+ s.locks=[{}]
+ const p=s.people.find(q=>q.tags.includes('out'))
+ s.criteria={traits:['multi','high','out'],items:[{id:'x00000000000000cd',name:'가상항목'},{id:'x00000000000000ab',name:'가상숨김',hidden:true}]}
+ p.tags=['multi','out','high','model']
+ p.marks={cx00000000000000cd:1,cx00000000000000ab:1}
+ p.note='  =가상메모 & <관찰>  '
+ const expected='전출 예정 · 다문화 · 생활지도 필요 상 · 가상항목 · =가상메모 & <관찰>'
+ const noteIn=(sh,col)=>{
+  const rows=X.utils.sheet_to_json(sh,{header:1})
+  return rows.find(r=>r[col]===p.name)[rows[0].indexOf('참고사항')]
+ }
+ for(const k of [9,10]){
+  s.k=k
+  const plan=Object.fromEntries(s.people.map((q,i)=>[q.id,i%k+1]))
+  s.plans=[plan]
+  const copy=structuredClone(s)
+  const c=plan[p.id]
+  for(const details of [false,true]){
+   const book=read(excelFile(X,s,'result',{details}))
+   for(const key of ['전체 배정표',c+'반'])assert.equal(noteIn(book.Sheets[key],5),expected)
+  }
+  assert.equal(noteIn(read(excelFile(X,s,'roster')).Sheets['학생 명단'],3),expected)
+  for(const kind of ['old','next'])assert.equal(collect(make(s,kind)).pupils.get(p.name)[8],expected)
+  assert.equal(noteIn(read(make(s,'list')).Sheets['5학년 '+p.prev+'반'],1),expected)
+  const matrix=read(make(s,'matrix'))
+  const row=X.utils.sheet_to_json(matrix.Sheets[matrix.SheetNames[0]],{header:1}).find(r=>r.includes(p.name))
+  assert.equal(row[row.indexOf(p.name)+2],expected)
+  assert.deepEqual(s,copy)
+ }
+})
+
+test('메모와 특성을 해제하면 상세 열·분류 통계·참고사항에 남지 않으며 전출 예정은 유지한다',()=>{
+ const s=assigned(72)
+ s.locks=[{}]
+ const p=s.people[0]
+ p.tags=['out','multi']
+ p.note='가상생략문구'
+ s.criteria={advanced:true,items:[{id:'life',name:'가상평가'}]}
+ p.marks={rlife:3}
+ assert.equal(collect(make(s,'old')).pupils.get(p.name)[8],'전출 예정 · 다문화 · 가상평가 3등급 · 가상생략문구')
+ for(const details of [true,false]){
+  const book=read(excelFile(X,s,'result',{details,notes:false,traits:false}))
+  assert.doesNotMatch(JSON.stringify(book.Sheets),/가상생략문구|다문화|가상평가/)
+  const rows=X.utils.sheet_to_json(book.Sheets['전체 배정표'],{header:1})
+  assert.equal(rows.find(r=>r[5]===p.name).at(-1),'전출 예정')
  }
 })
