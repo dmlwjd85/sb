@@ -208,7 +208,7 @@ export function prepare(s,doc,g,options){
  if(![options.grade,options.nextGrade].every(n=>Number.isInteger(n)&&n>=1&&n<=6))throw Error('기존 학년과 진급 학년을 확인하세요.')
  if(!Number.isInteger(options.header)||options.header<1||options.header>=options.first)throw Error('제목 줄 다음에 학생을 넣을 첫 줄을 지정하세요.')
  if(options.keys.length<1||options.keys.length>MAX_COLUMNS)throw Error('열 수는 1~'+MAX_COLUMNS+' 사이로 입력하세요.')
- const job=(sheet,people,o)=>planTable(s,sheet,people,o)
+ const job=(sheet,people,o)=>planTable(s,sheet,people,{notes:doc.ext==='xlsx',traits:doc.ext==='xlsx',...o})
  let jobs
  if(scope==='auto'){
   const sheets=destinations(doc,groups,g)

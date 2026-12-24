@@ -78,7 +78,8 @@ function promotion(s,opts,room,group,offset){
   const other=!entry?['','','']:byOld?[opts.nextGrade,entry.room,entry.no]:[grade,entry.prev,entry.oldNo]
   const note=p?textFor(s,p,opts):index===30?advisory:''
   const values=[p?base:'',p||index===1?room:'',num,p?.name,p?.sex,...other,note]
-  rows.push(row(21.6,values.map((v,i)=>cell(v,i===8?'note':i===3?'name':'number',red||i===8&&!p&&!!note))))
+  const height=p?Math.max(21.6,remarkHeight(note,50,10)):21.6
+  rows.push(row(height,values.map((v,i)=>cell(v,i===8?'note':i===3?'name':'number',red||i===8&&!p&&!!note))))
  }
  return {name:base+'학년 '+room+'반'+(offset?' ('+(offset/30+1)+')':''),widths,merges,rows}
 }
@@ -102,6 +103,15 @@ function promotionBook(s,opts,old,next){
  return sheets
 }
 
+// Wrapped cells with a fixed one-line height hide longer remarks in Excel.
+// Reserve space for both full-width characters and explicit line breaks.
+function remarkHeight(text,width,line){
+ const lines=text.split(/\r\n?|\n/).reduce((sum,part)=>{
+  const units=part.replace(/[^\x00-\x7F]/gu,'xx').length
+  return sum+Math.max(1,Math.ceil(units/(width-2)))
+ },0)
+ return Math.min(405,lines*line)
+}
 function matrix(s,opts,next){
  const n=Math.max(24,...next.map(g=>g.length)),rows=[],merges=[]
  const titles=next.flatMap((_,i)=>{
@@ -110,11 +120,13 @@ function matrix(s,opts,next){
  })
  rows.push(row(18,titles))
  for(let i=0;i<n;i++){
-  rows.push(row(18,next.flatMap(group=>{
+  const cells=next.flatMap(group=>{
    const p=group[i]?.p
    if(!p)return [null,null,null,null]
    return [number(p.prev)||p.prev,p.name,p.sex,textFor(s,p,opts)].map((v,j)=>cell(v,j===3?'detail':'entry',departing(p)))
-  })))
+  })
+  const height=Math.max(18,...next.map((_,j)=>remarkHeight(cells[j*4+3]?.value||'',21,16)))
+  rows.push(row(height,cells))
  }
  for(const label of ['남','여','총']){
   rows.push(row(18,next.flatMap((group,i)=>{
@@ -126,10 +138,17 @@ function matrix(s,opts,next){
  }
  return {name:opts.year+' 반순 정리('+s.k+'반)',rows,merges,landscape:true,fit:true,widths:next.flatMap(()=>[4.5,13,4,21])}
 }
-function roster(grade,{room,people}){
- const rows=[row(18,['기존 반','성명','성별'].map(v=>cell(v,'listTitle')))]
- for(const {p} of people)rows.push(row(18,[room,p.name,p.sex].map(v=>cell(v,'listValue',departing(p)))))
- return {name:grade+'학년 '+room+'반',rows,widths:[7.125,14.25,28.625]}
+function roster(s,opts,{room,people}){
+ const {grade,listRemarks}=opts
+ const titles=['기존 반','성명','성별']
+ if(listRemarks)titles.push('참고사항')
+ const rows=[row(18,titles.map(v=>cell(v,'listTitle')))]
+ for(const {p} of people){
+  const values=[room,p.name,p.sex]
+  if(listRemarks)values.push(textFor(s,p,opts))
+  rows.push(row(listRemarks?remarkHeight(values[3],46,18):18,values.map(v=>cell(v,'listValue',departing(p)))))
+ }
+ return {name:grade+'학년 '+room+'반',rows,widths:listRemarks?[9,16,8,46]:[7.125,14.25,28.625]}
 }
 // A 10-class source roster and a 9-class destination can belong to the
 // same plan. Keep the source label and mark the chosen plan separately.
@@ -139,7 +158,7 @@ export function formFilename(stem,k,ext='xlsx'){
  return (title||'배정표')+' ('+k+'학급 안).'+ext
 }
 export function submissionFile(X,s,options){
- const opts={...options,year:Number(options.year),grade:Number(options.grade)}
+ const opts={notes:true,traits:true,listRemarks:true,...options,year:Number(options.year),grade:Number(options.grade)}
  const {year,grade,kind}=opts
  opts.nextGrade=Number(opts.nextGrade??(grade===6?1:grade+1))
  if(!isNumber(opts.nextGrade)||opts.nextGrade>6)throw Error('진급 학년을 확인하세요.')
@@ -157,7 +176,7 @@ export function submissionFile(X,s,options){
  }else if(kind==='list'){
   const selected=old.filter(({room})=>!opts.room||room===Number(opts.room))
   title=grade+(opts.room?'-'+Number(opts.room):'학년')+'학생명렬표_반배정'
-  sheets=selected.map(group=>roster(grade,group))
+  sheets=selected.map(group=>roster(s,opts,group))
  }else throw Error('제출용 양식을 선택하세요.')
  return {filename:formFilename(title,s.k),bytes:formFile(X,sheets)}
 }

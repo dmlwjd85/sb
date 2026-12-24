@@ -306,3 +306,13 @@ test('학교 양식의 출신 반과 진급 반 기준 모두 외국어 이름�
   assert.deepEqual(numbers('ALIX'),[1,1,1,3])
  }
 })
+
+test('업로드한 엑셀은 참고사항을 기본으로 채우고 명시적으로 뺀 항목과 한글 양식 기본값을 존중한다',()=>{
+ const s=sample(),g=sheet('학급 명단')
+ const note=(ext,settings={})=>prepare(s,{grids:[g],base:'명단',ext},g,{...opts(g),...settings}).jobs[0].preview.find(r=>r.red).line.at(-1)
+ assert.equal(note('xlsx'),'전출 예정 · 모범 행동 · 가상메모')
+ assert.equal(note('xlsx',{traits:false}),'전출 예정 · 가상메모')
+ assert.equal(note('xlsx',{notes:false}),'전출 예정 · 모범 행동')
+ assert.equal(note('xlsx',{notes:false,traits:false}),'전출 예정')
+ for(const ext of ['hwp','hwpx'])assert.equal(note(ext),'전출 예정')
+})

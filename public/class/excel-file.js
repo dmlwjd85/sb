@@ -1,6 +1,7 @@
 import {inputTraits} from './traits.js'
 import {planNumber} from './plan-sets.js'
 import {axes} from './criteria.js'
+import {textFor} from './school-forms.js'
 import {departuresLast,fields,axisHeading,rosterNumbers,tags} from './engine.js'
 import {breakdown,inspectResult} from './reports.js'
 
@@ -15,11 +16,12 @@ export function excelName(title){
 
 // Only workbook data goes to the Excel writer. Work backups use a separate
 // encrypted format and must never be given an Excel extension.
-export function excelFile(X,s,kind,{details=false,progress=null,review=false}={}){
+export function excelFile(X,s,kind,{details=false,progress=null,review=false,notes=true,traits=true}={}){
+ const remark=p=>textFor(s,p,{notes,traits})
  const book=X.utils.book_new()
  function add(name,data){
   const ws=X.utils.aoa_to_sheet(data)
-  ws['!cols']=data[0].map(n=>({wch:n==='메모'?30:n==='최근 저장'?24:16}))
+  ws['!cols']=data[0].map(n=>({wch:n==='참고사항'?58:n==='메모'?30:n==='최근 저장'?24:16}))
   ws['!autofilter']={ref:ws['!ref']}
   X.utils.book_append_sheet(book,ws,name)
  }
@@ -37,9 +39,9 @@ export function excelFile(X,s,kind,{details=false,progress=null,review=false}={}
    const group=s.people.filter(p=>plan[p.id]===i)
    for(const {p,no} of rosterNumbers(s,group))numbers.set(p.id,no)
   }
-  const header=['학년','출신 반','기존 번호','이름','성별',...(plan?['배정 반','새 번호']:[])]
+  const header=['학년','출신 반','기존 번호','이름','성별',...(plan?['배정 반','새 번호']:[]),'참고사항']
   add('학생 명단',[header,...[...s.people].sort(departuresLast).map(p=>[
-   p.grade||room?.grade||'',p.prev||room?.prev||'',p.num,p.name,p.sex,...(plan?[plan[p.id],numbers.get(p.id)]:[])
+   p.grade||room?.grade||'',p.prev||room?.prev||'',p.num,p.name,p.sex,...(plan?[plan[p.id],numbers.get(p.id)]:[]),remark(p)
   ])])
   if(progress)add('수합 현황',[['출신 반','진행 상태','입력 인원','최근 저장','현재 수합'],...progress])
  }else{
@@ -48,11 +50,14 @@ export function excelFile(X,s,kind,{details=false,progress=null,review=false}={}
   const statsOnly=kind==='stats'
   const {groups,summary,issues,provisional}=inspectResult(s,plan)
   title=(provisional?'임시_':review?'검토용_':'')+(statsOnly?'반배정통계_':'반배정표_')+s.k+'개반_'+planNumber(s)+'안'
-  const cols=details?keys:keys.slice(0,5)
-  const extra=details?axes(s.criteria):[]
-  const head=['배정 반','새 번호',...cols.map(k=>k==='prev'?'출신 반':k==='grade'?'출신 학년':fields[k]),...(details?['학급 순위']:[]),...extra.map(axisHeading)]
-  const rows=groups.map((g,i)=>rosterNumbers(s,g).map(({p,no})=>[i+1,no,...cols.map(k=>Object.hasOwn(tags,k)?(p.tags.includes(k)?'O':''):p[k]),...(details?[p.rank??'']:[]),...extra.map(c=>p.marks?.[c.key]?(s.criteria.advanced?p.marks[c.key]:'O'):'')]))
-  const {overview,sections,header,averages}=breakdown(s,{groups,summary})
+  const cols=details?keys.filter(k=>k==='note'?notes:!Object.hasOwn(tags,k)||k==='out'||traits):keys.slice(0,5)
+  const extra=details&&traits?axes(s.criteria):[]
+  const head=['배정 반','새 번호',...cols.map(k=>k==='prev'?'출신 반':k==='grade'?'출신 학년':fields[k]),...(details?['학급 순위']:[]),...extra.map(axisHeading),'참고사항']
+  const rows=statsOnly?[]:groups.map((g,i)=>rosterNumbers(s,g).map(({p,no})=>[
+   i+1,no,...cols.map(k=>Object.hasOwn(tags,k)?(p.tags.includes(k)?'O':''):p[k]),...(details?[p.rank??'']:[]),
+   ...extra.map(c=>p.marks?.[c.key]?(s.criteria.advanced?p.marks[c.key]:'O'):''),remark(p)
+  ]))
+  const {overview,sections,header,averages}=breakdown(s,{groups,summary},statsOnly||traits)
   if(!statsOnly)add('전체 배정표',[head,...rows.flat()])
   add('반별 현황',details||statsOnly?overview:overview.map(r=>r.slice(0,-1)))
   if(averages&&(details||statsOnly))add('분류 항목별 평균',[averages.header,...averages.rows])

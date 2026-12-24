@@ -1088,7 +1088,7 @@ function careKey(){
 }
 function resultActions(){
  const files=practice?btn('exportInfo','엑셀 저장','download','primary'):
-  btn('quickExcel','엑셀 받기','download','primary','title="수정·저장 가능한 Excel 파일 (.xlsx)"')+
+  btn('quickExcel','엑셀 받기','download','primary','title="수정·저장 가능한 Excel 파일 (.xlsx) · 전출 예정, 메모, 학생 특성 포함"')+
   btn('customTemplate','학교 양식','upload','soft','title="빈 엑셀·한글 양식 여러 개를 선택하거나 배정표에 끌어다 놓으세요"')+
   btn('export','양식·상세','','quiet','title="기본 제출 양식과 상세 엑셀"')
  return files+btn('print','인쇄','print','','title="인쇄 · PDF"')
@@ -1516,7 +1516,7 @@ async function openExcel(){
  if(!window.XLSX?.CFB)throw Error('엑셀 저장 기능을 열지 못했습니다. 다시 시도해 주세요.')
  return window.XLSX
 }
-async function workbook(kind,details=false){
+async function workbook(kind,options={}){
  if(practice||!(teacher()||head()))return
  const result=kind==='result'||kind==='stats',roster=kind==='roster'
  if(result&&(!head()||!plan()))return
@@ -1531,15 +1531,20 @@ async function workbook(kind,details=false){
   if(roster&&!state.people.length&&!progress?.length)return message('먼저 학생 명단을 입력해 주세요.')
   const X=await openExcel()
   if(token!==session)return
-  const {bytes,filename,type}=excelFile(X,state,kind,{details,progress,review:!!prefix})
+  const {bytes,filename,type}=excelFile(X,state,kind,{...options,progress,review:!!prefix})
   downloadForm(bytes,filename,type)
   if(modal.open&&(!roster||modal.matches('.file-menu')))modal.close()
   toast(filename+' · 엑셀에서 열어 수정하고 저장할 수 있어요.')
  }catch(e){if(token===session)message(e.message)}
 }
 const customButton=()=>btn('customTemplate','우리 학교 양식 불러오기 · 엑셀·한글','upload','soft template-link',practice?'disabled':'')
+const remarkChoices=prefix=>'<div class="row"><label class="row"><input type="checkbox" id="'+prefix+'Notes" checked> 메모 포함</label>'+
+ '<label class="row"><input type="checkbox" id="'+prefix+'Traits" checked> 학생 특성·분류 포함</label></div>'
 function exportDialog(){
- dialog('엑셀로 저장','<div class="form-choice"><div><b>제출용 엑셀</b><small>이전 반·진급 반 기준 양식, 반별 배정표, 명렬표</small></div>'+btn('schoolForms','양식 선택','next','soft')+'</div>'+customButton()+'<p>현재 '+planLabel(s)+'의 전체 배정표, 반별 현황, 각 반 명단을 시트로 나눠 저장합니다.</p><label class="row"><input type="checkbox" id="includeDetails"> 점수·학생 특성·메모와 상세 통계 포함하기</label><p class="hint">엑셀 파일에는 학생 이름이 그대로 들어 있어요. 저장한 뒤 엑셀이나 한셀의 암호 설정(통합 문서 보호) 기능으로 암호를 걸고, 공용 PC에서는 저장한 파일을 쓴 뒤 지워 주세요. 이 화면에서 암호를 걸어 주는 기능은 아직 없어요.</p>',practice?btn('cancel','닫기'):finish('xlsx','엑셀 받기 (.xlsx)'))
+ dialog('엑셀로 저장','<div class="form-choice"><div><b>제출용 엑셀</b><small>이전 반·진급 반 기준 양식, 반별 배정표, 명렬표</small></div>'+btn('schoolForms','양식 선택','next','soft')+'</div>'+customButton()+'<p>현재 '+planLabel(s)+'의 전체 배정표, 반별 현황, 각 반 명단을 시트로 나눠 저장합니다.</p>'+
+  '<div class="form-privacy"><b>일반 엑셀 참고사항</b><span>전출 예정은 항상 표시합니다.</span>'+remarkChoices('result')+
+  '<small>전체 배정표와 각 반 명단에 포함됩니다. 공유 전에 학생별 메모와 특성을 확인해 주세요.</small></div>'+
+  '<label class="row"><input type="checkbox" id="includeDetails"> 점수·순위, 선택한 항목별 열과 상세 통계 포함하기</label><p class="hint">엑셀 파일에는 학생 이름이 그대로 들어 있어요. 저장한 뒤 엑셀이나 한셀의 암호 설정(통합 문서 보호) 기능으로 암호를 걸고, 공용 PC에서는 저장한 파일을 쓴 뒤 지워 주세요. 이 화면에서 암호를 걸어 주는 기능은 아직 없어요.</p>',practice?btn('cancel','닫기'):finish('xlsx','엑셀 받기 (.xlsx)'))
 }
 // The official forms have their own privacy controls. The general workbook's
 // "include details" checkbox must never carry over into a submission file.
@@ -1554,11 +1559,12 @@ function schoolForms(){
  const line='<div class="form-meta"><label>진급 학년도<input type="number" id="formYear" min="2000" max="2199" value="'+year+'"></label>'+
   '<label>기존 학년<select id="formGrade">'+grades(grade)+'</select></label><label>진급 학년<select id="nextGrade">'+grades(grade===6?1:grade+1)+'</select></label></div>'
  const list='<div class="form-list">'+choice(1,'진급 반 기준','새 번호순 · 출신 반과 기존 번호')+choice(0,'이전 반 기준','기존 번호순 · 진급 반과 새 번호')+
-  choice(2,'반별 배정표',s.k+'개 반을 가로로 나란히')+choice(3,'학생 명렬표','기존 반 · 성명 · 성별')+'</div>'+
+  choice(2,'반별 배정표',s.k+'개 반을 가로로 나란히')+choice(3,'학생 명렬표','기존 반 · 성명 · 성별 · 참고사항 선택')+'</div>'+
   '<label class="form-roster">명렬표 출력 범위<select id="formRoom">'+opt('','전체 · 반별 시트','')+rooms.map(c=>opt(c,c+'반')).join('')+'</select></label>'
  const privacy='<div class="form-privacy"><b>지도 참고사항</b><span>전출 예정 '+count+'명은 빨간 글씨로 표시합니다.</span>'+
-  '<div class="row"><label class="row"><input type="checkbox" id="formNotes"> 메모 포함</label><label class="row"><input type="checkbox" id="formTraits"> 학생 특성·분류 포함</label></div>'+
-  '<small>명렬표에는 메모와 특성이 들어가지 않습니다. 학생 정보가 담긴 파일은 저장 후 암호를 설정해 주세요.</small></div>'
+  remarkChoices('form')+
+  '<label class="row"><input type="checkbox" id="formListRemarks" checked> 학생 명렬표에도 참고사항 열 추가</label>'+
+  '<small>명렬표가 기존 세 열만 필요한 경우 마지막 체크를 해제하세요. 공유 전 참고사항을 확인하고 파일에 암호를 설정해 주세요.</small></div>'
  dialog('제출용 엑셀','<p>현재 <b>'+planLabel(s)+' · '+s.people.length+'명</b>　'+(practice?'연습에서는 파일을 저장할 수 없어요.':'원하는 양식을 누르면 각각 저장됩니다.')+'</p>'+line+privacy+
   (unknown?'<p class="warnings">성별 미입력 '+unknown+'명은 진급 양식의 남녀 합계에서 빠집니다.</p>':'')+
   list+customButton()+'<p class="hint" id="formStatus" role="status"></p>',btn(practice?'exportInfo':'export','일반 엑셀로 돌아가기','','text')+btn('cancel','닫기'),'school-forms')
@@ -1610,7 +1616,7 @@ function saveForm(i){
  if(practice||!head()||!plan()||!formKinds[i])return
  return lockTask('saveForm:'+i,async()=>{
   const opts={kind:formKinds[i],year:$('#formYear').value,grade:$('#formGrade').value,nextGrade:$('#nextGrade').value,
-   notes:$('#formNotes').checked,traits:$('#formTraits').checked,room:$('#formRoom').value}
+   notes:$('#formNotes').checked,traits:$('#formTraits').checked,listRemarks:$('#formListRemarks').checked,room:$('#formRoom').value}
   const status=$('#formStatus'),token=session,snapshot=structuredClone(s)
   status.textContent=''
   const prefix=submissionWarning()
@@ -1643,7 +1649,7 @@ async function save(){
  if(!head()||!s.people.length)return
  const assigned=!!plan()
  dialog('파일 받기','<p><b>'+(assigned?'현재 '+planLabel(s)+'의 배정표와 반별 명단':'현재 수합한 학생 명단과 진행 현황')+'</b></p>'+
-  '<p>엑셀에서 열어 수정하고 저장할 수 있어요. 파일에는 학생 이름이 들어 있으니 보관에 주의하세요.</p>'+
+  '<p>엑셀에서 열어 수정하고 저장할 수 있어요. 이름과 함께 전출 예정, 메모, 체크한 학생 특성이 포함되니 공유 전에 확인하세요.</p>'+
   btn(assigned?'quickExcel':'rosterExcel','엑셀 파일 받기 (.xlsx)','download','primary','autofocus')+
   (assigned?customButton():'')+
   '<p class="hint">모든 학급 수의 배정안과 명단·조건을 함께 보관하려면 작업 백업(.json)을 사용하세요.</p>',
@@ -3221,7 +3227,7 @@ const acts={
  },
  saveTemplate:()=>$('#templateEditor')?.library('save'),loadTemplate:()=>$('#templateEditor')?.library('load'),
  refreshTemplates:()=>$('#templateEditor')?.library('refresh'),deleteTemplate:()=>$('#templateEditor')?.library('remove'),
- schoolForms,saveForm,xlsx:()=>workbook('result',!!$('#includeDetails')?.checked)
+ schoolForms,saveForm,xlsx:()=>workbook('result',{details:$('#includeDetails').checked,notes:$('#resultNotes').checked,traits:$('#resultTraits').checked})
 }
 document.addEventListener('click',async e=>{
  const el=e.target.closest('[data-act]')
