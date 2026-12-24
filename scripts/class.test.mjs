@@ -1561,3 +1561,42 @@ test('체크한 항목만 분산하고 해제한 운동부 조건은 배정과 �
  s.balance.traits=[]
  assert.deepEqual(inspect(s,allocate(s)).issues,[])
 })
+
+test('빠른 입력의 학년 추가 항목은 붙여넣기·중간 저장·양방향 수정에서 체크와 해제를 보존한다',()=>{
+ const id='x00000000000000ac',key='c'+id
+ const state=draftClass()
+ state.criteria=criteria({items:[{id,name:'독서 동아리'}],traits:[]})
+ const paste='이름\t독서동아리\n가상가\t○\n가상나\tX'
+ const entries=quickRows(paste,'name',state.room,state.criteria)
+ assert.deepEqual(entries.map(v=>v.marks),[{[key]:1},{[key]:0}])
+ const grid={kind:'grid',rules:[],rows:[],batch:paste}
+ const before=draftRoster({state,editor:grid}).state
+ assert.deepEqual(before.people.map(p=>captions(state.criteria,p)),[['독서 동아리'],[]])
+ const editor={kind:'grid',rules:[],rows:before.people.map(p=>({uid:p.id,fields:{num:[p.num],name:[p.name]},marks:p.marks,tags:[]}))}
+ const after=structuredClone(before)
+ after.people[0].marks={}
+ after.people[1].marks={[key]:1}
+ const updated=alignDraft({state:before,editor},before,after,state.room)
+ assert.deepEqual(draftRoster(updated).state.people.map(p=>p.marks),[{}, {[key]:1}])
+ const advanced={...state.criteria,advanced:true}
+ assert.equal(quickRows('이름\t독서 동아리 등급\n가상가\t4등급','name',{},advanced)[0].marks['r'+id],4)
+ assert.throws(()=>quickRows('이름\t독서 동아리\n가상가\t6','name',{},advanced),/1~5/)
+})
+
+test('학년에서 선택한 추가 특성으로만 분산하고 통계와 인쇄에는 숨긴 항목을 표시하지 않는다',async()=>{
+ const {dimensions}=await import('../public/class/criteria.js')
+ const s=fixture(3,72,0)
+ const id='x00000000000000ab',hidden='x00000000000000ac'
+ s.criteria=criteria({items:[{id,name:'학급 임원'},{id:hidden,name:'숨긴 항목',hidden:true}],traits:[]})
+ s.people.forEach((p,i)=>{p.grade='5';p.marks={['c'+hidden]:1,...(i<12?{['c'+id]:1}:{})};p.fixed=0})
+ s.balance={cap:24,tags:false,sport:'none',ignoreOut:true}
+ s.rules=[]
+ s.locks=[{}];s.active=0;s.plans=[allocate(s)]
+ assert.deepEqual(dimensions(s.criteria,s.people,s.balance).map(v=>v.key),['c'+id])
+ const data=breakdown(s).sections.find(v=>v.title==='추가 분류 항목')
+ assert.deepEqual(data.rows,[['학급 임원',4,4,4,12,0]])
+ assert.match(printReport(s,'stats'),/학급 임원/)
+ assert.doesNotMatch(dashboard(s),/숨긴 항목/)
+ s.balance.omitAxes=[id]
+ assert.deepEqual(dimensions(s.criteria,s.people,s.balance),[])
+})

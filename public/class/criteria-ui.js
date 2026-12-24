@@ -1,7 +1,7 @@
 import {traitKeys} from './traits.js'
-import {traitChecklist,bindTraitChecklist} from './balance-options.js'
+import {traitChecklist,bindTraitChecklist,axisChoice} from './balance-options.js'
 import {axes,criteria,custom,scale,mergeMarks} from './criteria.js'
-import {originalOrder} from './engine.js'
+import {originalOrder,fields} from './engine.js'
 
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const guide=()=>'<div class="level-key">'+scale.map((text,i)=>'<span><b>'+(i+1)+'</b> '+text+'</span>').join('')+'</div>'
@@ -25,12 +25,55 @@ export function readMarkFields(rubric,p){
  }
  return mergeMarks(p?.marks,values)
 }
+const addField='<div class="criteria-add"><input id="newCriterion" maxlength="18" placeholder="예) 과제 수행, 수업 집중" aria-label="새 항목명"><button id="plusCriterion" type="button" class="soft">＋ 항목 추가</button></div>'
+function bindAddItem(draft,added,message){
+ const input=document.getElementById('newCriterion')
+ const normalize=v=>v.trim().normalize('NFC').replace(/\s/g,'').toLowerCase()
+ function add(){
+  try{
+   const name=input.value.trim()
+   if(!name)throw Error('추가할 항목명을 입력하세요.')
+   if(Object.values(fields).some(label=>normalize(label)===normalize(name)))throw Error('기본 항목에 같은 이름이 있습니다. 다른 이름을 입력하세요.')
+   const next=criteria({...draft,items:[...draft.items,{name,id:makeId()}]})
+   draft.items=next.items
+   input.value='';document.getElementById('error').hidden=true
+   added(draft.items.at(-1))
+   input.focus({preventScroll:true})
+   return true
+  }catch(e){message(e.message);return false}
+ }
+ document.getElementById('plusCriterion').onclick=add
+ input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229){e.preventDefault();e.stopPropagation();add()}}
+ return ()=>!input.value.trim()||add()
+}
+export function traitForm({rubric,label,dialog,finish,practice,message}){
+ const draft=criteria(rubric)
+ const items=draft.items.filter(item=>draft.advanced||custom(item.id))
+ const editor='<div class="trait-add"><b>우리 학년 항목</b><small>'+(draft.advanced?'빠른 입력에서 1~5등급 선택':'빠른 입력에서 체크')+'</small>'+
+  addField+'<div class="trait-grid" id="gradeAxes">'+items.map(item=>axisChoice(item,!item.hidden)).join('')+'</div></div>'
+ dialog(label+' · 학생 특성 선택',traitChecklist(draft,null,editor),
+  finish('saveCriteria',practice?'담임 연습에 적용':'담임 화면에 적용'),'trait-editor')
+ const root=document.getElementById('modal')
+ const read=bindTraitChecklist(root)
+ const box=root.querySelector('#gradeAxes')
+ const addPending=bindAddItem(draft,item=>{
+  box.insertAdjacentHTML('beforeend',axisChoice(item,true))
+  box.dispatchEvent(new Event('change',{bubbles:true}))
+  box.lastElementChild.scrollIntoView({block:'nearest'})
+ },message)
+ return ()=>{
+  if(!addPending())return
+  const selected=new Map([...box.querySelectorAll('[data-grade-axis]')].map(el=>[el.value,el.checked]))
+  for(const item of draft.items)if(selected.has(item.id))item.hidden=!selected.get(item.id)
+  return criteria({...draft,traits:read()})
+ }
+}
 export function settingsForm({rubric,dialog,finish,label,message,suggestions}){
  const draft=criteria(rubric)
  dialog(label+' · 분류 설정','<details class="trait-setup"><summary>학생 특성 · 담임 입력 항목</summary>'+traitChecklist(draft)+'</details><div class="criteria-mode"><label><input type="checkbox" id="advanced" '+(draft.advanced?'checked':'')+'><span><b>세부분류하기 · 고급</b><small>이 학년의 모든 반에 적용 · 기본은 체크 입력</small></span></label></div>'+
   '<div id="levelInfo">'+guide()+'<p>관찰한 행동을 기준으로 평가하세요. 5등급은 집중 지원이 필요한 단계입니다. 등급별 인원과 평균을 함께 고려합니다. 다문화 배경, 특수교육 대상 여부, 운동부, 전출 예정 등은 항상 체크로 기록합니다.</p></div>'+
   '<p id="basicInfo">‘부장님 반 필수’ 항목을 추가하면 체크한 학생은 부장님이 선택한 반에 배정됩니다.</p>'+
-  '<div class="criteria-add"><input id="newCriterion" maxlength="18" placeholder="예) 과제 수행, 수업 집중" aria-label="새 항목명"><button id="plusCriterion" type="button" class="soft">＋ 항목 추가</button></div><div id="suggested"><button type="button" class="text" id="getSuggestions">공통 항목에서 가져오기</button></div><div id="criterionList"></div>'+
+  addField+'<div id="suggested"><button type="button" class="text" id="getSuggestions">공통 항목에서 가져오기</button></div><div id="criterionList"></div>'+
   '<small class="criteria-note">체크와 등급은 따로 저장합니다. 모드를 바꾸거나 체크를 해제해도 기존 입력값은 유지됩니다. 설정 변경 후 새로 배정하면 반영됩니다.</small><a class="try-levels" href="./practice.html?role=levels" target="_blank" rel="noopener noreferrer">가상 220명으로 세부분류 배정 체험하기 ↗</a>',finish('saveCriteria','설정 저장'),'criteria-editor')
  const $=id=>document.getElementById(id)
  const readTraits=bindTraitChecklist($('modal'))
@@ -55,18 +98,10 @@ export function settingsForm({rubric,dialog,finish,label,message,suggestions}){
   draft.items[i].hidden=!e.target.checked
   e.target.closest('.criterion-line').classList.toggle('muted',!e.target.checked)
  }
- function add(){
-  try{
-   const name=$('newCriterion').value.trim()
-   const next=criteria({...draft,items:[...draft.items,{name,id:makeId()}]})
-   draft.items=next.items
-   $('newCriterion').value='';draw();$('error').hidden=true
-   $('criterionList').lastElementChild.scrollIntoView({block:'nearest'})
-   $('newCriterion').focus()
-   return true
-  }catch(e){message(e.message);return false}
- }
- $('plusCriterion').onclick=add
+ const addPending=bindAddItem(draft,()=>{
+  draw()
+  $('criterionList').lastElementChild.scrollIntoView({block:'nearest'})
+ },message)
  $('getSuggestions').onclick=async e=>{
   const link=e.target
   link.disabled=true
@@ -80,13 +115,12 @@ export function settingsForm({rubric,dialog,finish,label,message,suggestions}){
    $('suggested').innerHTML=choices.map(name=>'<label class="balance-check"><input type="checkbox" value="'+esc(name)+'">'+esc(name)+'</label>').join('')
   }catch(e){if(link.isConnected){link.disabled=false;message(e.message)}}
  }
- $('newCriterion').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();e.stopPropagation();add()}}
  draw()
  return ()=>{
-  if($('newCriterion').value.trim()&&!add())return
+  if(!addPending())return
   const selected=[...$('suggested').querySelectorAll('input:checked')].map(input=>({name:input.value,id:makeId()}))
   const traits=readTraits()
-  if(draft.traits||traits.length!==traitKeys.length)draft.traits=traits
+  if(draft.traits||traits.length!==traitKeys.length||selected.length||draft.items.some(item=>custom(item.id)&&!item.hidden))draft.traits=traits
   const next=criteria({...draft,items:[...draft.items,...selected]})
   if(draft.advanced&&!axes(next).length)throw Error('분류 항목을 한 개 이상 선택하세요.')
   return next

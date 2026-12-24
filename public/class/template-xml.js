@@ -94,6 +94,30 @@ function excelRed(files){
  }
  return {red,save(){if(doc)saveXml(files,path,doc)}}
 }
+// Refresh only the standard promotion form's headcounts. Other formulas
+// still need Excel to recalculate, including indirect or shared references.
+function cacheHeadcounts(rows){
+ const cell=(r,letter)=>Array.from(rows.get(r)?.children||[]).find(n=>attr(n,'r')===letter+r)
+ const totals=['D','F','H'].map(c=>cell(3,c))
+ const expected=['F3+H3','COUNTIF(E7:E36,"남")','COUNTIF(E7:E36,"여")']
+ if(!totals.every((c,i)=>one(c,'f')?.textContent.trim().replaceAll('$','').toUpperCase()===expected[i]))return
+ let male=0,female=0
+ for(let r=7;r<=36;r++){
+  const e=cell(r,'E')
+  if(!e)continue
+  if(one(e,'f')||one(e,'v'))return
+  const value=one(e,'is')?.textContent
+  if(value==='남')male++
+  if(value==='여')female++
+ }
+ const counts=[male+female,male,female]
+ totals.forEach((c,i)=>{
+  const v=element(c,'v')
+  v.textContent=String(counts[i])
+  c.removeAttribute('t')
+  one(c,'f').after(v)
+ })
+}
 function writeSheet(X,files,path,edits,styles){
  const doc=xml(files,path),data=one(doc,'sheetData')
  const rows=new Map(all(data,'row').map(row=>[+attr(row,'r'),row]))
@@ -134,6 +158,7 @@ function writeSheet(X,files,path,edits,styles){
  }
  if(dim)dim.setAttribute('ref',X.utils.encode_range(range))
  for(const f of all(doc,'f'))one(f.parentNode,'v')?.remove()
+ cacheHeadcounts(rows)
  saveXml(files,path,doc)
 }
 

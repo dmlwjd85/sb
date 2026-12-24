@@ -242,3 +242,60 @@ test('담임 기본 양식과 상세 엑셀, 통계 엑셀은 학년에서 선�
  s.criteria.traits=[]
  assert.ok(!read(excelFile(X,s,'stats')).SheetNames.includes('학생 특성'))
 })
+
+test('학년 추가 항목은 엑셀 기본 양식과 입력, 상세 결과 및 통계에서 같은 이름과 값을 쓴다',async()=>{
+ const {parseRows,tables}=await import('../public/class/engine.js')
+ const s=assigned(72)
+ s.locks=[{}]
+ const id='x00000000000000cd'
+ s.criteria={items:[{id,name:'학급 임원'}]}
+ const header=X.utils.sheet_to_json(read(excelFile(X,s,'template')).Sheets['학생 명단'],{header:1})[0]
+ assert.ok(header.includes('학급 임원'))
+ const data=[header,header.map(label=>({'이름':'가상가','학급 임원':'O'})[label]||'')]
+ const sheet={...tables(data,s.criteria)[0],data,last:2}
+ const {rows}=parseRows(sheet,s.criteria)
+ assert.deepEqual(rows[0].marks,{['c'+id]:1})
+ s.people[0].marks=rows[0].marks
+ const book=read(excelFile(X,s,'result',{details:true}))
+ assert.match(X.utils.sheet_to_csv(book.Sheets['전체 배정표']),/학급 임원/)
+ assert.equal(book.Sheets['추가 분류 항목'].A2.v,'학급 임원')
+ data[1][header.indexOf('학급 임원')]='모름'
+ assert.match(parseRows(sheet,s.criteria).warnings.mark,/학급 임원/)
+})
+
+test('10개 출신 반의 217명 중 출신 8반 21명과 진급 8반 24명을 구분하고 선택한 9개 반 안을 유지한다',()=>{
+ const s={...init(),k:9,people:[],active:1,plans:[{},{}]}
+ const sizes=[22,22,22,22,22,23,21,21,21,21]
+ sizes.forEach((size,index)=>{
+  for(let n=1;n<=size;n++){
+   const id=s.people.length+1
+   const prev=String(index+1),num=String(index===1&&n===22?23:n)
+   s.people.push({id,name:'가상'+id,sex:id%2?'남':'여',tags:[],grade:'5',prev,num})
+   s.plans[0][id]=(id%9)+1
+   s.plans[1][id]=id===217?6:Math.ceil(id/24)
+  }
+ })
+ const a=collect(make(s,'old')),b=collect(make(s,'next'))
+ assert.equal(a.book.SheetNames.length,10)
+ assert.equal(b.book.SheetNames.length,9)
+ assert.equal(a.pupils.size,217)
+ assert.equal(b.pupils.size,217)
+ assert.equal(a.book.Sheets['5학년 8반'].D3.v,21)
+ assert.equal(a.book.Sheets['5학년 8반'].D28?.v,undefined)
+ assert.equal(a.book.Sheets['5학년 2반'].D28?.v,undefined)
+ assert.ok(a.book.Sheets['5학년 2반'].D29.v)
+ for(const name of b.book.SheetNames){
+  const sheet=b.book.Sheets[name],count=name==='6학년 6반'?25:24
+  assert.equal(sheet.D3.v,count)
+  for(let n=1;n<=count;n++){
+   assert.equal(sheet['C'+(6+n)].v,n)
+   assert.ok(sheet['D'+(6+n)].v)
+  }
+ }
+ for(const p of s.people){
+  const from=a.pupils.get(p.name),to=b.pupils.get(p.name)
+  assert.deepEqual(from.slice(5,8),to.slice(0,3))
+  assert.deepEqual(from.slice(0,3),to.slice(5,8))
+  assert.equal(to[1],s.plans[1][p.id])
+ }
+})

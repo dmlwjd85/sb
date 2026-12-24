@@ -134,7 +134,7 @@ export function teacherDrafts({modal,manual,batch=false,autosave=()=>true,onEdit
   if(!storage)return
   // Focusing an empty field or reading help must not claim a class or
   // change a completed submission back to an in-progress draft.
-  if(e.type==='click'&&!e.target.closest('[data-trait],[data-sex],[data-choose],[data-rank],[data-act=fillNames],#backToGrid'))return
+  if(e.type==='click'&&!e.target.closest('[data-trait],button[data-mark],[data-sex],[data-choose],[data-rank],[data-act=fillNames],#backToGrid'))return
   if(e.target.closest('.grid-dialog,.record,.ranking,.rule-grid')&&!e.target.closest('[data-act=cancel],[data-guide]'))schedule()
  }
  for(const event of ['input','change','click','paste','rank-changed','peer-confirmed'])document.addEventListener(event,changed)

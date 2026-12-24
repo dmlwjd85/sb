@@ -68,7 +68,7 @@ const steps={
   ['#pasteNames','이름만으로 명단부터 확정하세요','한글에서 이름을 복사해 붙이고 번호와 인원을 확인합니다. 기존 명단이 있으면 뒤에 추가됩니다. 엑셀 표는 옆 입력 칸에 붙여넣으세요.'],
   ['#gridBody tr:first-child [data-key=name]','한 줄씩 입력할 때','Enter는 아래로, Shift + Enter는 위로, Tab은 옆으로 이동합니다. 번호는 자동으로 채워지며 빈 줄은 건너뜁니다.'],
   ['#gridBody tr:first-child .pair','성별을 선택하세요','성별 칸에서 남·여를 누르거나 1은 남, 2는 여를 입력하세요. 점수는 선택 사항입니다. 필요할 때만 위의 점수 버튼으로 열을 펼치세요.'],
-  ['.batch th.trait','해당하는 특성만 체크하세요','학생 한 명에게 여러 특성을 고를 수 있어요. 생활 상과 생활 중은 하나만 선택됩니다. 전출 예정은 오른쪽 전출 칸에 체크하세요.'],
+  ['.batch th.trait','해당하는 특성만 체크하세요','부장님이 선택한 학년 항목도 함께 표시됩니다. 추가 항목은 체크하고 세부분류는 1~5등급을 선택하세요. 12개를 넘으면 위에서 특성 열을 전환하세요.'],
   ['th.together','함께·분리 조건을 한 번만 적으세요','다른 반도 성명만 적으세요. 부장님이 수합하면 상대 담임에게 반·번호·이름이 초록색으로 표시됩니다. 성명까지 같으면 2반 3번처럼 적으세요.'],
   ['#gridBody tr:first-child [data-key=apart]','1번과 2번, 3번을 떨어뜨리려면','1번 줄의 떨어뜨릴 학생 칸에 “2, 3”을 적으세요. 2번과 3번은 서로 같은 반이 될 수 있어요. 세 명 모두를 나누려면 우리 반 조건에서 서로 다른 반을 선택하세요.','peers'],
   ['#peerPicker','이름을 눌러 선택해도 돼요','같이 둘 학생 또는 떨어뜨릴 학생 칸을 먼저 누르세요. 명단에서 이름을 누르면 양쪽에 반영되고 다시 누르면 해제됩니다. 동명이인은 번호를 확인하세요.','peers'],
@@ -88,7 +88,7 @@ const steps={
   ['[data-rank=save]','순위를 확정하세요','모든 학생의 순위를 정한 뒤 확정합니다. 우리 반 명단으로 돌아가 필요하면 제출하세요.']
  ],
  conditions:[
-  [act('configureTraits'),'학생 특성을 항목별로 선택하세요','이 학년에서 사용할 특성만 체크하고 적용하세요. 담임의 입력 화면과 새 배정에 반영됩니다. 해제한 항목의 기존 값은 보관됩니다.'],
+  [act('configureTraits'),'학생 특성을 항목별로 선택하세요','우리 학년 항목에 이름을 입력하고 ‘항목 추가’를 누르세요. 체크해 적용한 항목은 담임의 빠른 입력과 새 배정, 통계에 반영됩니다.'],
   ['.conditions','학급 수와 균형을 정해요','다음 학년의 학급 수는 최대 12개 반까지 설정할 수 있어요. 필요한 조건을 체크하면 초록색으로 표시됩니다. 새 작업은 추천 항목부터 시작해요.'],
   ['[data-balance=names]','성이 달라도 동명이인이에요','김민준과 이민준은 이름이 같아 서로 다른 반에 배정됩니다. 학생을 직접 지정할 때는 성명 전체를 사용하세요.'],
   ['#head','부장님 반을 지정할 수 있어요','부장님 반 번호를 고르면 담임이 ‘부장님 반 필수조건’에 체크한 학생이 자동으로 지정됩니다. ‘학생 선택’으로 더 추가할 수 있어요.'],
@@ -148,7 +148,7 @@ export function showGuide(name,trigger){
   const el=root.querySelector(selector)
   if(!grid||!el||el.getClientRects().length)return el
   if(selector==='th.together')return root.querySelector('#gridBody [data-key=together]')
-  if(selector==='.batch th.trait')return root.querySelector('#gridBody [data-trait]')
+  if(selector==='.batch th.trait')return root.querySelector('#gridBody [data-trait],#gridBody [data-mark]')
   return el
  }
  const source=practice?exercises[name]||steps[name]:steps[name]

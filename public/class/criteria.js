@@ -57,12 +57,19 @@ export function difference(before,after){
  return Object.fromEntries([...keys].filter(k=>before?.[k]!==after?.[k]).map(k=>[k,after?.[k]||null]))
 }
 export const captions=(rubric,p)=>axes(rubric).filter(x=>p.marks?.[x.key]).map(x=>x.name+(rubric.advanced?' '+p.marks[x.key]+'등급':''))
+// The grade owns the list. An alternative may skip individual columns
+// without suppressing future additions or overriding a required placement.
+export const validOmissions=ids=>Array.isArray(ids)&&ids.length<=64&&ids.every(validId)&&new Set(ids).size===ids.length
+export const optionalAxes=rubric=>axes(rubric).filter(item=>rubric?.advanced||!headCriterion(item))
+export function distributionAxes(rubric,balance){
+ if(!rubric?.advanced&&balance.tags===false&&!rubric?.traits&&!balance.omitAxes)return []
+ return optionalAxes(rubric).filter(item=>!balance.omitAxes?.includes(item.id))
+}
 // Center each measured value against that item's observed mean. A missing
 // value contributes neither a score nor a count. Separate counts per level
 // distinguish a 1+5 pair from two 3s even when the averages match.
 export function dimensions(rubric,active,balance){
- const columns=axes(rubric).filter(item=>rubric?.advanced||!headCriterion(item))
- if(!columns.length||!rubric.advanced&&!balance.tags)return []
+ const columns=distributionAxes(rubric,balance)
  return columns.flatMap(({key})=>{
   const values=active.map(p=>p.marks?.[key]).filter(Boolean)
   if(!values.length)return []

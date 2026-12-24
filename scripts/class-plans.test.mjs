@@ -268,3 +268,21 @@ test('안별 분산 항목을 따로 저장하고 학년 공통 담임 양식을
  assert.equal(nine.balance.traits,undefined)
  assert.deepEqual(changeCount(nine,10).balance.traits,['mid'])
 })
+
+test('사용자 추가 항목은 안별 분산 선택을 기억하고 부장님 반 필수 조건을 유지한다',()=>{
+ const state=legacy()
+ const first='x00000000000000af',second='x10000000000000af'
+ state.criteria={items:[{id:first,name:'학급 임원'},{id:second,name:'부장님 반 필수'}],traits:[]}
+ state.people[0].marks={['c'+second]:1}
+ const cfg=captureSettings(state)
+ cfg.head=4
+ cfg.balance.omitAxes=[first]
+ const next=restore(additionalPlan(state,10,cfg))
+ assert.equal(next.plans[0][state.people[0].id],4)
+ const {a,b}=comparisonChoices(next)
+ assert.deepEqual(comparisonData(next,a).conditions.axes,[])
+ assert.deepEqual(comparisonData(next,b).conditions.axes,['학급 임원'])
+ assert.deepEqual(changeCount(changeCount(next,9),10).balance.omitAxes,[first])
+ next.balance.omitAxes=['unknown']
+ assert.throws(()=>validate(next))
+})

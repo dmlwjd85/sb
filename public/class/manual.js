@@ -1,3 +1,4 @@
+import {markColumns,markPatch,paintMarks,rowMarks,traitPages} from './grid-marks.js'
 import {inputTraits,editTags} from './traits.js'
 import {peerGrid} from './peer-grid.js'
 import {quickRows,nameOnlyRows} from './quick-entry.js'
@@ -150,7 +151,7 @@ export function manualUI({practice=false,received=()=>[],gradeDuplicate=()=>fals
  const peers=()=>grid().peers
  let rowSerial=0
  const traitLabels={special:'특수교육',high:'생활지도 상',mid:'생활지도 중',support:'학습지원',model:'모범',out:'전출'}
- let columns=[]
+ let columns=[],marks
  const shortLabels={high:'지도 상',mid:'지도 중',support:'학습',special:'특수'}
  const caption=(full,short)=>'<span>'+full+'</span><span class="brief">'+short+'</span>'
  const traitHeads=()=>columns.map(([k,label])=>'<th class="trait" data-kind="'+k+'" title="'+label+'">'+caption(traitLabels[k]||label,shortLabels[k]||traitLabels[k]||label)+'</th>').join('')
@@ -159,13 +160,14 @@ export function manualUI({practice=false,received=()=>[],gradeDuplicate=()=>fals
   const traits=columns.map(([k,label],i)=>'<td class="trait"><button type="button" tabindex="'+(i?-1:0)+'" data-trait="'+k+'" data-caption="'+(traitLabels[k]||label)+'" title="'+label+'" aria-label="'+number+'번째 '+label+'" aria-pressed="'+!!p.tags?.includes(k)+'"></button></td>').join('')
   const sexes=['남','여'].map(v=>'<button type="button" tabindex="'+(v===(p.sex||'남')?0:-1)+'" data-sex="'+v+'" aria-label="'+number+'번째 '+v+'" aria-pressed="'+(p.sex===v)+'">'+v+'</button>').join('')
   const others=getState().room?'<td class="peer-col">'+field('apart','떨어뜨릴 학생','')+'</td><td class="peer-col">'+field('together','같이 둘 학생','')+'</td><td class="peer-col">'+field('fixed','지정 반',p.fixed||'','numeric')+'</td>':''
-  return '<tr data-uid="'+(p.id||++rowSerial)+'" data-id="'+(p.id||0)+'"><td>'+field('num','번호',p.num??number,'numeric')+'</td><td>'+field('name','이름',p.name)+'</td><td><div class="pair">'+sexes+'</div></td>'+others+'<td class="score-col">'+field('score','점수',p.score,'decimal')+'</td><td class="past-col">'+field('past','5학년 때 반',p.past,'numeric')+'</td>'+traits+'<td>'+field('note','메모',p.note)+'</td></tr>'
+  return '<tr data-uid="'+(p.id||++rowSerial)+'" data-id="'+(p.id||0)+'"><td>'+field('num','번호',p.num??number,'numeric')+'</td><td>'+field('name','이름',p.name)+'</td><td><div class="pair">'+sexes+'</div></td>'+others+'<td class="score-col">'+field('score','점수',p.score,'decimal')+'</td><td class="past-col">'+field('past','5학년 때 반',p.past,'numeric')+'</td>'+traits+marks.cells(number,p,columns.length)+'<td>'+field('note','메모',p.note)+'</td></tr>'
  }
  function addLines(count){
   const start=$$('#gridBody tr').length
   grid().style.setProperty('--grid-rows',Math.min(30,start+count))
   const next=$$('#gridBody [data-key=num]').reduce((m,t)=>Math.max(m,parseInt(t.value)||0),0)
   $('#gridBody').insertAdjacentHTML('beforeend',Array.from({length:count},(_,i)=>gridRow(start+i+1,{num:next+i+1})).join(''))
+  grid().page?.()
  }
  function counts(){
   let n=0,male=0,female=0
@@ -191,6 +193,7 @@ export function manualUI({practice=false,received=()=>[],gradeDuplicate=()=>fals
  }
  function fast(source=getState()){
   columns=enabled()
+  marks=markColumns(getState().criteria,esc)
   const {people,room,rules}=source
   rowSerial=Math.max(source.lastId||0,...people.map(p=>p.id))
   const existing=room?people.slice().sort((a,b)=>a.num.localeCompare(b.num,'ko',{numeric:true})):[]
@@ -198,9 +201,10 @@ export function manualUI({practice=false,received=()=>[],gradeDuplicate=()=>fals
   const extra=room?'<th class="peer-col apart-col" title="떨어뜨릴 학생">'+caption('떨어뜨릴 학생','분리')+'</th><th class="peer-col together" title="같이 둘 학생">'+caption('같이 둘 학생','함께')+'</th><th class="peer-col destination" title="지정 반">'+caption('지정 반','지정')+'</th>':''
   dialog(room?room.grade+'학년 '+room.prev+'반 빠른 입력':'한 반씩 빠른 추가',
    '<div class="batch-top row">'+form+'<button type="button" class="soft" id="pasteNames">'+(room?'이름만 붙여넣기':'이름 붙여넣기')+'</button><div class="batch-add"><input id="batchNames" aria-label="이름 또는 엑셀 표 추가" placeholder="이름, 이름 또는 엑셀 표" autocomplete="off">'+btn('fillNames','명단에 추가','plus','soft')+'</div><b id="batchCount" aria-live="polite"></b><button type="button" id="missingSex" hidden></button></div>'+
-   '<div class="grid-layout"><div class="grid-scroll"><table class="batch"><thead><tr><th>번호</th><th>이름</th><th>성별</th>'+extra+'<th class="score-col">점수</th><th class="past-col" title="5학년 때 반">'+caption('5학년 반','5학년')+'</th>'+traitHeads()+'<th>메모</th></tr></thead><tbody id="gridBody">'+existing.map((p,i)=>gridRow(i+1,p)).join('')+'</tbody></table></div><aside id="peerPicker"></aside></div>',
+   '<div class="grid-layout"><div class="grid-scroll"><table class="batch"><thead><tr><th>번호</th><th>이름</th><th>성별</th>'+extra+'<th class="score-col">점수</th><th class="past-col" title="5학년 때 반">'+caption('5학년 반','5학년')+'</th>'+traitHeads()+marks.headers+'<th>메모</th></tr></thead><tbody id="gridBody">'+existing.map((p,i)=>gridRow(i+1,p)).join('')+'</tbody></table></div><aside id="peerPicker"></aside></div>',
    '<div class="row grid-help">'+btn('lines','5줄 추가','plus','text')+'<span>Enter ↓　Shift + Enter ↑　Tab →　·　성별 칸에서 1 남 / 2 여</span></div>'+finish('applyGrid','명단 적용'),'wide grid-dialog')
   addLines(Math.max(0,24-existing.length))
+  grid().page=traitPages(grid().closest('table'),$('.grid-dialog .batch-top'),columns.length+marks.count)
   if(room){
    $('.grid-dialog').classList.add('with-peers')
    $('.grid-dialog .dhead h2').insertAdjacentHTML('afterend','<span id="linkCount" aria-live="polite"></span>')
@@ -248,7 +252,7 @@ export function manualUI({practice=false,received=()=>[],gradeDuplicate=()=>fals
   goMissing()
  }
  const cell=(row,key)=>row.querySelector('[data-key='+key+']')
- const filled=r=>Number(r.dataset.id)||r.querySelector('[aria-pressed=true]')||[...r.querySelectorAll('input:not([data-key=num])')].some(v=>v.value.trim())
+ const filled=r=>Number(r.dataset.id)||r.querySelector('[aria-pressed=true],select[data-mark] option:checked:not([value=""])')||[...r.querySelectorAll('input:not([data-key=num])')].some(v=>v.value.trim())
  function openNames(){
   const modal=$('.grid-dialog')
   const batch=$('#batchNames')
@@ -329,7 +333,7 @@ export function manualUI({practice=false,received=()=>[],gradeDuplicate=()=>fals
    const row=rows[start+i]
    if(!row)return false
    return Object.entries(p).some(([k,v])=>{
-    if(['tags','apart','together'].includes(k))return false
+    if(['tags','marks','apart','together'].includes(k))return false
     if(k==='sex')return !!row.querySelector('[data-sex][aria-pressed=true]')&&row.querySelector('[data-sex][aria-pressed=true]').dataset.sex!==v
     return (k!=='num'||filled(row))&&cell(row,k).value&&cell(row,k).value!==v
    })
@@ -341,7 +345,8 @@ export function manualUI({practice=false,received=()=>[],gradeDuplicate=()=>fals
    for(const [k,v] of Object.entries(p)){
     if(k==='sex'){
      for(const b of row.querySelectorAll('[data-sex]'))b.setAttribute('aria-pressed',b.dataset.sex===v)
-    }else if(k==='tags'){
+    }else if(k==='marks')paintMarks(row,v)
+    else if(k==='tags'){
      for(const tag of v)toggleTrait(row.querySelector('[data-trait='+tag+']'),true)
     }else if(k==='apart'||k==='together'){
      if(!v)continue
@@ -399,7 +404,7 @@ export function manualUI({practice=false,received=()=>[],gradeDuplicate=()=>fals
     const {num,name,score,past,note,fixed='',apart,together}=Object.fromEntries([...row.querySelectorAll('input')].map(e=>[e.dataset.key,e.value.trim()]))
     const id=Number(row.dataset.id),sex=row.querySelector('[data-sex][aria-pressed=true]')?.dataset.sex||''
     const selected=[...row.querySelectorAll('[data-trait][aria-pressed=true]')].map(t=>t.dataset.trait)
-    if(!name&&!id&&!score&&!sex&&!note&&!past&&!selected.length&&!fixed&&!apart&&!together)continue
+    if(!name&&!id&&!score&&!sex&&!note&&!past&&!selected.length&&!fixed&&!apart&&!together&&!Object.values(markPatch(row)).some(Boolean))continue
     const check=(k,msg)=>{
      const input=cell(row,k)
      if(k==='score')grid().revealScores()
@@ -415,7 +420,7 @@ export function manualUI({practice=false,received=()=>[],gradeDuplicate=()=>fals
     const destination=fixed.replace(/반$/,'')
     if(fixed&&(!/^\d+$/.test(destination)||+destination>state.k))check('fixed','지정 반은 1~'+state.k+'반 중에서 입력하세요.')
     if(score&&scoreOf(score)===null)check('score','점수를 숫자로 입력하세요.')
-    people.push({...old.get(id),...room,...(state.room?{apartRefs:peers().refs(Number(row.dataset.uid)),togetherRefs:peers().refs(Number(row.dataset.uid),true)}:{}),fixed:+destination,tags:editTags(state.criteria,row.savedTraits||old.get(id)?.tags,selected),id:state.room?Number(row.dataset.uid):0,name,sex,num,score:scoreOf(score),past:fifthRoom(room)||past,note})
+    people.push({...old.get(id),...rowMarks(row,old.get(id)?.marks),...room,...(state.room?{apartRefs:peers().refs(Number(row.dataset.uid)),togetherRefs:peers().refs(Number(row.dataset.uid),true)}:{}),fixed:+destination,tags:editTags(state.criteria,row.savedTraits||old.get(id)?.tags,selected),id:state.room?Number(row.dataset.uid):0,name,sex,num,score:scoreOf(score),past:fifthRoom(room)||past,note})
    }
    if(!people.length)throw Error('이름을 한 명 이상 입력하세요.')
    if(people.length+(state.room?0:state.people.length)>3000)throw Error('한 작업당 3,000명까지 가능합니다.')
@@ -426,7 +431,7 @@ export function manualUI({practice=false,received=()=>[],gradeDuplicate=()=>fals
   }catch(e){message(e.message)}
  }
  document.addEventListener('click',e=>{
-  const trait=e.target.closest('#gridBody [data-trait]')
+  const trait=e.target.closest('#gridBody [data-trait],#gridBody button[data-mark]')
   if(trait){focusButton(trait);edited();return toggleTrait(trait,trait.getAttribute('aria-pressed')!=='true')}
   const el=e.target.closest('#gridBody [data-sex]')
   if(!el)return
@@ -439,7 +444,8 @@ export function manualUI({practice=false,received=()=>[],gradeDuplicate=()=>fals
   const el=e.target
   if(el.id==='kind'){mode();$('.entry-alert').hidden=true}
   if(['flag','qtag'].includes(el.name)&&el.checked&&['high','mid'].includes(el.value)){
-   $('input[name='+el.name+'][value='+(el.value==='high'?'mid':'high')+']').checked=false
+   const other=$('input[name='+el.name+'][value='+(el.value==='high'?'mid':'high')+']')
+   if(other)other.checked=false
   }
  })
  document.addEventListener('input',e=>{
@@ -451,17 +457,19 @@ export function manualUI({practice=false,received=()=>[],gradeDuplicate=()=>fals
   if(e.target.closest('.record,.grid-dialog')&&$('#error'))$('#error').hidden=true
   if(e.target.closest('.rule-grid'))$('.entry-alert').hidden=true
  })
+ const checks='.trait:not([hidden]) button'
  function focusButton(el){
-  const selector=el.dataset.sex?'[data-sex]':'[data-trait]'
+  const selector=el.dataset.sex?'[data-sex]':checks
   for(const b of el.closest('tr').querySelectorAll(selector))b.tabIndex=b===el?0:-1
  }
  document.addEventListener('focusin',e=>{
-  if(e.target.matches('#gridBody [data-sex], #gridBody [data-trait]'))focusButton(e.target)
+  if(e.target.matches('#gridBody [data-sex], #gridBody [data-trait], #gridBody button[data-mark]'))focusButton(e.target)
  })
  document.addEventListener('keydown',e=>{
   const el=e.target,row=el.closest('#gridBody tr')
   if(!row||e.isComposing||e.keyCode===229||e.altKey||e.metaKey||e.ctrlKey)return
-  const sex=el.dataset.sex,trait=el.dataset.trait
+  const sex=el.dataset.sex,trait=el.dataset.trait,mark=el.dataset.mark
+  if(mark&&el.tagName==='SELECT')return
   if(sex&&['1','2','m','M','f','F'].includes(e.key)){
    e.preventDefault()
    const button=row.querySelector('[data-sex='+(/[1mM]/.test(e.key)?'남':'여')+']')
@@ -474,15 +482,15 @@ export function manualUI({practice=false,received=()=>[],gradeDuplicate=()=>fals
    row.querySelector('[data-sex][aria-pressed=true]')?.click()
    return
   }
-  if((trait||sex)&&['ArrowLeft','ArrowRight'].includes(e.key)){
+  if((trait||mark||sex)&&['ArrowLeft','ArrowRight'].includes(e.key)){
    e.preventDefault()
-   const buttons=[...row.querySelectorAll(sex?'[data-sex]':'[data-trait]')]
+   const buttons=[...row.querySelectorAll(sex?'[data-sex]':checks)]
    buttons[(buttons.indexOf(el)+(e.key==='ArrowRight'?1:buttons.length-1))%buttons.length].focus()
   }
   if(['ArrowUp','ArrowDown'].includes(e.key)){
    e.preventDefault()
    const dest=e.key==='ArrowUp'?row.previousElementSibling:row.nextElementSibling
-   if(dest)dest.querySelector(sex?'[data-sex][tabindex="0"]':trait?'[data-trait='+trait+']':'[data-key='+el.dataset.key+']')?.focus()
+   if(dest)dest.querySelector(sex?'[data-sex][tabindex="0"]':mark?'[data-mark='+mark+']':trait?'[data-trait='+trait+']':'[data-key='+el.dataset.key+']')?.focus()
   }
  })
  function enter(e){
@@ -511,6 +519,7 @@ export function manualUI({practice=false,received=()=>[],gradeDuplicate=()=>fals
    rows:[...grid().rows].map(r=>({
     uid:Number(r.dataset.uid),fields:Object.fromEntries([...r.querySelectorAll('[data-key]')].map(el=>[el.dataset.key,[el.value,el.dataset.pending]])),
     sex:r.querySelector('[data-sex][aria-pressed=true]')?.dataset.sex,
+    ...rowMarks(r,getState().people.find(p=>p.id===Number(r.dataset.uid))?.marks),
     tags:editTags(getState().criteria,r.savedTraits||getState().people.find(p=>p.id===Number(r.dataset.uid))?.tags,[...r.querySelectorAll('[data-trait][aria-pressed=true]')].map(el=>el.dataset.trait)),
     refs:peers().refs(Number(r.dataset.uid)),withRefs:peers().refs(Number(r.dataset.uid),true)
    }))}
@@ -532,6 +541,8 @@ export function manualUI({practice=false,received=()=>[],gradeDuplicate=()=>fals
    }
    for(const b of row.querySelectorAll('[data-sex]'))b.setAttribute('aria-pressed',b.dataset.sex===saved.sex)
    row.savedTraits=saved.tags
+   row.savedMarks=saved.marks??getState().people.find(p=>p.id===saved.uid)?.marks
+   paintMarks(row,row.savedMarks,true)
    for(const b of row.querySelectorAll('[data-trait]'))b.setAttribute('aria-pressed',saved.tags.includes(b.dataset.trait))
   }
   peers().restore(data.rules,data.rows)

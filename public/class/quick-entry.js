@@ -1,5 +1,6 @@
 import {visibleTags} from './traits.js'
-import {keyOf,sexOf,scoreOf,tags,flags} from './engine.js'
+import {axes} from './criteria.js'
+import {columnLookup,markValue,sexOf,scoreOf,tags,flags} from './engine.js'
 import {parts} from './entry.js'
 
 // Parse the whole clipboard before editing any cell. Only touch columns that
@@ -9,7 +10,7 @@ export function quickRows(text,target='name',room={},rubric){
  if(!lines.some(v=>v.trim()))return []
  const commaNames=!text.includes('\t')&&target==='name'&&/[,，]/.test(text)
  const table=lines.map(line=>line.split('\t').map(v=>v.trim()))
- const first=(commaNames?parts(lines[0]):table[0]).map(keyOf)
+ const first=(commaNames?parts(lines[0]):table[0]).map(columnLookup(rubric))
  if(commaNames&&!first.includes('rank'))return parts(text).map(name=>({name}))
  if(table.length>3001)throw Error('한 작업당 3,000명까지 가능합니다.')
  const width=Math.max(...table.map(row=>row.length))
@@ -35,6 +36,7 @@ export function quickRows(text,target='name',room={},rubric){
  if(width>keys.length||keys.some(k=>!k)||new Set(keys).size!==keys.length)
   throw Error('열을 구분하기 어렵습니다. 필요한 열만 복사하거나 명단 화면에서 ‘표 붙여넣기’를 이용하세요.')
  keys=keys.slice(0,width)
+ const extra=axes(rubric).filter(item=>keys.includes(item.key))
  const hasTags=keys.some(k=>Object.hasOwn(tags,k)||['sport','labels','life'].includes(k))
  return table.map((row,i)=>{
   const values=Object.fromEntries(keys.map((k,j)=>[k,row[j]||'']))
@@ -50,6 +52,12 @@ export function quickRows(text,target='name',room={},rubric){
    if(!values.sex)fail('성별을 남 또는 여로 입력하세요.')
   }
   if(values.score&&scoreOf(values.score)===null)fail('점수는 숫자로 입력하세요.')
+  for(const {key,name} of extra){
+   const n=markValue(key,values[key])
+   if(n===null)fail(name+' 항목은 '+(rubric.advanced?'1~5등급':'O 또는 X')+'으로 입력하세요.')
+   if(values[key]){values.marks??={};values.marks[key]=n}
+   delete values[key]
+  }
   if(hasTags){
    values.tags=visibleTags(rubric,flags(k=>values[k]||''))
    if(values.tags.includes('high')&&values.tags.includes('mid'))fail('생활지도 필요 상·중에서 하나만 선택하세요.')

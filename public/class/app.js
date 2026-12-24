@@ -1,11 +1,11 @@
 import {nameBadge,shortFlags} from './card-labels.js'
 import {editTags,inputTraits,visibleTags,inputField} from './traits.js'
-import {balanceChecks,balanceItems,defaultBalance,sportModes,traitChecklist,bindTraitChecklist} from './balance-options.js'
+import {balanceChecks,balanceItems,defaultBalance,sportModes} from './balance-options.js'
 import {showComparison} from './plan-comparison.js'
 import {additionalPlan,addPlan,alignPlanSets,changeCount,checkPlans,emptyPlans,groupFor,missingStudents,planLabel,planNumber,removePlan,savedCounts} from './plan-sets.js'
 import {planDialog} from './plan-dialog.js'
 import {criteria,axes,captions,validMarks,markedForHead} from './criteria.js'
-import {markFields,readMarkFields,markGrid,settingsForm} from './criteria-ui.js'
+import {markFields,readMarkFields,markGrid,settingsForm,traitForm} from './criteria-ui.js'
 import {headChanges,tagRoom,reconcileGrade,roomDelta,projectRoom,alignDraft} from './shared-room.js'
 import {syncNotice} from './sync-notice.js'
 import {draftRoster} from './draft-roster.js'
@@ -18,7 +18,7 @@ import {manualUI} from './manual.js'
 import {receivedPeers,removeRule,validRef,confirmOtherClass,chooseReference,resolveApart,parseList,links,importClassRows,fifthRoom} from './entry.js'
 import {roomEditor,updateRoom,teacherWork,roomName,classFile,mergeSubmissions,revise,reassign} from './workflow.js'
 import {enableBoard} from './board.js'
-import {fixedRoom,requiresHead,duplicateNames,normName,fields,tags,headCount,editPlacement,boardRows,departuresLast,originalOrder as order,scoreOf,stats,allocate,rebalance,tables,parseRows,infer,keyOf} from './engine.js'
+import {fixedRoom,requiresHead,duplicateNames,normName,fields,axisHeading,tags,headCount,editPlacement,boardRows,departuresLast,originalOrder as order,scoreOf,stats,allocate,rebalance,tables,parseRows,infer,keyOf} from './engine.js'
 import {icon} from './icons.js'
 
 const practice=document.documentElement.hasAttribute('data-practice')
@@ -191,14 +191,14 @@ const teacherActions=new Set(('rosterExcel leave tab load draft otherDevice forg
 const schoolActions=new Set(['lookup','searchSchools','chooseSchool','pickSearchRoom','searchHead','unlockSearch','continueGuide','newSchool','registerSchool','joinSchool','goSchool','staffAddress','anotherSchool','retrySchool'])
 const homeActions=new Set(['firstGuide','forgetCleared','startRoom','newRoom','openCloudRoom','enterHead','checkPin','cancel'])
 const exerciseActions=new Set(('practiceTeacher practiceHead practiceAgain practiceReceive practiceFit practiceSize').split(' '))
-const practiceDenied=new Set(('rosterExcel quickExcel backupWork join combine backupRoom downloadRoom unlockRoom excel load paste pasted import template save sharedAddress copySchool resetClass issueTemporary refresh renew renewAccess acceptRooms enterHead checkPin pinSettings startRoom newRoom storedRoom openCloudRoom changeClassPin rotateClass sendRoom reset export xlsx saveForm customTemplate fillTemplate fillBatch saveTemplate loadTemplate refreshTemplates deleteTemplate statsExcel demo example cleanup purgeNext purgeConfirm purgeGrade forgetHead forgetCleared').split(' '))
+const practiceDenied=new Set(('rosterExcel quickExcel backupWork join combine backupRoom downloadRoom unlockRoom excel load paste pasted import template save sharedAddress copySchool resetClass issueTemporary refresh renew renewAccess acceptRooms enterHead checkPin pinSettings startRoom newRoom storedRoom openCloudRoom changeClassPin rotateClass sendRoom reset export xlsx saveForm customTemplate nextRoster fillTemplate fillBatch saveTemplate loadTemplate refreshTemplates deleteTemplate statsExcel demo example cleanup purgeNext purgeConfirm purgeGrade forgetHead forgetCleared').split(' '))
 function canUse(act){
  if(schoolError)return ['anotherSchool','retrySchool'].includes(act)
  if(act==='exportInfo')return practice&&head()
  if(['createPlan','askDeletePlan','deletePlan','otherPlan','plan'].includes(act))return head()
  if(act==='comparePlans')return head()&&savedCounts(s).length>0
  if(act==='schoolForms')return head()&&!!plan()
- if(['customTemplate','fillTemplate','fillBatch','saveTemplate','loadTemplate','refreshTemplates','deleteTemplate'].includes(act))return !practice&&head()&&!!headAuth&&!!plan()
+ if(['customTemplate','nextRoster','fillTemplate','fillBatch','saveTemplate','loadTemplate','refreshTemplates','deleteTemplate'].includes(act))return !practice&&head()&&!!headAuth&&!!plan()
  if(['headSync','keepHead','takeHead','cleanup','purgeNext','purgeConfirm','purgeGrade','forgetHead'].includes(act))return !practice&&head()
  if(act==='saveProfile')return !practice&&(head()||!!onboarding)
  if(['configureCriteria','configureTraits','saveCriteria'].includes(act))return head()
@@ -518,12 +518,8 @@ function go(t){
 let readCriteria,openMarks,criteriaChecked=0
 function configureTraits(){
  if(!practice&&headCopy().loading)return toast('학년 설정을 불러오는 중입니다.')
- const rubric=criteria(s.criteria)
  const label=practice?'연습':scope.year+'학년도 '+scope.grade+'학년'
- dialog(label+' · 학생 특성 선택',traitChecklist(rubric),
-  finish('saveCriteria',practice?'담임 연습에 적용':'담임 화면에 적용'),'trait-editor')
- const read=bindTraitChecklist(modal)
- readCriteria=()=>criteria({...rubric,traits:read()})
+ readCriteria=traitForm({rubric:s.criteria,label,dialog,finish,practice,message})
 }
 function configureCriteria(){
  const label=practice?'연습':scope.year+'학년도 '+scope.grade+'학년'
@@ -548,7 +544,7 @@ async function saveCriteria(){
    s.criteria=copy.criteria
   }else s.criteria=next
   modal.close();render()
-  toast((selecting?'학생 특성 '+inputTraits(s.criteria).length+'개를 '+(practice?'담임 연습에':'담임 화면에')+' 적용했습니다.':(s.criteria.advanced?'세부분류':'기본 체크')+' 설정을 저장했습니다.')+(s.plans.length?' 기존 배정안은 유지됩니다. 새 안을 만들면 반영됩니다.':''))
+  toast((selecting?'학생 특성 '+(inputTraits(s.criteria).length+axes(s.criteria).length)+'개를 '+(practice?'담임 연습에':'담임 화면에')+' 적용했습니다.':(s.criteria.advanced?'세부분류':'기본 체크')+' 설정을 저장했습니다.')+(s.plans.length?' 기존 배정안은 유지됩니다. 새 안을 만들면 반영됩니다.':''))
  })
 }
 function enterMarks(){
@@ -959,9 +955,9 @@ function requestedRules(){
 }
 function settings(){
  const fixed=s.people.filter(p=>p.fixed)
- const keys=inputTraits(s.criteria)
- const choicesPanel='<div class="grade-traits"><div class="apart"><h3>학생 특성 분산 <small>담임 입력 '+keys.length+'개</small></h3>'+
-  btn('configureTraits','학생 특성 선택','settings','soft')+'</div><div class="row">'+(keys.map(key=>pill(tags[key])).join('')||'선택한 항목이 없습니다.')+'</div></div>'
+ const names=[...inputTraits(s.criteria).map(key=>tags[key]),...axes(s.criteria).map(item=>item.name)]
+ const choicesPanel='<div class="grade-traits"><div class="apart"><h3>학생 특성 분산 <small>담임 입력 '+names.length+'개</small></h3>'+
+  btn('configureTraits','학생 특성 선택','settings','soft')+'</div><div class="row">'+(names.map(name=>pill(esc(name))).join('')||'선택한 항목이 없습니다.')+'</div></div>'
  const school=head()?'<section class="card quick"><div class="apart"><h2>우리 학교 배정 기준</h2>'+pill(balanceItems.filter(([key])=>s.balance[key]).length+'개 선택')+'</div>'+conditions(true)+choicesPanel+
   '<p class="hint">필요한 항목을 체크하세요. 균형·분산은 입력한 값이 있는 학생에게 적용합니다.'+(plan()?' 조건을 바꾸면 기존 안을 유지한 채 새 안을 만들 수 있습니다.':'')+'</p></section>'+leaderSection():''
  $('#pane').innerHTML=(head()?school:'<p class="teacher-tip">‘떨어뜨릴 학생’이나 ‘같이 둘 학생’에 다른 반 친구의 성명을 적으세요. 부장 화면에서 수합하면 상대 반에도 표시됩니다. 성명까지 같으면 2반 3번처럼 적으세요.</p>')+'<section class="card quick"><h2>함께·분리 배정</h2>'+manual.ruleComposer()+(teacher()?'<div id="receivedRules">'+receivedRules()+'</div>':'')+(teacher()?requestedRules():'')+(s.planRules||[]).map(r=>'<div class="rule">'+pill('이 안만 · '+(r.same?'함께':'분리'),'amber')+'<span>'+esc(fullname(person(r.a)))+' · '+esc(fullname(person(r.b)))+'</span></div>').join('')+s.rules.map((r,i)=>'<div class="rule">'+pill(r.same?'같은 반':'다른 반',r.same?'':'amber')+'<span>'+esc(rosterLabel(person(r.a)))+' &nbsp;·&nbsp; '+esc(rosterLabel(person(r.b)))+'</span>'+square('unrule:'+i,'조건 삭제','x')+'</div>').join('')+'</section><section class="card quick"><h2>지정 반 배정</h2><p class="hint">반이 정해진 학생을 미리 지정하세요. 학생 명단에서 개별 수정할 수도 있습니다.</p>'+(s.people.length?'<div class="rule-grid assign">'+manual.listField('assigned','학생 이름 또는 번호','여러 명은 쉼표로 구분')+'<label>지정 반<select id="fixedTo">'+choices(1)+'</select></label>'+btn('fix','지정하기','check','soft')+'</div>':'')+fixed.map(p=>'<div class="rule">'+pill(p.fixed+'반')+'<span>'+esc(rosterLabel(p))+'</span>'+square('unfix:'+p.id,'지정 해제','x')+'</div>').join('')+'</section><div class="bottom apart">'+btn('tab:0','학생 명단','back')+(s.people.length?nextButton():btn('excel','엑셀 불러오기','upload','primary'))+'</div>'
@@ -1333,7 +1329,7 @@ function readFiles(files){
  worker.onmessage=({data})=>{
   clearTimeout(timer);worker.terminate();worker=null
   imports=data.sheets.flatMap(sh=>{
-   const sections=tables(sh.data)
+   const sections=tables(sh.data,s.criteria)
    return sections.map((t,i)=>({...sh,...t,last:sh.data.length,part:sections.length>1?' · 표 '+(i+1):'',use:false,
     fallback:sh.title.match(/(?:^|\D)(\d{1,2})\s*반/)?.[1]||''}))
   })
@@ -1369,8 +1365,9 @@ function rawView(sh){
 }
 function mapUI(){
  const sh=imports[which];sheetBar()
+ const extra=axes(s.criteria).map(item=>[item.key,axisHeading(item)])
  const pos=(k,t,min)=>'<label>'+t+'<input id="'+k+'" type="number" value="'+sh[k]+'" min="'+min+'" max="'+sh.data.length+'"></label>'
- $('#mapping').innerHTML=rawView(sh)+'<div class="maptop">'+pos('header','제목 행 (없으면 0)',0)+pos('first','학생 시작 행',1)+pos('last','마지막 행',1)+'<label>빈 기존 반 채우기<input id="fallback" placeholder="예) 1반" value="'+esc(sh.fallback)+'"></label></div><div class="mapcols">'+Object.entries(fields).filter(([k])=>inputField(s.criteria,k)).map(([k,label],i)=>(i===9?'</div><details '+''+'><summary>특성·조건 열 연결</summary><div class="mapcols">':'')+'<label>'+label+(k==='name'?' *':'')+'<select data-column="'+k+'">'+opt('','사용 안 함',sh.map[k])+Array.from({length:sh.width},(_,i)=>opt(i,colName(i)+' · '+(sh.data[sh.header-1]?.[i]||sh.data[sh.first-1]?.[i]||'빈 열').slice(0,24),sh.map[k])).join('')+'</select></label>').join('')+'</div></details>'
+ $('#mapping').innerHTML=rawView(sh)+'<div class="maptop">'+pos('header','제목 행 (없으면 0)',0)+pos('first','학생 시작 행',1)+pos('last','마지막 행',1)+'<label>빈 기존 반 채우기<input id="fallback" placeholder="예) 1반" value="'+esc(sh.fallback)+'"></label></div><div class="mapcols">'+Object.entries(fields).concat(extra).filter(([k])=>inputField(s.criteria,k)).map(([k,label],i)=>(i===9?'</div><details '+''+'><summary>특성·조건 열 연결</summary><div class="mapcols">':'')+'<label>'+esc(label)+(k==='name'?' *':'')+'<select data-column="'+k+'">'+opt('','사용 안 함',sh.map[k])+Array.from({length:sh.width},(_,i)=>opt(i,colName(i)+' · '+(sh.data[sh.header-1]?.[i]||sh.data[sh.first-1]?.[i]||'빈 열').slice(0,24),sh.map[k])).join('')+'</select></label>').join('')+'</div></details>'
  preview()
 }
 function validateSheet(sh){
@@ -1379,7 +1376,7 @@ function validateSheet(sh){
  if(new Set(Object.values(sh.map)).size!==Object.values(sh.map).length)return '같은 열을 두 번 선택했습니다. 열 연결을 확인하세요.'
 }
 function importRows(sh){
- const parsed=parseRows(sh)
+ const parsed=parseRows(sh,s.criteria)
  for(const row of parsed.rows){
   const shown=shownTraits(row)
   if(shown.length!==row.tags.length)parsed.warnings.unselected=(parsed.warnings.unselected||0)+1
@@ -1406,7 +1403,7 @@ function preview(){
   if(sheet.map.rank!==undefined)for(const row of data.rows)rankedRooms.add(roomName(row))
  }
  const n=selected.length
- const warnings=[problem,w.unselected?'선택하지 않은 학생 특성은 가져오지 않습니다. ('+w.unselected+'명)':'',sh.use?'':'현재 시트는 선택하지 않았습니다.',w.noName?'이름 없는 행 '+w.noName+'개 제외':'',w.skip?'제목·합계 '+w.skip+'개 제외':'',w.sex?'성별 확인 필요 '+w.sex+'명':'',w.score?'숫자가 아닌 점수 '+w.score+'개':''].filter(Boolean)
+ const warnings=[problem,w.mark,w.unselected?'선택하지 않은 학생 특성은 가져오지 않습니다. ('+w.unselected+'명)':'',sh.use?'':'현재 시트는 선택하지 않았습니다.',w.noName?'이름 없는 행 '+w.noName+'개 제외':'',w.skip?'제목·합계 '+w.skip+'개 제외':'',w.sex?'성별 확인 필요 '+w.sex+'명':'',w.score?'숫자가 아닌 점수 '+w.score+'개':''].filter(Boolean)
  // A classroom can span sheets. Only warn for classrooms with a mapped rank column.
  if(invalid)warnings.push('숫자가 아닌 순위 '+invalid+'개')
  if(rankedRooms.size){
@@ -1429,7 +1426,7 @@ function applyImport(){
  for(const [i,sh] of imports.entries()){
   if(!sh.use)continue
   const problem=validateSheet(sh),result=problem?null:importRows(sh)
-  if(problem||!result.rows.length){which=i;mapUI();return message(sh.title+' · '+(problem||'이름이 있는 행이 없습니다.'))}
+  if(problem||result.warnings.mark||!result.rows.length){which=i;mapUI();return message(sh.title+' · '+(problem||result.warnings.mark||'이름이 있는 행이 없습니다.'))}
   rows.push(...result.rows)
  }
  if(!rows.length)return message('가져올 시트를 체크해 주세요.')
@@ -1504,7 +1501,7 @@ function schoolForms(){
  const choice=(i,label,hint)=>'<button type="button" class="form-option" data-act="saveForm:'+i+'" '+(practice?'disabled':'')+'><span><b>'+label+'</b><small>'+hint+'</small></span>'+icon('download')+'</button>'
  const line='<div class="form-meta"><label>진급 학년도<input type="number" id="formYear" min="2000" max="2199" value="'+year+'"></label>'+
   '<label>기존 학년<select id="formGrade">'+grades(grade)+'</select></label><label>진급 학년<select id="nextGrade">'+grades(grade===6?1:grade+1)+'</select></label></div>'
- const list='<div class="form-list">'+choice(0,'이전 반 기준','기존 번호순 · 진급 반과 새 번호')+choice(1,'진급 반 기준','새 번호순 · 출신 반과 기존 번호')+
+ const list='<div class="form-list">'+choice(1,'진급 반 기준','새 번호순 · 출신 반과 기존 번호')+choice(0,'이전 반 기준','기존 번호순 · 진급 반과 새 번호')+
   choice(2,'반별 배정표',s.k+'개 반을 가로로 나란히')+choice(3,'학생 명렬표','기존 반 · 성명 · 성별')+'</div>'+
   '<label class="form-roster">명렬표 출력 범위<select id="formRoom">'+opt('','전체 · 반별 시트','')+rooms.map(c=>opt(c,c+'반')).join('')+'</select></label>'
  const privacy='<div class="form-privacy"><b>지도 참고사항</b><span>전출 예정 '+count+'명은 빨간 글씨로 표시합니다.</span>'+
@@ -1515,17 +1512,17 @@ function schoolForms(){
   list+customButton()+'<p class="hint" id="formStatus" role="status"></p>',btn(practice?'exportInfo':'export','일반 엑셀로 돌아가기','','text')+btn('cancel','닫기'),'school-forms')
  const update=()=>{
   const y=Number($('#formYear').value)
-  const titles=$$('.form-option b')
-  titles[0].textContent=(y>2000?y-1+'년 ':'')+'이전 반 기준'
-  titles[1].textContent=(y>=2000?y+'년 ':'')+'진급 반 기준'
+  $('[data-act="saveForm:1"] b').textContent=(y>=2000?y+'년 ':'')+'진급 반 기준 · '+$('#nextGrade').value+'학년 '+s.k+'개 반'
+  $('[data-act="saveForm:0"] b').textContent=(y>2000?y-1+'년 ':'')+'이전 반 기준 · '+$('#formGrade').value+'학년 '+rooms.length+'개 반'
   $('#formStatus').textContent=''
  }
- $('#formGrade').onchange=()=>{$('#nextGrade').value=+$('#formGrade').value%6+1}
+ $('#formGrade').onchange=()=>{$('#nextGrade').value=+$('#formGrade').value%6+1;update()}
+ $('#nextGrade').onchange=update
  $('#formYear').oninput=update
  update()
 }
-function submissionWarning(){
- const issues=inspectResult(s,plan()).issues,pending=s.source&&pendingRooms().length
+function submissionWarning(snapshot=s){
+ const issues=inspectResult(snapshot,snapshot.plans[snapshot.active]).issues,pending=snapshot.source&&inbox.items.some(item=>snapshot.submissions?.[keyFor(item.room)]!==item.revision)
  if(!issues.length&&!pending)return ''
  return confirm((pending?'최신 저장본이 반영되지 않은 반이 있습니다. ':'')+(issues.length?'배정 조건 경고가 '+issues.length+'건 있습니다. ':'')+'현재 안을 검토용으로 저장할까요?')?'검토용_':null
 }
@@ -1546,11 +1543,12 @@ async function customTemplate(files){
  const year=Number($('#formYear')?.value)||Number(s.source?.year||scope.year)+1
  const grade=Number($('#formGrade')?.value)||parseInt(s.people.find(p=>p.grade)?.grade)||Number(scope.grade)||5
  const nextGrade=Number($('#nextGrade')?.value)||grade%6+1
- const token=session
+ // Keep the chosen plan, its numbering and the preview together for the whole batch.
+ const token=session,snapshot=structuredClone(s)
  try{
   const {templateDialog}=await import('./template-ui.js')
   if(token!==session||source!==templateTarget())return
-  templateDialog({s,year,grade,nextGrade,config:firebase,auth:headAuth,shared:sharedPc(),dialog,btn,opt,esc,openExcel,showWarning:submissionWarning,download:downloadForm})
+  templateDialog({s:snapshot,year,grade,nextGrade,config:firebase,auth:headAuth,shared:sharedPc(),dialog,btn,opt,esc,openExcel,showWarning:()=>submissionWarning(snapshot),download:downloadForm})
   if(files)await $('#templateEditor').pickFiles(files)
  }catch(e){
   if(token===session)message('학교 양식 화면을 열지 못했습니다. 연결 상태를 확인한 뒤 다시 시도하세요.')
@@ -1561,13 +1559,13 @@ function saveForm(i){
  return lockTask('saveForm:'+i,async()=>{
   const opts={kind:formKinds[i],year:$('#formYear').value,grade:$('#formGrade').value,nextGrade:$('#nextGrade').value,
    notes:$('#formNotes').checked,traits:$('#formTraits').checked,room:$('#formRoom').value}
-  const status=$('#formStatus'),token=session
+  const status=$('#formStatus'),token=session,snapshot=structuredClone(s)
   status.textContent=''
   const prefix=submissionWarning()
   if(prefix===null)return
   const [X,{submissionFile}]=await Promise.all([openExcel(),import('./school-forms.js')])
   if(!status.isConnected||token!==session||!modal.open)return
-  const {filename,bytes}=submissionFile(X,s,opts)
+  const {filename,bytes}=submissionFile(X,snapshot,opts)
   downloadForm(bytes,prefix+filename,excelMime)
   status.textContent='다운로드 · '+prefix+filename
  })
@@ -3123,7 +3121,7 @@ const acts={
  jump:c=>$('.matrix [data-target="'+c+'"]')?.scrollIntoView({block:'start',inline:'nearest'}),
  changes:()=>dialog('방금 이동한 학생','<p>'+lastChanges.map(esc).join('<br>')+'</p>',btn('reverseMove','되돌리기','undo')+btn('cancel','확인','','primary')),
  reverseMove:()=>{modal.close();undo(true)},
- headerRow:i=>{const sh=imports[which];Object.assign(sh,infer(sh.data,i));mapUI()},
+ headerRow:i=>{const sh=imports[which];Object.assign(sh,infer(sh.data,i,0,Infinity,s.criteria));mapUI()},
  leader:chooseLeader,applyLead,toggleTags:()=>{showTagsOnCards=!showTagsOnCards;results()},
  expand:()=>{expanded=!expanded;results();window.scrollTo(0,0)},
  addTo,include:c=>{const id=+$('#incoming').value;if(!id)return message('학생을 선택하세요.');modal.close();place(id,c)},
@@ -3159,7 +3157,8 @@ const acts={
  focus:c=>{focusClass=focusClass===c?0:c;results();window.scrollTo(0,0)},
  plan:i=>changeK(s.k,i),otherPlan:key=>changeK(Math.floor(key/10),key%10),askDeletePlan,deletePlan,createPlan,
  print:printPlan,doPrint:()=>output($('#printType').value),statsPrint:()=>output('stats'),statsExcel:()=>workbook('stats'),export:exportDialog,exportInfo:exportDialog,
- customTemplate:()=>customTemplate(),fillTemplate:()=>lockTask('fillTemplate',()=>$('#templateEditor')?.save()),
+ customTemplate:()=>customTemplate(),nextRoster:()=>lockTask('nextRoster',()=>$('#templateEditor')?.saveNext()),
+ fillTemplate:()=>lockTask('fillTemplate',()=>$('#templateEditor')?.save()),
  fillBatch:async()=>{
   const editor=$('#templateEditor')
   if(!editor||modal.dataset.busy)return
@@ -3230,7 +3229,7 @@ document.addEventListener('change',e=>{
   const sh=imports[which]
   if(id==='header'){
    const v=Math.max(0,Math.min(sh.data.length,Math.trunc(+t.value)))
-   Object.assign(sh,infer(sh.data,v));mapUI()
+   Object.assign(sh,infer(sh.data,v,0,Infinity,s.criteria));mapUI()
   }else if(['first','last'].includes(id)){sh[id]=Math.floor(+t.value);preview()}
   else if(id==='fallback'){sh.fallback=t.value.trim();preview()}
   else if(t.dataset.column){
