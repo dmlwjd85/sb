@@ -152,6 +152,7 @@ export function alignPlanSets(s,idMap){
    cfg.extras=alignRules(cfg.extras)
   }
  }
+ if(s.nameNumbering?.overrides)s.nameNumbering.overrides=align(s.nameNumbering.overrides)
  cleanSettings(s)
  if(s.planRules)s.planRules=alignRules(s.planRules)
  for(const set of Object.values(s.planSets||{})){
@@ -214,6 +215,12 @@ export function checkPlans(s,ids,ok){
     ok(Object.entries(ranks).every(([id,n])=>roster.has(+id)&&Number.isInteger(n)&&n>0&&n<=Math.max(ids.size+1,25)))
    }
   }
+ }
+ if(s.nameNumbering!==undefined){
+  const {first,overrides}=s.nameNumbering
+  ok(record(s.nameNumbering)&&typeof first==='boolean')
+  ok(overrides===undefined||record(overrides)&&Object.entries(overrides).every(([id,value])=>
+   String(+id)===id&&ids.has(+id)&&typeof value==='boolean'))
  }
  validate(s,false)
  if(s.planSets===undefined)return

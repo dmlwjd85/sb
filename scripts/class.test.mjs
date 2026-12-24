@@ -1600,3 +1600,39 @@ test('학년에서 선택한 추가 특성으로만 분산하고 통계와 인�
  s.balance.omitAxes=[id]
  assert.deepEqual(dimensions(s.criteria,s.people,s.balance),[])
 })
+
+test('외국어 이름 1번은 글자와 부장의 개별 선택을 따르고 전출은 뒤로 보낸다',async()=>{
+ const {foreignScript}=await import('../public/class/engine.js')
+ for(const text of ['ALIX','Álex','Мира','あき','东海','가상A'])assert.equal(foreignScript(text),true)
+ for(const text of ['가상 01','가-상·나','가상'.normalize('NFD'),'123','가상(2)'])assert.equal(foreignScript(text),false)
+ const people=['가상가','ZED','AMY','가상나','가상A','ALEX','AMY'].map((name,i)=>({
+  id:i+1,name,prev:i===2?'2':'1',num:String(i+1),tags:i===5?['out']:i===0?['multi']:[]
+ }))
+ const s={balance:{ignoreOut:true}}
+ const ids=(mode='number')=>boardRows(s,people,mode).map(({p,no})=>[p.id,no])
+ const before=ids()
+ assert.equal(before[0][0],1)
+ s.nameNumbering={first:true,overrides:{4:true,5:false}}
+ const after=ids()
+ assert.deepEqual(after,[[4,1],[7,2],[3,3],[2,4],[1,5],[5,6],[6,7]])
+ assert.deepEqual(ids('name').map(([id])=>id),before.map(([id])=>id))
+ for(const key of ['prev','name'])assert.deepEqual(ids(key).sort((a,b)=>a[1]-b[1]),after)
+ people[5].tags=[]
+ assert.equal(ids()[1][0],6)
+ people[5].tags=['out']
+ s.nameNumbering.first=false
+ assert.deepEqual(ids(),before)
+})
+
+test('담임 반 재수합 시 수동 번호 선택은 일치한 학생만 따라가고 담임 파일로 복사되지 않는다',()=>{
+ const s=fixture()
+ s.people.forEach(p=>p.grade='5')
+ s.nameNumbering={first:true,overrides:{1:true,2:true,23:false}}
+ const file=classFile(s,'5학년 1반')
+ assert.equal(file.nameNumbering,undefined)
+ file.people[1].name='변경된가상'
+ const {state}=mergeSubmissions(s,[file])
+ const p=state.people.find(q=>q.prev==='1'&&q.num==='1')
+ assert.notEqual(p.id,1)
+ assert.deepEqual(state.nameNumbering.overrides,{[p.id]:true,23:false})
+})

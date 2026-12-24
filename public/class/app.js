@@ -1,3 +1,4 @@
+import {numberingDialog} from './name-numbering.js'
 import {nameBadge,shortFlags} from './card-labels.js'
 import {editTags,inputTraits,visibleTags,inputField} from './traits.js'
 import {balanceChecks,balanceItems,defaultBalance,sportModes} from './balance-options.js'
@@ -201,7 +202,7 @@ function canUse(act){
  if(['customTemplate','nextRoster','fillTemplate','fillBatch','saveTemplate','loadTemplate','refreshTemplates','deleteTemplate'].includes(act))return !practice&&head()&&!!headAuth&&!!plan()
  if(['headSync','keepHead','takeHead','cleanup','purgeNext','purgeConfirm','purgeGrade','forgetHead'].includes(act))return !practice&&head()
  if(act==='saveProfile')return !practice&&(head()||!!onboarding)
- if(['configureCriteria','configureTraits','saveCriteria'].includes(act))return head()
+ if(['configureCriteria','configureTraits','saveCriteria','numbering','saveNumbering'].includes(act))return head()
  if(['enterMarks','applyMarks','gridMarks'].includes(act))return head()||teacher()
  if(act==='schoolSettings')return !practice&&head()
  if(schoolActions.has(act))return !practice&&role==='home'
@@ -953,12 +954,37 @@ function requestedRules(){
  return s.people.flatMap(p=>['apart','together'].flatMap(key=>(p[key+'Refs']||[]).map(ref=>
   '<div class="rule">'+(key==='together'?pill('같은 반'):pill('다른 반','amber'))+'<span>'+esc(p.name)+' · '+esc(ref)+' (수합 시 연결)</span>'+btn('edit:'+p.id,'수정','','text')+'</div>'))).join('')
 }
+function numberingButton(){
+ const first=s.nameNumbering?.first
+ return btn('numbering',first?'외국어 1번':'외국어 이름','',first?'soft':'quiet','title="외국어 이름 번호 설정 · '+(first?'1번부터':'가나다순')+'"')
+}
+function numbering(){
+ if(!practice&&headCopy().loading)return toast('학년 설정을 불러오는 중입니다.')
+ numberingDialog(s,{dialog,esc,finish})
+}
+function saveNumbering(){
+ const next=$('#modal.number-choices .dbody')?.numbering?.()
+ if(!next)return
+ modal.close()
+ const current=s.nameNumbering||{first:false,overrides:{}}
+ if(current.first===next.first&&JSON.stringify(current.overrides||{})===JSON.stringify(next.overrides))return
+ const previousDirty=dirty
+ remember(false,false)
+ // A preference made before the first roster arrives must not block collection.
+ if(!s.people.length)dirty=previousDirty
+ s.nameNumbering=next
+ boardOrder='number'
+ render()
+ toast(next.first?'외국어 이름에 1번부터 번호를 매깁니다.':'가나다순으로 번호를 매깁니다.')
+}
 function settings(){
  const fixed=s.people.filter(p=>p.fixed)
  const names=[...inputTraits(s.criteria).map(key=>tags[key]),...axes(s.criteria).map(item=>item.name)]
  const choicesPanel='<div class="grade-traits"><div class="apart"><h3>학생 특성 분산 <small>담임 입력 '+names.length+'개</small></h3>'+
   btn('configureTraits','학생 특성 선택','settings','soft')+'</div><div class="row">'+(names.map(name=>pill(esc(name))).join('')||'선택한 항목이 없습니다.')+'</div></div>'
- const school=head()?'<section class="card quick"><div class="apart"><h2>우리 학교 배정 기준</h2>'+pill(balanceItems.filter(([key])=>s.balance[key]).length+'개 선택')+'</div>'+conditions(true)+choicesPanel+
+ const numberingPanel='<div class="grade-traits"><div class="apart"><h3>새 번호 순서 <small>'+(s.nameNumbering?.first?'외국어 이름 1번부터':'가나다순')+' · 전출 예정 맨 뒤</small></h3>'+
+  btn('numbering','외국어 이름 번호 설정','settings','soft')+'</div></div>'
+ const school=head()?'<section class="card quick"><div class="apart"><h2>우리 학교 배정 기준</h2>'+pill(balanceItems.filter(([key])=>s.balance[key]).length+'개 선택')+'</div>'+conditions(true)+numberingPanel+choicesPanel+
   '<p class="hint">필요한 항목을 체크하세요. 균형·분산은 입력한 값이 있는 학생에게 적용합니다.'+(plan()?' 조건을 바꾸면 기존 안을 유지한 채 새 안을 만들 수 있습니다.':'')+'</p></section>'+leaderSection():''
  $('#pane').innerHTML=(head()?school:'<p class="teacher-tip">‘떨어뜨릴 학생’이나 ‘같이 둘 학생’에 다른 반 친구의 성명을 적으세요. 부장 화면에서 수합하면 상대 반에도 표시됩니다. 성명까지 같으면 2반 3번처럼 적으세요.</p>')+'<section class="card quick"><h2>함께·분리 배정</h2>'+manual.ruleComposer()+(teacher()?'<div id="receivedRules">'+receivedRules()+'</div>':'')+(teacher()?requestedRules():'')+(s.planRules||[]).map(r=>'<div class="rule">'+pill('이 안만 · '+(r.same?'함께':'분리'),'amber')+'<span>'+esc(fullname(person(r.a)))+' · '+esc(fullname(person(r.b)))+'</span></div>').join('')+s.rules.map((r,i)=>'<div class="rule">'+pill(r.same?'같은 반':'다른 반',r.same?'':'amber')+'<span>'+esc(rosterLabel(person(r.a)))+' &nbsp;·&nbsp; '+esc(rosterLabel(person(r.b)))+'</span>'+square('unrule:'+i,'조건 삭제','x')+'</div>').join('')+'</section><section class="card quick"><h2>지정 반 배정</h2><p class="hint">반이 정해진 학생을 미리 지정하세요. 학생 명단에서 개별 수정할 수도 있습니다.</p>'+(s.people.length?'<div class="rule-grid assign">'+manual.listField('assigned','학생 이름 또는 번호','여러 명은 쉼표로 구분')+'<label>지정 반<select id="fixedTo">'+choices(1)+'</select></label>'+btn('fix','지정하기','check','soft')+'</div>':'')+fixed.map(p=>'<div class="rule">'+pill(p.fixed+'반')+'<span>'+esc(rosterLabel(p))+'</span>'+square('unfix:'+p.id,'지정 해제','x')+'</div>').join('')+'</section><div class="bottom apart">'+btn('tab:0','학생 명단','back')+(s.people.length?nextButton():btn('excel','엑셀 불러오기','upload','primary'))+'</div>'
  manual.mode()
@@ -1013,7 +1039,7 @@ function cardDetail(p,no,c){
 }
 const boardList=group=>boardRows(s,group,boardOrder)
 function orderPick(){
- return '<select id="boardOrder" aria-label="카드 정렬">'+opt('number','새 번호순',boardOrder)+opt('prev','현 반·번호순',boardOrder)+opt('name','이름순',boardOrder)+'</select>'
+ return '<select id="boardOrder" aria-label="카드 정렬">'+opt('number','새 번호순',boardOrder)+opt('prev','현 반·번호순',boardOrder)+opt('name','이름순',boardOrder)+'</select>'+numberingButton()
 }
 function lockMark(p){
  return s.locks[s.active][p.id]?'<span class="lock-mark" title="이동 고정" aria-label="이동 고정">'+icon('pin')+'</span>':''
@@ -1449,7 +1475,7 @@ function applyImport(){
  }
  catch(e){return message(e.message)}
  remember(true)
- if(replace){s.head=0;delete s.planSets}
+ if(replace){s.head=0;delete s.planSets;if(s.nameNumbering)s.nameNumbering.overrides={}}
  s.demo=false
  s.people=incoming.people;s.rules=incoming.rules;syncIds()
  const ranked=rows.filter(p=>p.rank).length
@@ -3095,7 +3121,7 @@ function practiceSizes(){
 }
 
 const acts={
- configureCriteria,configureTraits,saveCriteria,enterMarks,applyMarks,
+ configureCriteria,configureTraits,saveCriteria,numbering,saveNumbering,enterMarks,applyMarks,
  gridMarks:()=>{manual.applyGrid();if(!modal.open)enterMarks()},
  tourPlay:()=>tour.play(),tourSample:()=>tour.sample(),tourCollect:collectPractice,
  practiceTeacher:labTeacher,practiceHead:labHead,practiceAgain:()=>startAgain(),practiceSize:n=>n?startAgain(n):practiceSizes(),practiceReceive:receivePractice,

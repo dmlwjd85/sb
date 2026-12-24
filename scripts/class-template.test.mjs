@@ -293,3 +293,16 @@ test('학급 수 표시는 작성 기준과 무관하게 선택한 배정안을 
  assert.equal(completedName({...doc,base:'명단 (9학급 안)',ext:'hwpx'},o,10),'명단_전체_작성완료 (10학급 안).hwpx')
  assert.equal(completedName({...doc,outputBase:'양식 (9학급 안)'},{scope:'bundle'},12),'양식_반별 (12학급 안).zip')
 })
+
+test('학교 양식의 출신 반과 진급 반 기준 모두 외국어 이름의 새 번호만 바꾼다',()=>{
+ const s=sample(),g=sheet('배정표')
+ s.people[4].name='ZED'
+ s.people[0].name='ALIX'
+ s.nameNumbering={first:true}
+ for(const base of ['old','next']){
+  const {preview}=plan(s,g,{base}).jobs[0]
+  const numbers=name=>preview.find(r=>r.line[0]===name).line.slice(2,6)
+  assert.deepEqual(numbers('ZED'),[2,2,1,1])
+  assert.deepEqual(numbers('ALIX'),[1,1,1,3])
+ }
+})

@@ -138,7 +138,7 @@ export function mergeSubmissions(base,files){
   if(a&&b)merged.state.rules.push({...r,a,b})
   else removed++
  }
- if(merged.state.planSets){
+ if(merged.state.planSets||merged.state.nameNumbering?.overrides){
   const map=new Map(base.people.map(p=>[p.id,lookup(p.id)]))
   alignPlanSets(merged.state,map)
  }

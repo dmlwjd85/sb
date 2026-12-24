@@ -303,3 +303,32 @@ test('10개 출신 반의 217명 중 출신 8반 21명과 진급 8반 24명을 �
   assert.equal(to[1],s.plans[1][p.id])
  }
 })
+
+test('외국어 이름 우선 번호가 전출, 이동과 교체 후에도 출력·기본·진급·출신 양식에 일치한다',()=>{
+ const s=assigned(72),plan=s.plans[0],active=s.people.filter(p=>!p.tags.includes('out'))
+ const first=active.find(p=>!p.fixed&&!s.rules.some(r=>[r.a,r.b].includes(p.id)))
+ const second=active.find(p=>!p.fixed&&plan[p.id]!==plan[first.id]&&!s.rules.some(r=>[r.a,r.b].includes(p.id)))
+ first.name='ZED'
+ second.name='AMY'
+ s.nameNumbering={first:true}
+ s.locks=[{}]
+ const originals=structuredClone(s.plans)
+ function check(){
+  const old=collect(make(s,'old')),next=collect(make(s,'next'))
+  const sheet=read(excelFile(X,s,'result')).Sheets['전체 배정표']
+  const rows=X.utils.sheet_to_json(sheet,{header:1}).slice(1)
+  for(const p of [first,second]){
+   const c=s.plans[0][p.id],no=p===first&&c===s.plans[0][second.id]?2:1
+   assert.deepEqual(old.pupils.get(p.name).slice(6,8),[c,no])
+   assert.deepEqual(next.pupils.get(p.name).slice(1,3),[c,no])
+   assert.deepEqual(Array.from(rows.find(r=>r[5]===p.name).slice(0,2)),[c,no])
+   assert.ok(printReport(s,String(c)).includes('<td>'+no+'</td><td>'+p.name+'</td>'))
+  }
+ }
+ check()
+ assert.deepEqual(s.plans,originals)
+ s.plans[0]=editPlacement(s,first.id,plan[second.id],second.id).next
+ check()
+ s.plans[0]=editPlacement(s,first.id,plan[first.id]).next
+ check()
+})
