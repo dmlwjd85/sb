@@ -1094,6 +1094,15 @@ button.form-option:is(:hover,:focus-visible){background:#edf5ec;border-color:#46
 /* Keep the school's template editor separate from the built-in forms. */
 .template-link{width:100%;margin:8px 0 4px}
 #modal.template-editor{width:min(820px,96vw)}
+.tpl-basis{margin:0 0 13px;line-height:1.5;color:#234b3f;word-break:keep-all}
+.tpl-basis .apart{flex-wrap:wrap;gap:6px 12px}
+.tpl-basis small{display:block;font-size:13px;color:#576762}
+.tpl-basis summary{cursor:pointer;font-size:14px;font-weight:650;padding:4px 0}
+.tpl-counts{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:4px;margin-bottom:8px;font-size:13px;font-variant-numeric:tabular-nums}
+.tpl-counts span{padding:4px;background:#f2f5f1;text-align:center;border-radius:4px}
+.tpl-counts+.tpl-counts span{background:#e3f1ec}
+#tplDirection:not(:empty){font-size:14px;margin:7px 0 2px;padding:6px 10px;border-radius:6px;background:#eef6f1}
+#tplDirection.previous{color:#844719;background:#fff3df}
 #templateEditor :is(.template-file,.template-map label,.template-cols label,.template-range label){display:grid;gap:5px;min-width:0;font-size:14px}
 #templateEditor .template-file{position:relative;grid-template-columns:auto 1fr;align-items:center;gap:16px;cursor:pointer;background:#f1f6ee;border:1.5px dashed #86a68c;border-radius:10px;padding:22px;color:#234b3f;line-height:1.6;word-break:keep-all}
 #templateEditor .template-file b{font-size:16px}

@@ -262,3 +262,40 @@ test('학년 추가 항목은 엑셀 기본 양식과 입력, 상세 결과 및 
  data[1][header.indexOf('학급 임원')]='모름'
  assert.match(parseRows(sheet,s.criteria).warnings.mark,/학급 임원/)
 })
+
+test('10개 출신 반의 217명 중 출신 8반 21명과 진급 8반 24명을 구분하고 선택한 9개 반 안을 유지한다',()=>{
+ const s={...init(),k:9,people:[],active:1,plans:[{},{}]}
+ const sizes=[22,22,22,22,22,23,21,21,21,21]
+ sizes.forEach((size,index)=>{
+  for(let n=1;n<=size;n++){
+   const id=s.people.length+1
+   const prev=String(index+1),num=String(index===1&&n===22?23:n)
+   s.people.push({id,name:'가상'+id,sex:id%2?'남':'여',tags:[],grade:'5',prev,num})
+   s.plans[0][id]=(id%9)+1
+   s.plans[1][id]=id===217?6:Math.ceil(id/24)
+  }
+ })
+ const a=collect(make(s,'old')),b=collect(make(s,'next'))
+ assert.equal(a.book.SheetNames.length,10)
+ assert.equal(b.book.SheetNames.length,9)
+ assert.equal(a.pupils.size,217)
+ assert.equal(b.pupils.size,217)
+ assert.equal(a.book.Sheets['5학년 8반'].D3.v,21)
+ assert.equal(a.book.Sheets['5학년 8반'].D28?.v,undefined)
+ assert.equal(a.book.Sheets['5학년 2반'].D28?.v,undefined)
+ assert.ok(a.book.Sheets['5학년 2반'].D29.v)
+ for(const name of b.book.SheetNames){
+  const sheet=b.book.Sheets[name],count=name==='6학년 6반'?25:24
+  assert.equal(sheet.D3.v,count)
+  for(let n=1;n<=count;n++){
+   assert.equal(sheet['C'+(6+n)].v,n)
+   assert.ok(sheet['D'+(6+n)].v)
+  }
+ }
+ for(const p of s.people){
+  const from=a.pupils.get(p.name),to=b.pupils.get(p.name)
+  assert.deepEqual(from.slice(5,8),to.slice(0,3))
+  assert.deepEqual(from.slice(0,3),to.slice(5,8))
+  assert.equal(to[1],s.plans[1][p.id])
+ }
+})

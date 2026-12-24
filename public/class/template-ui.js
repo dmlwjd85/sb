@@ -5,6 +5,8 @@ import {batchOutput,completedName,defaultScope,singleOutput} from './template-ba
 import {labelProposal,withLabels} from './template-labels.js'
 import {reviewLabels} from './template-review.js'
 import {column} from './form-xlsx.js'
+import {formGroups,submissionFile} from './school-forms.js'
+import {planLabel} from './plan-sets.js'
 
 const input=(id,title,value,max=5000)=>'<label>'+title+'<input type="number" id="'+id+'" min="1" max="'+max+'" value="'+value+'"></label>'
 const check=(id,label)=>'<label class="row"><input type="checkbox" id="'+id+'">'+label+'</label>'
@@ -15,7 +17,15 @@ export function templateDialog({s,year,grade,nextGrade,config,auth,shared,dialog
  const action='fillTemplate'
  const library=templateStorage(config,auth)
  const school=esc(config.displayName||config.profile?.name||config.name||'우리 학교')
+ const {old,next}=formGroups(s)
+ const basis=base=>base==='old'?'출신 '+old.length+'개 반':'진급 '+next.length+'개 반'
  const body='<div id="templateEditor">'+
+  '<section class="tpl-basis"><div class="apart"><div><small>선택한 배정안 · '+esc(planLabel(s))+' · '+s.people.length+'명</small>'+
+  '<b id="tplBasis"></b></div>'+btn('nextRoster',basis('next')+' 기본 엑셀 받기','download','soft','id="tplNextRoster"')+'</div>'+
+  '<div id="tplDirection" role="status"></div><details><summary>반별 인원 확인 · 전출 예정 포함</summary>'+
+  '<div class="tpl-counts">'+old.map(v=>'<span>출신 '+v.room+'반 <b>'+v.people.length+'명</b></span>').join('')+'</div>'+
+  '<div class="tpl-counts">'+next.map((v,i)=>'<span>진급 '+(i+1)+'반 <b>'+v.length+'명</b></span>').join('')+'</div></details>'+
+  '<small>기본 엑셀의 지도 참고사항에는 전출 예정만 표시합니다.</small></section>'+
   '<label class="template-file" id="tplDrop"><span class="tpl-pick">파일 선택</span>'+
   '<span><b>클릭해서 빈 양식을 선택하거나 여기에 끌어다 놓으세요</b>'+
   '<small>엑셀 XLSX·XLS / 한글 HWPX·HWP 5.0 · 여러 파일 선택 가능 · 파일당 20MB</small></span>'+
@@ -61,6 +71,25 @@ export function templateDialog({s,year,grade,nextGrade,config,auth,shared,dialog
   header:num('tplHeader'),first:num('tplFirst'),end:num('tplEnd'),slots:$('tplSlots').checked,
   notes:$('tplNotes').checked,traits:$('tplTraits').checked,keys:Array.from($('tplMap').querySelectorAll('select'),el=>el.value)
  })
+ function showBasis(o){
+  $('tplBasis').textContent='출신 '+(o?.grade||grade)+'학년 '+old.length+'개 반 → 진급 '+(o?.nextGrade||nextGrade)+'학년 '+next.length+'개 반'
+  const hint=$('tplDirection')
+  hint.classList.toggle('previous',o?.base==='old')
+  hint.textContent=!o?'':o.base==='old'?'이 양식은 '+basis('old')+' 기준입니다. 진급 반별 명단은 위의 ‘'+basis('next')+' 기본 엑셀 받기’를 누르세요.'+
+   (o.slots?' 기존 번호에 맞춰 사용하지 않는 번호는 빈칸으로 둡니다.':''):'이 양식은 '+basis('next')+' 기준입니다.'
+ }
+ showBasis()
+ root.saveNext=async()=>{
+  if(!loaded()||scanning)return
+  const prefix=showWarning()
+  if(prefix===null)return
+  const info=$('tplYear')?options():{year,grade,nextGrade}
+  const X=await openExcel()
+  if(!loaded())return
+  const {filename,bytes}=submissionFile(X,s,{kind:'next',year:info.year,grade:info.grade,nextGrade:info.nextGrade})
+  download(bytes,prefix+filename,mime.xlsx)
+  $('templateResult').textContent='다운로드 · '+prefix+filename
+ }
  function preview(){
   valid=null;button.disabled=true
   $('templateResult').textContent=''
@@ -70,6 +99,7 @@ export function templateDialog({s,year,grade,nextGrade,config,auth,shared,dialog
   saveHint()
   try{
    const o=options()
+   showBasis(o)
    if(o.keys.length!==num('tplWidth'))throw Error('열 수를 확인하세요.')
    if(!o.scope)throw Error('현재 학급 구성에 맞게 작성 범위를 다시 선택하세요.')
    const plan=prepare(s,doc,g,o)
@@ -89,7 +119,7 @@ export function templateDialog({s,year,grade,nextGrade,config,auth,shared,dialog
    }
    valid={plan,o,labels:labelProposal(doc,plan,o)}
    button.disabled=!!changed
-   button.textContent=o.scope==='bundle'?'반별 ZIP 받기':'작성한 '+doc.ext.toUpperCase()+' 받기'
+   button.textContent=(o.base==='old'?'출신':'진급')+' 반 기준 '+(o.scope==='bundle'?'ZIP':doc.ext.toUpperCase())+' 받기'
   }catch(e){$('templateResult').textContent=e.message}
   track()
  }
@@ -185,6 +215,7 @@ export function templateDialog({s,year,grade,nextGrade,config,auth,shared,dialog
   return {sheet:num('tplGrid'),base,scope,header,first,end,slots,keys}
  }
  function resetEditor(){
+  showBasis()
   valid=doc=g=source=active=null
   button.disabled=true
   button.textContent='작성한 파일 받기'
@@ -280,7 +311,7 @@ export function templateDialog({s,year,grade,nextGrade,config,auth,shared,dialog
   current.title=$('tplTitle').value
   current.confirmed=$('tplOverwrite').checked
   current.ready=!!valid&&!button.disabled
-  current.status=current.ready?(valid.o.scope==='bundle'?'반별 파일':valid.o.scope==='auto'?'시트별':valid.o.scope==='all'?'전체':valid.o.scope+'반')+' · '+valid.plan.count+'명 작성 가능':
+  current.status=current.ready?basis(valid.o.base)+' 기준 · '+(valid.o.scope==='bundle'?'반별 파일':valid.o.scope==='auto'?'시트별':valid.o.scope==='all'?'전체':valid.o.scope+'반')+' · '+valid.plan.count+'명 작성 가능':
    valid?'기존 값 덮어쓰기 확인 필요':$('templateResult').textContent
   if(current.ready&&current.labels.changes.length)current.status+=' · 표기 확인 '+current.labels.changes.length+'건'
   if(!scanning)drawQueue()
@@ -332,6 +363,7 @@ export function templateDialog({s,year,grade,nextGrade,config,auth,shared,dialog
   if(scanning||!loaded())return
   scanning=true
   inputFile.disabled=true
+  $('tplNextRoster').disabled=true
   $('error').hidden=true
   root.classList.add('scanning')
   button.inert=true
@@ -347,6 +379,7 @@ export function templateDialog({s,year,grade,nextGrade,config,auth,shared,dialog
     root.classList.remove('scanning')
     $('tplProgress').textContent=''
     inputFile.disabled=false
+    $('tplNextRoster').disabled=false
     button.inert=false
     $('templateBody').inert=false
     $('tplQueue').inert=false

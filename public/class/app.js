@@ -191,14 +191,14 @@ const teacherActions=new Set(('rosterExcel leave tab load draft otherDevice forg
 const schoolActions=new Set(['lookup','searchSchools','chooseSchool','pickSearchRoom','searchHead','unlockSearch','continueGuide','newSchool','registerSchool','joinSchool','goSchool','staffAddress','anotherSchool','retrySchool'])
 const homeActions=new Set(['firstGuide','forgetCleared','startRoom','newRoom','openCloudRoom','enterHead','checkPin','cancel'])
 const exerciseActions=new Set(('practiceTeacher practiceHead practiceAgain practiceReceive practiceFit practiceSize').split(' '))
-const practiceDenied=new Set(('rosterExcel quickExcel backupWork join combine backupRoom downloadRoom unlockRoom excel load paste pasted import template save sharedAddress copySchool resetClass issueTemporary refresh renew renewAccess acceptRooms enterHead checkPin pinSettings startRoom newRoom storedRoom openCloudRoom changeClassPin rotateClass sendRoom reset export xlsx saveForm customTemplate fillTemplate fillBatch saveTemplate loadTemplate refreshTemplates deleteTemplate statsExcel demo example cleanup purgeNext purgeConfirm purgeGrade forgetHead forgetCleared').split(' '))
+const practiceDenied=new Set(('rosterExcel quickExcel backupWork join combine backupRoom downloadRoom unlockRoom excel load paste pasted import template save sharedAddress copySchool resetClass issueTemporary refresh renew renewAccess acceptRooms enterHead checkPin pinSettings startRoom newRoom storedRoom openCloudRoom changeClassPin rotateClass sendRoom reset export xlsx saveForm customTemplate nextRoster fillTemplate fillBatch saveTemplate loadTemplate refreshTemplates deleteTemplate statsExcel demo example cleanup purgeNext purgeConfirm purgeGrade forgetHead forgetCleared').split(' '))
 function canUse(act){
  if(schoolError)return ['anotherSchool','retrySchool'].includes(act)
  if(act==='exportInfo')return practice&&head()
  if(['createPlan','askDeletePlan','deletePlan','otherPlan','plan'].includes(act))return head()
  if(act==='comparePlans')return head()&&savedCounts(s).length>0
  if(act==='schoolForms')return head()&&!!plan()
- if(['customTemplate','fillTemplate','fillBatch','saveTemplate','loadTemplate','refreshTemplates','deleteTemplate'].includes(act))return !practice&&head()&&!!headAuth&&!!plan()
+ if(['customTemplate','nextRoster','fillTemplate','fillBatch','saveTemplate','loadTemplate','refreshTemplates','deleteTemplate'].includes(act))return !practice&&head()&&!!headAuth&&!!plan()
  if(['headSync','keepHead','takeHead','cleanup','purgeNext','purgeConfirm','purgeGrade','forgetHead'].includes(act))return !practice&&head()
  if(act==='saveProfile')return !practice&&(head()||!!onboarding)
  if(['configureCriteria','configureTraits','saveCriteria'].includes(act))return head()
@@ -1501,7 +1501,7 @@ function schoolForms(){
  const choice=(i,label,hint)=>'<button type="button" class="form-option" data-act="saveForm:'+i+'" '+(practice?'disabled':'')+'><span><b>'+label+'</b><small>'+hint+'</small></span>'+icon('download')+'</button>'
  const line='<div class="form-meta"><label>진급 학년도<input type="number" id="formYear" min="2000" max="2199" value="'+year+'"></label>'+
   '<label>기존 학년<select id="formGrade">'+grades(grade)+'</select></label><label>진급 학년<select id="nextGrade">'+grades(grade===6?1:grade+1)+'</select></label></div>'
- const list='<div class="form-list">'+choice(0,'이전 반 기준','기존 번호순 · 진급 반과 새 번호')+choice(1,'진급 반 기준','새 번호순 · 출신 반과 기존 번호')+
+ const list='<div class="form-list">'+choice(1,'진급 반 기준','새 번호순 · 출신 반과 기존 번호')+choice(0,'이전 반 기준','기존 번호순 · 진급 반과 새 번호')+
   choice(2,'반별 배정표',s.k+'개 반을 가로로 나란히')+choice(3,'학생 명렬표','기존 반 · 성명 · 성별')+'</div>'+
   '<label class="form-roster">명렬표 출력 범위<select id="formRoom">'+opt('','전체 · 반별 시트','')+rooms.map(c=>opt(c,c+'반')).join('')+'</select></label>'
  const privacy='<div class="form-privacy"><b>지도 참고사항</b><span>전출 예정 '+count+'명은 빨간 글씨로 표시합니다.</span>'+
@@ -1512,17 +1512,17 @@ function schoolForms(){
   list+customButton()+'<p class="hint" id="formStatus" role="status"></p>',btn(practice?'exportInfo':'export','일반 엑셀로 돌아가기','','text')+btn('cancel','닫기'),'school-forms')
  const update=()=>{
   const y=Number($('#formYear').value)
-  const titles=$$('.form-option b')
-  titles[0].textContent=(y>2000?y-1+'년 ':'')+'이전 반 기준'
-  titles[1].textContent=(y>=2000?y+'년 ':'')+'진급 반 기준'
+  $('[data-act="saveForm:1"] b').textContent=(y>=2000?y+'년 ':'')+'진급 반 기준 · '+$('#nextGrade').value+'학년 '+s.k+'개 반'
+  $('[data-act="saveForm:0"] b').textContent=(y>2000?y-1+'년 ':'')+'이전 반 기준 · '+$('#formGrade').value+'학년 '+rooms.length+'개 반'
   $('#formStatus').textContent=''
  }
- $('#formGrade').onchange=()=>{$('#nextGrade').value=+$('#formGrade').value%6+1}
+ $('#formGrade').onchange=()=>{$('#nextGrade').value=+$('#formGrade').value%6+1;update()}
+ $('#nextGrade').onchange=update
  $('#formYear').oninput=update
  update()
 }
-function submissionWarning(){
- const issues=inspectResult(s,plan()).issues,pending=s.source&&pendingRooms().length
+function submissionWarning(snapshot=s){
+ const issues=inspectResult(snapshot,snapshot.plans[snapshot.active]).issues,pending=snapshot.source&&inbox.items.some(item=>snapshot.submissions?.[keyFor(item.room)]!==item.revision)
  if(!issues.length&&!pending)return ''
  return confirm((pending?'최신 저장본이 반영되지 않은 반이 있습니다. ':'')+(issues.length?'배정 조건 경고가 '+issues.length+'건 있습니다. ':'')+'현재 안을 검토용으로 저장할까요?')?'검토용_':null
 }
@@ -1543,11 +1543,12 @@ async function customTemplate(files){
  const year=Number($('#formYear')?.value)||Number(s.source?.year||scope.year)+1
  const grade=Number($('#formGrade')?.value)||parseInt(s.people.find(p=>p.grade)?.grade)||Number(scope.grade)||5
  const nextGrade=Number($('#nextGrade')?.value)||grade%6+1
- const token=session
+ // Keep the chosen plan, its numbering and the preview together for the whole batch.
+ const token=session,snapshot=structuredClone(s)
  try{
   const {templateDialog}=await import('./template-ui.js')
   if(token!==session||source!==templateTarget())return
-  templateDialog({s,year,grade,nextGrade,config:firebase,auth:headAuth,shared:sharedPc(),dialog,btn,opt,esc,openExcel,showWarning:submissionWarning,download:downloadForm})
+  templateDialog({s:snapshot,year,grade,nextGrade,config:firebase,auth:headAuth,shared:sharedPc(),dialog,btn,opt,esc,openExcel,showWarning:()=>submissionWarning(snapshot),download:downloadForm})
   if(files)await $('#templateEditor').pickFiles(files)
  }catch(e){
   if(token===session)message('학교 양식 화면을 열지 못했습니다. 연결 상태를 확인한 뒤 다시 시도하세요.')
@@ -1558,13 +1559,13 @@ function saveForm(i){
  return lockTask('saveForm:'+i,async()=>{
   const opts={kind:formKinds[i],year:$('#formYear').value,grade:$('#formGrade').value,nextGrade:$('#nextGrade').value,
    notes:$('#formNotes').checked,traits:$('#formTraits').checked,room:$('#formRoom').value}
-  const status=$('#formStatus'),token=session
+  const status=$('#formStatus'),token=session,snapshot=structuredClone(s)
   status.textContent=''
   const prefix=submissionWarning()
   if(prefix===null)return
   const [X,{submissionFile}]=await Promise.all([openExcel(),import('./school-forms.js')])
   if(!status.isConnected||token!==session||!modal.open)return
-  const {filename,bytes}=submissionFile(X,s,opts)
+  const {filename,bytes}=submissionFile(X,snapshot,opts)
   downloadForm(bytes,prefix+filename,excelMime)
   status.textContent='다운로드 · '+prefix+filename
  })
@@ -3156,7 +3157,8 @@ const acts={
  focus:c=>{focusClass=focusClass===c?0:c;results();window.scrollTo(0,0)},
  plan:i=>changeK(s.k,i),otherPlan:key=>changeK(Math.floor(key/10),key%10),askDeletePlan,deletePlan,createPlan,
  print:printPlan,doPrint:()=>output($('#printType').value),statsPrint:()=>output('stats'),statsExcel:()=>workbook('stats'),export:exportDialog,exportInfo:exportDialog,
- customTemplate:()=>customTemplate(),fillTemplate:()=>lockTask('fillTemplate',()=>$('#templateEditor')?.save()),
+ customTemplate:()=>customTemplate(),nextRoster:()=>lockTask('nextRoster',()=>$('#templateEditor')?.saveNext()),
+ fillTemplate:()=>lockTask('fillTemplate',()=>$('#templateEditor')?.save()),
  fillBatch:async()=>{
   const editor=$('#templateEditor')
   if(!editor||modal.dataset.busy)return
