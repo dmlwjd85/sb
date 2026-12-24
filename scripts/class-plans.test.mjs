@@ -286,3 +286,18 @@ test('사용자 추가 항목은 안별 분산 선택을 기억하고 부장님 
  next.balance.omitAxes=['unknown']
  assert.throws(()=>validate(next))
 })
+
+test('외국어 이름 번호 설정은 학년 안의 9·10학급 안에 공통 적용하고 배정과 고정은 유지한다',()=>{
+ const source=legacy(),copy=structuredClone(source)
+ const ten=additionalPlan(source,10,captureSettings(source))
+ ten.nameNumbering={first:true,overrides:{1:true,2:false}}
+ const nine=restore(changeCount(restore(ten),9))
+ assert.deepEqual(nine.plans,copy.plans)
+ assert.deepEqual(nine.locks,copy.locks)
+ assert.deepEqual(nine.nameNumbering,ten.nameNumbering)
+ assert.deepEqual(changeCount(nine,10).plans,ten.plans)
+ assert.deepEqual(source,copy)
+ for(const value of [{first:1},{first:true,overrides:{1:'yes'}},{first:true,overrides:{302:true}}]){
+  assert.throws(()=>validate({...nine,nameNumbering:value}))
+ }
+})

@@ -483,17 +483,26 @@ export function numbered(group,_balance,compare){
 
 export const originalOrder=(a,b)=>a.prev.localeCompare(b.prev,'ko',{numeric:true})||a.num.localeCompare(b.num,'ko',{numeric:true})||a.name.localeCompare(b.name,'ko')
 
-// A pin fixes the assigned class, never the new number. Legacy seat maps
-// remain readable but cannot override the Korean name order after a swap.
+// Numbering is a grade-level display and export preference. Only the letters
+// in the name suggest a default. Tags, nationality and allocation play no role.
+const otherLetter=/(?!\p{Script_Extensions=Hangul})\p{Letter}/u
+export const foreignScript=name=>otherLetter.test(name)
+export const priorityName=(settings,p)=>settings?.overrides?.[p.id]??foreignScript(p.name)
+
+// A pin fixes the assigned class, never the new number.
 const byName=new Intl.Collator('ko',{numeric:true})
 const nameOrder=(a,b)=>byName.compare(a.name,b.name)||originalOrder(a,b)||byName.compare(a.id,b.id)
 export function rosterNumbers(state,group){
- return numbered(group,state.balance,nameOrder)
+ const settings=state.nameNumbering
+ if(!settings?.first)return numbered(group,state.balance,nameOrder)
+ const first=new Set(group.filter(p=>!departing(p)&&priorityName(settings,p)))
+ return numbered(group,state.balance,(a,b)=>Number(first.has(b))-Number(first.has(a))||nameOrder(a,b))
 }
 
 // Changing the visible sort must never alter the assigned numbers.
 export function boardRows(state,group,mode='number'){
  const list=rosterNumbers(state,group)
+ if(mode==='name'&&state.nameNumbering?.first)return list.sort(({p:a},{p:b})=>departuresLast(a,b)||nameOrder(a,b))
  if(mode!=='prev')return list
  return list.sort(({p:a},{p:b})=>departuresLast(a,b)||originalOrder(a,b))
 }

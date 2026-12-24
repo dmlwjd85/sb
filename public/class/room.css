@@ -1405,3 +1405,27 @@ dialog.comparison{width:min(1220px,97vw);max-height:96dvh;max-width:98vw;backgro
  .batch tr .grade-mark button{height:auto;min-height:43px}
  .batch tr .grade-mark button:after,.batch td.grade-mark:before{overflow-wrap:anywhere;white-space:normal}
 }
+
+/* Grade-wide numbering. Keep the compact board controls reachable on phones. */
+#modal.number-choices{width:min(570px,96vw)}
+.number-choices .dbody{line-height:1.55;word-break:keep-all}
+.number-modes,.number-search{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.number-modes label,#numberList label{display:flex;align-items:center;gap:9px;padding:12px;border-radius:9px;border:1px solid #d4ddd4;cursor:pointer}
+.number-modes label:has(:checked),#numberList label:has(:checked){border-color:#66977c;background:#edf6ef;color:#194f3d}
+.number-modes input{width:17px;height:17px;min-height:0;accent-color:#245344;margin:0;flex:none}
+.number-choices small{display:block;font-size:13px;font-weight:450;line-height:1.45;color:#52635b}
+#nameSelection{font-size:14px}
+#nameSelection[hidden]{display:none}
+.number-search{grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px}
+.number-search label{white-space:nowrap}
+#numberList{display:grid;gap:4px;max-height:31dvh;overflow:auto;overscroll-behavior:contain}
+#numberList label{padding:6px 10px;overflow-wrap:anywhere}
+#numberList strong{margin-left:auto;text-align:right;font-variant-numeric:tabular-nums;flex:none}
+#numberList label:has(:disabled){background:#f4f4f2;color:#696965;cursor:default;border-color:#d4ddd4}
+#numberList .hint{margin:0;padding:10px;border-radius:7px;background:#f4f6f0}
+.number-choices .hint{margin-bottom:0}
+@media(max-width:540px){
+ .number-modes{grid-template-columns:1fr}
+ .number-modes label{padding:8px 10px}
+ .matrix-options{flex-wrap:wrap}
+}
