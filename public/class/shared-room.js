@@ -12,7 +12,7 @@ const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
 const index=rows=>new Map(rows.map(p=>[p.id,p]))
 const pair=r=>Math.min(r.a,r.b)+'/'+Math.max(r.a,r.b)
 const pairs=rules=>new Map(rules.map(r=>[pair(r),r]))
-const fields={name:'이름',num:'번호',sex:'성별',past:'이전 반',note:'메모',score:'점수',rank:'순위',fixed:'지정 반',tags:'특성',marks:'분류 항목',apartRefs:'분리',togetherRefs:'함께'}
+const fields={name:'이름',num:'번호',sex:'성별',past:'이전 반',note:'메모',score:'점수',rank:'순위',numberFirst:'새 번호 순서',fixed:'지정 반',tags:'특성',marks:'분류 항목',apartRefs:'분리',togetherRefs:'함께'}
 const keys=Object.keys(fields)
 const val=(p,k)=>p?.[k]??(k==='marks'?{}:k.endsWith('Refs')||k==='tags'?[]:null)
 const cleanPerson=(p,room,id)=>({id,grade:room.grade,prev:room.prev,...Object.fromEntries(keys.map(k=>[k,val(p,k)]))})
@@ -76,6 +76,7 @@ export function applyDelta(latest,delta,room){
     }
     existing.tags=[...tags]
    }
+   if(!existing.tags.includes('multi'))delete existing.numberFirst
   }
  }
  out.people=[...people.values()]
@@ -107,6 +108,7 @@ export function alignDraft(source,before,after,room){
    const prev=r.fields.name?.[0]?.trim()?old.get(p.id):null
    seen.add(p.id)
    r.uid=p.id
+   r.numberFirst=p.numberFirst??null
    r.marks=p.marks
    r.tags=p.tags;r.sex=p.sex;r.refs=p.apartRefs||[];r.withRefs=p.togetherRefs||[]
    for(const k of ['name','num','past','note','score','fixed']){
@@ -133,6 +135,7 @@ export function alignDraft(source,before,after,room){
    const v=editor.values
    for(const k of ['name','num','sex','note','past','score','fixed'])if(val(old.get(id),k)!==val(p,k))
     v[k==='fixed'?k:'f-'+k]=String(p[k]??'')
+   editor.numberFirst=p.numberFirst??null
    editor.flags=p.tags
    for(const key of Object.keys(v))if(key.startsWith('mark-'))v[key]=String(p.marks?.[key.slice(5)]||'')
    editor.refs=p.apartRefs||[]

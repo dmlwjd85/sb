@@ -332,3 +332,22 @@ test('외국어 이름 우선 번호가 전출, 이동과 교체 후에도 출�
  s.plans[0]=editPlacement(s,first.id,plan[first.id]).next
  check()
 })
+
+test('다문화 학생의 한글 이름에 대한 담임 요청과 부장 변경이 제출용 두 양식과 엑셀·인쇄에 함께 반영된다',()=>{
+ const s=assigned(72),plan=s.plans[0]
+ const group=s.people.filter(p=>plan[p.id]===1&&!p.tags.includes('out'))
+ s.locks=[{}]
+ const target=group.at(-1)
+ Object.assign(target,{name:'힣가상학생',tags:['multi'],numberFirst:true})
+ const original=structuredClone(s.plans)
+ for(const [overrides,no] of [[{},1],[{[target.id]:false},group.length]]){
+  s.nameNumbering={first:true,overrides}
+  assert.deepEqual(collect(make(s,'old')).pupils.get(target.name).slice(6,8),[1,no])
+  assert.deepEqual(collect(make(s,'next')).pupils.get(target.name).slice(1,3),[1,no])
+  const sheet=read(excelFile(X,s,'result')).Sheets['전체 배정표']
+  const row=X.utils.sheet_to_json(sheet,{header:1}).find(r=>r[5]===target.name)
+  assert.equal(row[1],no)
+  assert.ok(printReport(s,'1').includes('<td>'+no+'</td><td>'+target.name+'</td>'))
+  assert.deepEqual(s.plans,original)
+ }
+})

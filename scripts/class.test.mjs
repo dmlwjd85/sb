@@ -1636,3 +1636,47 @@ test('담임 반 재수합 시 수동 번호 선택은 일치한 학생만 따�
  assert.notEqual(p.id,1)
  assert.deepEqual(state.nameNumbering.overrides,{[p.id]:true,23:false})
 })
+
+test('한글로 적은 이름도 담임의 명시적인 응답을 사용하고, 부장 선택과 전출 처리가 우선한다',()=>{
+ const s={balance:{ignoreOut:true},people:['가상가','가상하','가상다','가상나','가상라','가상A'].map((name,i)=>({
+  id:i+1,name,num:String(i+1),prev:'1',tags:i===4?['multi','out']:['multi'],numberFirst:[undefined,true,true,false,true,false][i]
+ }))}
+ const order=()=>rosterNumbers(s,s.people).map(({p})=>p.id)
+ const normal=order()
+ s.nameNumbering={first:true}
+ assert.deepEqual(order(),[3,2,1,4,6,5])
+ s.nameNumbering.overrides={2:false,4:true,5:true}
+ assert.deepEqual(order(),[4,3,1,2,6,5])
+ s.nameNumbering.first=false
+ assert.deepEqual(order(),normal)
+ s.nameNumbering={first:true}
+ s.people[2].tags=[]
+ assert.equal(order()[0],2)
+ s.criteria={traits:['out']}
+ assert.deepEqual(order(),[6,1,4,3,2,5])
+})
+
+test('빠른 입력·학생 수정의 새 번호 응답이 중간 저장, 수합, 다시 읽기와 해제를 거친다',()=>{
+ const {first,grade}=syncRooms()
+ const editor={kind:'grid',rules:[],rows:first.people.map(p=>({uid:p.id,fields:{name:[p.name],num:[p.num]},tags:['multi'],numberFirst:p.id===3?null:p.id===2}))}
+ const next=draftRoster({state:first,editor}).state
+ assert.deepEqual(next.people.map(p=>p.numberFirst),[false,true,null])
+ const delta=roomDelta(first,next)
+ assert.match(delta.summary,/새 번호 순서/)
+ const saved=applyDelta(first,delta,first.room)
+ const restored=alignDraft({state:first,editor},first,saved,first.room)
+ assert.deepEqual(draftRoster(restored).state.people.map(p=>p.numberFirst),[false,true,null])
+ const changes=state=>[{room:first.room,state,revision:'next'}]
+ const merged=reconcileGrade(grade,changes(saved))
+ const target=merged.people[1]
+ merged.nameNumbering={first:true,overrides:{[target.id]:false}}
+ assert.deepEqual(projectRoom(merged,first.room).people.map(p=>p.numberFirst),[false,true,null])
+ const record={kind:'record',id:2,values:{'f-name':target.name,'f-num':'2'},flags:['multi'],numberFirst:false}
+ const revised=draftRoster({state:saved,editor:record}).state
+ assert.equal(revised.people[1].numberFirst,false)
+ const updated=reconcileGrade(merged,changes(revised))
+ assert.deepEqual(updated.nameNumbering,merged.nameNumbering)
+ assert.equal(updated.people[1].numberFirst,false)
+ record.flags=[]
+ assert.equal(draftRoster({state:saved,editor:record}).state.people[1].numberFirst,undefined)
+})

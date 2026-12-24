@@ -47,6 +47,8 @@ export function draftRoster({state,editor,fields}){
     if(old.has(r.uid)||r.sex||r.tags.length||Object.keys(r.marks||{}).length||Object.entries(values).some(([k,v])=>k!=='num'&&clean(v)))notes.add('이름 없는 줄 제외')
     continue
    }
+   if(!p.tags.includes('multi'))delete p.numberFirst
+   else if(r.numberFirst!==undefined)p.numberFirst=r.numberFirst
    if(r.marks)p.marks=mergeMarks({},r.marks)
    p.togetherRefs=r.withRefs||[]
    work.people.push(p)
@@ -78,6 +80,8 @@ export function draftRoster({state,editor,fields}){
   const v=Object.fromEntries(Object.entries(editor.values).map(([k,value])=>[k.replace(/^f-/,''),value]))
   const p=read(editor.id||++serial,v,editor.flags,old.get(editor.id)?.apartRefs)
   if(p){
+   if(!p.tags.includes('multi'))delete p.numberFirst
+   else if(editor.numberFirst!==undefined)p.numberFirst=editor.numberFirst
    const patch=Object.fromEntries(Object.entries(editor.values).filter(([key])=>key.startsWith('mark-')).map(([key,v])=>[key.slice(5),+v]))
    if(Object.keys(patch).length)p.marks=mergeMarks(p.marks,patch)
    if(editor.id)work.people=work.people.map(other=>other.id===p.id?p:other)

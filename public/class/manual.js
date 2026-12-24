@@ -1,3 +1,4 @@
+import {answerLabel,askNumbers} from './number-request.js'
 import {markColumns,markPatch,paintMarks,rowMarks,traitPages} from './grid-marks.js'
 import {inputTraits,editTags} from './traits.js'
 import {peerGrid} from './peer-grid.js'
@@ -204,6 +205,12 @@ export function manualUI({practice=false,received=()=>[],gradeDuplicate=()=>fals
    '<div class="grid-layout"><div class="grid-scroll"><table class="batch"><thead><tr><th>번호</th><th>이름</th><th>성별</th>'+extra+'<th class="score-col">점수</th><th class="past-col" title="5학년 때 반">'+caption('5학년 반','5학년')+'</th>'+traitHeads()+marks.headers+'<th>메모</th></tr></thead><tbody id="gridBody">'+existing.map((p,i)=>gridRow(i+1,p)).join('')+'</tbody></table></div><aside id="peerPicker"></aside></div>',
    '<div class="row grid-help">'+btn('lines','5줄 추가','plus','text')+'<span>Enter ↓　Shift + Enter ↑　Tab →　·　성별 칸에서 1 남 / 2 여</span></div>'+finish('applyGrid','명단 적용'),'wide grid-dialog')
   addLines(Math.max(0,24-existing.length))
+  existing.forEach((p,i)=>{grid().rows[i].numberFirst=p.numberFirst??null})
+  if(isTeacher()&&columns.some(([key])=>key==='multi')){
+   $('.grid-help button').insertAdjacentHTML('afterend','<button id="gridNumbers" type="button" class="soft">새 번호 확인</button>')
+   $('#gridNumbers').onclick=()=>askRows(checkedRows())
+   paintNumbers()
+  }
   grid().page=traitPages(grid().closest('table'),$('.grid-dialog .batch-top'),columns.length+marks.count)
   if(room){
    $('.grid-dialog').classList.add('with-peers')
@@ -314,6 +321,31 @@ export function manualUI({practice=false,received=()=>[],gradeDuplicate=()=>fals
   preview()
   source.focus()
  }
+ const checkedRows=()=>$$('#gridBody [data-trait=multi][aria-pressed=true]').map(el=>el.closest('tr'))
+ function paintNumbers(){
+  const button=$('#gridNumbers')
+  if(!button)return
+  const rows=checkedRows()
+  button.hidden=!rows.length
+  const pending=rows.filter(r=>r.numberFirst==null).length
+  button.textContent='새 번호 확인'+(pending?' · 미확인 '+pending+'명':'')
+  for(const r of rows){
+   const b=r.querySelector('[data-trait=multi]')
+   b.dataset.choice=r.numberFirst==null?'pending':r.numberFirst?'first':'normal'
+   b.title='다문화 · 새 번호 '+answerLabel(r.numberFirst)
+   b.setAttribute('aria-label',cell(r,'num').value+'번 '+b.title)
+  }
+ }
+ function askRows(rows){
+  if(!isTeacher()||!rows.length)return
+  askNumbers(rows.map(row=>({num:cell(row,'num').value,name:cell(row,'name').value,numberFirst:row.numberFirst})),esc,answers=>{
+   if(!rows[0].isConnected)return
+   rows.forEach((row,i)=>{row.numberFirst=answers[i]})
+   edited()
+   paintNumbers()
+   rows[0].dispatchEvent(new Event('change',{bubbles:true}))
+  })
+ }
  function pasteGrid(text,el,prepared){
   const top=el.id==='batchNames'
   const room=getState().room||{grade:$('#batchGrade').value,prev:$('#batchRoom').value}
@@ -339,7 +371,7 @@ export function manualUI({practice=false,received=()=>[],gradeDuplicate=()=>fals
    })
   })&&!confirm((start+1)+'~'+end+'번째 줄의 입력한 값이 바뀝니다. 붙여넣을까요?'))return false
   if(end>rows.length)addLines(end-rows.length)
-  const target=$$('#gridBody tr').slice(start,end)
+  const target=$$('#gridBody tr').slice(start,end),newChoices=[]
   entries.forEach((p,i)=>{
    const row=target[i]
    for(const [k,v] of Object.entries(p)){
@@ -347,6 +379,7 @@ export function manualUI({practice=false,received=()=>[],gradeDuplicate=()=>fals
      for(const b of row.querySelectorAll('[data-sex]'))b.setAttribute('aria-pressed',b.dataset.sex===v)
     }else if(k==='marks')paintMarks(row,v)
     else if(k==='tags'){
+     if(v.includes('multi')&&row.querySelector('[data-trait=multi][aria-pressed=false]'))newChoices.push(row)
      for(const tag of v)toggleTrait(row.querySelector('[data-trait='+tag+']'),true)
     }else if(k==='apart'||k==='together'){
      if(!v)continue
@@ -362,6 +395,10 @@ export function manualUI({practice=false,received=()=>[],gradeDuplicate=()=>fals
   edited()
   $('#error').hidden=true
   counts()
+  if(isTeacher()&&newChoices.length){
+   paintNumbers()
+   askRows(newChoices)
+  }
   if(peers()){
    const error=peers().flush()
    if(error){peers().mode(true,error);message(error.title);return true}
@@ -393,7 +430,7 @@ export function manualUI({practice=false,received=()=>[],gradeDuplicate=()=>fals
  })
  function applyGrid(){
   try{
-   if(!fillNames())return
+   if(!fillNames()||$('#numberRequest[open]'))return
    const state=getState()
    const room=state.room||{grade:$('#batchGrade').value,prev:$('#batchRoom').value}
    if(!state.room&&(!room.grade||!room.prev||!$('#batchGrade').checkValidity()||!$('#batchRoom').checkValidity()))throw Error('학년과 기존 반을 확인해 주세요.')
@@ -420,7 +457,11 @@ export function manualUI({practice=false,received=()=>[],gradeDuplicate=()=>fals
     const destination=fixed.replace(/반$/,'')
     if(fixed&&(!/^\d+$/.test(destination)||+destination>state.k))check('fixed','지정 반은 1~'+state.k+'반 중에서 입력하세요.')
     if(score&&scoreOf(score)===null)check('score','점수를 숫자로 입력하세요.')
+    const answer=row.numberFirst
     people.push({...old.get(id),...rowMarks(row,old.get(id)?.marks),...room,...(state.room?{apartRefs:peers().refs(Number(row.dataset.uid)),togetherRefs:peers().refs(Number(row.dataset.uid),true)}:{}),fixed:+destination,tags:editTags(state.criteria,row.savedTraits||old.get(id)?.tags,selected),id:state.room?Number(row.dataset.uid):0,name,sex,num,score:scoreOf(score),past:fifthRoom(room)||past,note})
+    const student=people.at(-1)
+    if(student.tags.includes('multi')&&typeof answer==='boolean')student.numberFirst=answer
+    else delete student.numberFirst
    }
    if(!people.length)throw Error('이름을 한 명 이상 입력하세요.')
    if(people.length+(state.room?0:state.people.length)>3000)throw Error('한 작업당 3,000명까지 가능합니다.')
@@ -432,7 +473,22 @@ export function manualUI({practice=false,received=()=>[],gradeDuplicate=()=>fals
  }
  document.addEventListener('click',e=>{
   const trait=e.target.closest('#gridBody [data-trait],#gridBody button[data-mark]')
-  if(trait){focusButton(trait);edited();return toggleTrait(trait,trait.getAttribute('aria-pressed')!=='true')}
+  if(trait){
+   focusButton(trait);edited()
+   const on=trait.getAttribute('aria-pressed')!=='true'
+   toggleTrait(trait,on)
+   if(trait.dataset.trait==='multi'){
+    const row=trait.closest('tr')
+    if(!on){
+     row.numberFirst=null
+     trait.title='다문화'
+     trait.setAttribute('aria-label',cell(row,'num').value+'번 다문화')
+    }
+    paintNumbers()
+    if(on)askRows([row])
+   }
+   return
+  }
   const el=e.target.closest('#gridBody [data-sex]')
   if(!el)return
   edited()
@@ -517,7 +573,7 @@ export function manualUI({practice=false,received=()=>[],gradeDuplicate=()=>fals
   return {kind:'grid',names:$('#nameSource')?.value,namesOpen:$('.grid-dialog').classList.contains('names-open'),
    batch:$('#batchNames').value,scores:$('.grid-dialog').classList.contains('with-scores'),rules:peers().rules(),
    rows:[...grid().rows].map(r=>({
-    uid:Number(r.dataset.uid),fields:Object.fromEntries([...r.querySelectorAll('[data-key]')].map(el=>[el.dataset.key,[el.value,el.dataset.pending]])),
+    uid:Number(r.dataset.uid),numberFirst:r.numberFirst??null,fields:Object.fromEntries([...r.querySelectorAll('[data-key]')].map(el=>[el.dataset.key,[el.value,el.dataset.pending]])),
     sex:r.querySelector('[data-sex][aria-pressed=true]')?.dataset.sex,
     ...rowMarks(r,getState().people.find(p=>p.id===Number(r.dataset.uid))?.marks),
     tags:editTags(getState().criteria,r.savedTraits||getState().people.find(p=>p.id===Number(r.dataset.uid))?.tags,[...r.querySelectorAll('[data-trait][aria-pressed=true]')].map(el=>el.dataset.trait)),
@@ -541,10 +597,12 @@ export function manualUI({practice=false,received=()=>[],gradeDuplicate=()=>fals
    }
    for(const b of row.querySelectorAll('[data-sex]'))b.setAttribute('aria-pressed',b.dataset.sex===saved.sex)
    row.savedTraits=saved.tags
+   row.numberFirst=saved.numberFirst===undefined?getState().people.find(p=>p.id===saved.uid)?.numberFirst:saved.numberFirst
    row.savedMarks=saved.marks??getState().people.find(p=>p.id===saved.uid)?.marks
    paintMarks(row,row.savedMarks,true)
    for(const b of row.querySelectorAll('[data-trait]'))b.setAttribute('aria-pressed',saved.tags.includes(b.dataset.trait))
   }
+  paintNumbers()
   peers().restore(data.rules,data.rows)
   $('#batchNames').value=data.batch
   if(data.scores)grid().revealScores()

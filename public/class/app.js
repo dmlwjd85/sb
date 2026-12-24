@@ -1,3 +1,4 @@
+import {askNumbers,recordNumberChoice} from './number-request.js'
 import {numberingDialog} from './name-numbering.js'
 import {nameBadge,shortFlags} from './card-labels.js'
 import {editTags,inputTraits,visibleTags,inputField} from './traits.js'
@@ -102,7 +103,7 @@ function dialog(title,body,foot='',cls=''){
  if(!modal.open)modal.showModal()
  modal.scrollTop=0
 }
-modal.addEventListener('close',()=>{if(modal.open)return;modal.savedTraits=null;onboarding=null;editingRoom=null;collection=null;pendingFile=null;revision=null;imports=[];worker?.terminate();worker=null;modal.innerHTML=''})
+modal.addEventListener('close',()=>{if(modal.open)return;modal.savedTraits=null;modal.refreshNumberChoice=null;onboarding=null;editingRoom=null;collection=null;pendingFile=null;revision=null;imports=[];worker?.terminate();worker=null;modal.innerHTML=''})
 const finish=(action,label)=>btn('cancel','취소')+btn(action,label,'','primary')
 const planOnly=new WeakSet()
 function remember(invalidate=false,share=true){
@@ -188,7 +189,7 @@ const drafts=practice?null:(await import('./drafts.js')).teacherDrafts({modal,ma
 const conditionCount=state=>state.rules.length+state.people.reduce((n,p)=>n+(p.apartRefs?.length||0)+(p.togetherRefs?.length||0),0)
 const originText=p=>fmtClass(p.prev)
 const teacherTitles=['우리 반 명단','우리 반 조건']
-const teacherActions=new Set(('rosterExcel leave tab load draft otherDevice forgetRoom forgetConfirm sendRoom backupRoom roomSave ranks downloadRoom unlockRoom excel add edit paste pasted template order rule unrule fix unfix undo redo submit nextStudent again delete cancel resolve fast namesOnly startGuide openMissing batchTraits setTraits lines fillNames applyGrid headerRow sheet allSheets import').split(' '))
+const teacherActions=new Set(('numberRequests rosterExcel leave tab load draft otherDevice forgetRoom forgetConfirm sendRoom backupRoom roomSave ranks downloadRoom unlockRoom excel add edit paste pasted template order rule unrule fix unfix undo redo submit nextStudent again delete cancel resolve fast namesOnly startGuide openMissing batchTraits setTraits lines fillNames applyGrid headerRow sheet allSheets import').split(' '))
 const schoolActions=new Set(['lookup','searchSchools','chooseSchool','pickSearchRoom','searchHead','unlockSearch','continueGuide','newSchool','registerSchool','joinSchool','goSchool','staffAddress','anotherSchool','retrySchool'])
 const homeActions=new Set(['firstGuide','forgetCleared','startRoom','newRoom','openCloudRoom','enterHead','checkPin','cancel'])
 const exerciseActions=new Set(('practiceTeacher practiceHead practiceAgain practiceReceive practiceFit practiceSize').split(' '))
@@ -670,7 +671,7 @@ function students(){
  const prevs=[...new Set(s.people.map(p=>p.prev).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko',{numeric:true}))
  const roomFilter=teacher()?'':'<select id="filter" aria-label="기존 반 필터">'+opt('','기존 반 전체',filter)+prevs.map(x=>opt(x,fmtClass(x),filter)).join('')+'</select>'
  const bottom=teacher()?btn('tab:1','우리 반 조건','settings'):'<b>학급 수</b>'+steps()+btn('tab:1','배정 조건 설정','settings')
- $('#pane').innerHTML=roomTools()+'<section class="card tablebox"><div class="tools apart"><div class="row"><label class="search">'+icon('search')+'<input id="query" placeholder="이름 또는 번호 검색" value="'+esc(query)+'"></label>'+roomFilter+btn('order',byRank?'성적순':sortByClass?'현 반·번호순':'입력 순서','','text')+'</div><div class="row">'+btn('fast',teacher()?'빠른 입력':'빠른 추가','edit','soft')+(inputTraits(s.criteria).length?btn('batchTraits','특성 입력','users'):'')+(practice?'':btn('paste','붙여넣기','copy'))+btn('add','학생 추가','plus')+(practice?'':btn('excel','엑셀 불러오기','upload','soft'))+'</div></div><div class="scroll"><table><thead><tr><th>순번</th><th>학생 이름</th><th>학년</th><th>출신 반</th><th>번호</th><th>점수</th><th>순위</th><th>5학년 반</th><th>지정 반</th><th>학생 특성</th>'+'<th>함께·분리</th>'+'<th>메모</th><th>수정</th></tr></thead><tbody id="roster"></tbody></table></div></section><div class="bottom apart"><div class="row">'+bottom+'</div><div class="row">'+(s.plans.length?btn('tab:2','배정표 보기','grid'):'')+nextButton()+'</div></div>'
+ $('#pane').innerHTML=roomTools()+'<section class="card tablebox"><div class="tools apart"><div class="row"><label class="search">'+icon('search')+'<input id="query" placeholder="이름 또는 번호 검색" value="'+esc(query)+'"></label>'+roomFilter+requestButton()+btn('order',byRank?'성적순':sortByClass?'현 반·번호순':'입력 순서','','text')+'</div><div class="row">'+btn('fast',teacher()?'빠른 입력':'빠른 추가','edit','soft')+(inputTraits(s.criteria).length?btn('batchTraits','특성 입력','users'):'')+(practice?'':btn('paste','붙여넣기','copy'))+btn('add','학생 추가','plus')+(practice?'':btn('excel','엑셀 불러오기','upload','soft'))+'</div></div><div class="scroll"><table><thead><tr><th>순번</th><th>학생 이름</th><th>학년</th><th>출신 반</th><th>번호</th><th>점수</th><th>순위</th><th>5학년 반</th><th>지정 반</th><th>학생 특성</th>'+'<th>함께·분리</th>'+'<th>메모</th><th>수정</th></tr></thead><tbody id="roster"></tbody></table></div></section><div class="bottom apart"><div class="row">'+bottom+'</div><div class="row">'+(s.plans.length?btn('tab:2','배정표 보기','grid'):'')+nextButton()+'</div></div>'
  roster()
 }
 function fmtClass(x){return x?String(x).replace(/반$/,'')+'반':'—'}
@@ -783,6 +784,7 @@ function studentForm(id,previous){
  dialog(title,'<div class="record-grid">'+field('name','이름 *')+'<label>성별<select id="f-sex">'+['','남','여'].map(v=>opt(v,v||'미입력',p.sex)).join('')+'</select></label>'+field('score','점수','decimal')+field('num','번호','numeric')+fixedClass+field('past','5학년 때 반','numeric')+'<label>지정 반<select id="fixed">'+choices(p.fixed)+'</select></label>'+field('note','메모')+'</div><p id="rankHint" class="hint"></p>'+(inputTraits(s.criteria).length?'<h3 class="sub">학생 특성 <small>여러 개 선택 가능</small></h3>'+manual.flagFields(p.tags):'')+markFields(s.criteria,p)+manual.peerFields(id)+(s.plans.length?'<p class="hint">수정 후 고정된 학생은 유지하고 배정안을 다시 계산합니다. 지정 반을 바꾸면 해당 학생의 이동 고정은 해제됩니다.</p>':'')+'<div class="entry-keys">Enter로 '+(id?(nextRecord(id)?'저장 후 다음 학생으로 이동':'수정 완료'):'계속 추가')+' · Ctrl + Enter로 저장하고 닫기</div>',
  buttons+finish('submit:'+(id||0),id?(plan()?'수정 후 재배정':'수정 완료'):'추가'),'record')
  modal.savedTraits=p.tags
+ recordNumberChoice(modal,p,teacher(),esc)
  const previousFifth=fifthRoom(p)?'':p.past||''
  const past=$('#f-past')
  const rankedRooms=new Set(s.people.filter(q=>q.rank).map(roomName))
@@ -856,6 +858,7 @@ function submit(id,again,next){
   if(ranks)for(const q of people)if(ranks.has(q.id))q.rank=ranks.get(q.id)
  }
  p.tags=editTags(s.criteria,modal.savedTraits||person(id)?.tags,$$('input[name=flag]:checked').map(i=>i.value))
+ p.numberFirst=p.tags.includes('multi')?modal.numberFirst??null:null
  if(axes(s.criteria).length)p.marks=readMarkFields(s.criteria,person(id))
  if(p.tags.includes('mid')&&p.tags.includes('high'))return message('생활지도 필요 상·중에서 하나만 선택하세요.')
  p.score=scoreOf(p.score);p.fixed=+$('#fixed').value
@@ -954,6 +957,26 @@ function requestedRules(){
  return s.people.flatMap(p=>['apart','together'].flatMap(key=>(p[key+'Refs']||[]).map(ref=>
   '<div class="rule">'+(key==='together'?pill('같은 반'):pill('다른 반','amber'))+'<span>'+esc(p.name)+' · '+esc(ref)+' (수합 시 연결)</span>'+btn('edit:'+p.id,'수정','','text')+'</div>'))).join('')
 }
+function numberCandidates(people=s.people){
+ return inputTraits(s.criteria).includes('multi')?people.filter(p=>p.tags.includes('multi')):[]
+}
+function requestButton(){
+ const rows=numberCandidates()
+ if(!rows.length)return ''
+ if(head())return numberingButton()
+ const pending=rows.filter(p=>p.numberFirst==null).length
+ return btn('numberRequests','새 번호 확인'+(pending?' · 미확인 '+pending+'명':''),'','soft')
+}
+function numberRequests(people){
+ if(!teacher())return
+ const rows=numberCandidates(people)
+ askNumbers(rows,esc,answers=>{
+  if(!rows.some((p,i)=>(p.numberFirst??null)!==answers[i]))return
+  remember()
+  rows.forEach((p,i)=>{p.numberFirst=answers[i]})
+  render()
+ })
+}
 function numberingButton(){
  const first=s.nameNumbering?.first
  return btn('numbering',first?'외국어 1번':'외국어 이름','',first?'soft':'quiet','title="외국어 이름 번호 설정 · '+(first?'1번부터':'가나다순')+'"')
@@ -1005,6 +1028,7 @@ function massEdit(fix){
   if(!fix&&!flags.length)throw Error('입력할 특성을 먼저 선택하세요.')
   const mode=fix?'fixed':$('input[name=applyMode]:checked').value
   const to=fix?+$('#fixedTo').value:0
+  const ask=teacher()&&mode==='add'&&flags.includes('multi')?ids.filter(id=>!person(id).tags.includes('multi')):[]
   const updates=ids.map(id=>{
    if(fix)return {id,fixed:to,lead:false}
    const chosen=new Set(person(id).tags)
@@ -1014,7 +1038,7 @@ function massEdit(fix){
     if(f==='mid')chosen.delete('high')
     chosen.add(f)
    }
-   return {id,tags:[...chosen]}
+   return {id,tags:[...chosen],...(!chosen.has('multi')?{numberFirst:null}:{})}
   })
   const action=fix?(to?to+'반 지정':'지정 해제'):flags.map(k=>tags[k]).join(' · ')+(mode==='remove'?' 해제':' 추가')
   if(plan())return review({kind:'batch',id:ids[0],updates,label:action+' · '+ids.map(id=>fullname(person(id))).join(', ')})
@@ -1023,6 +1047,7 @@ function massEdit(fix){
   if(modal.open)modal.close()
   render()
   toast(ids.length+'명 · '+action+' 완료')
+  if(ask.length)numberRequests(ask.map(person))
  }catch(e){if(fix)toast(e.message);else message(e.message)}
 }
 let originFocus='',compact=true, recent=[], manualCount=0, boardOrder='number', expanded=false
@@ -1480,6 +1505,7 @@ function applyImport(){
  s.people=incoming.people;s.rules=incoming.rules;syncIds()
  const ranked=rows.filter(p=>p.rank).length
  modal.close();go(0);toast(rows.length+'명을 불러왔습니다.'+(ranked?' · 학급 순위 '+ranked+'명':''))
+ if(teacher())numberRequests(incoming.people.slice(-rows.length))
 }
 async function openExcel(){
  if(!window.XLSX)await new Promise((resolve,reject)=>{
@@ -1653,6 +1679,7 @@ function validateWork({version,state:d}){
     const refs=p[same?'togetherRefs':'apartRefs']
     ok(refs==null||Array.isArray(refs)&&refs.every(validRef))
    }
+   ok(p.numberFirst==null||typeof p.numberFirst==='boolean')
    ok(validMarks(p.marks))
    ok(Array.isArray(p.tags)&&p.tags.every(k=>Object.hasOwn(tags,k))&&typeof p.past==='string')
    ok(Number.isSafeInteger(p.id)&&p.id>0&&p.id<1e8&&!ids.has(p.id)&&typeof p.name==='string'&&p.name.trim())
@@ -2708,6 +2735,7 @@ function applyIncoming(){
 // Keep the teacher on the same tab, row and field, including unfinished
 // text. Incoming edits never call the input handlers or trigger a save.
 function showTeacherState(state,updated,previous){
+ $('#numberRequest[open]')?.close()
  const room=s.room,focus=document.activeElement
  const row=focus?.closest('[data-uid]')?.dataset.uid
  const field=focus?.dataset.key,fieldId=focus?.id
@@ -2768,7 +2796,7 @@ function teacherSaved(result,explicit){
 }
 let checking=false,connectionError=false,lastBackgroundCheck=0
 async function liveCheck(force=false){
- if(practice||cleaning||modal.matches('.cleanup[open]')||checking||!navigator.onLine||role==='home')return
+ if(practice||cleaning||$('#numberRequest[open]')||modal.matches('.cleanup[open]')||checking||!navigator.onLine||role==='home')return
  if(document.hidden){
   if(!head()||Date.now()-lastBackgroundCheck<12000)return
   lastBackgroundCheck=Date.now()
@@ -2783,7 +2811,7 @@ async function liveCheck(force=false){
     const changes=watcher.changes(cloud.watchTargets(teacherSync.auth),force)
     if(changes?.size===0){updateReceived();return}
    }
-   const ready=()=>!cleaning&&!unsavedAt&&active===session&&teacher()&&!drafts.busy&&!drafts.problem&&!$('#handoff')&&!$('#walkthrough')&&
+   const ready=()=>!cleaning&&!$('#numberRequest[open]')&&!unsavedAt&&active===session&&teacher()&&!drafts.busy&&!drafts.problem&&!$('#handoff')&&!$('#walkthrough')&&
     (!modal.open||modal.matches('.record,.grid-dialog,.ranking:not(.drag-rank)'))
    await teacherSync.pull(ready,(auth,previous,delta)=>{
     if(delta?.changed){
@@ -3121,7 +3149,7 @@ function practiceSizes(){
 }
 
 const acts={
- configureCriteria,configureTraits,saveCriteria,numbering,saveNumbering,enterMarks,applyMarks,
+ configureCriteria,configureTraits,saveCriteria,numberRequests:()=>numberRequests(),numbering,saveNumbering,enterMarks,applyMarks,
  gridMarks:()=>{manual.applyGrid();if(!modal.open)enterMarks()},
  tourPlay:()=>tour.play(),tourSample:()=>tour.sample(),tourCollect:collectPractice,
  practiceTeacher:labTeacher,practiceHead:labHead,practiceAgain:()=>startAgain(),practiceSize:n=>n?startAgain(n):practiceSizes(),practiceReceive:receivePractice,
@@ -3267,7 +3295,7 @@ document.addEventListener('change',e=>{
  }
 })
 document.addEventListener('keydown',e=>{
- if(e.isComposing||e.keyCode===229||$('#handoff')?.open)return
+ if(e.isComposing||e.keyCode===229||$('#handoff')?.open||$('#numberRequest[open]'))return
  if(!practice&&teacher()&&!modal.dataset.busy&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){
   e.preventDefault();saveDraft();return
  }
