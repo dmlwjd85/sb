@@ -1,3 +1,4 @@
+import {formFilename} from './school-forms.js'
 import {withLabels} from './template-labels.js'
 import {destinations,rosters,roomOf,prepare} from './template-map.js'
 
@@ -13,26 +14,27 @@ export function defaultScope(s,doc,g,base,space,slots){
 }
 
 const suffix=scope=>scope==='bundle'?'반별':Number(scope)?scope+'반':'전체'
-export function completedName(doc,o){
- if(doc.outputBase)return doc.outputBase+(o.scope==='bundle'?'_반별.zip':'.'+doc.ext)
- return doc.base+'_'+suffix(o.scope)+'_작성완료.'+(o.scope==='bundle'?'zip':doc.ext)
+export function completedName(doc,o,k){
+ const bundle=o.scope==='bundle'
+ const stem=doc.outputBase?doc.outputBase+(bundle?'_반별':''):doc.base+'_'+suffix(o.scope)+'_작성완료'
+ return formFilename(stem,k,bundle?'zip':doc.ext)
 }
 
-function* outputFiles(doc,plan,o){
+function* outputFiles(doc,plan,o,k){
  if(o.scope==='bundle'){
   for(const job of plan.jobs){
    const base=doc.outputRooms?.get(job.room)??(job.room+'반_'+doc.base)
-   yield [base+'.'+doc.ext,doc.write([job])]
+   yield [formFilename(base,k,doc.ext),doc.write([job])]
   }
- }else yield [completedName(doc,o),doc.write(plan.jobs)]
+ }else yield [completedName(doc,o,k),doc.write(plan.jobs)]
 }
 
 const limit=80*1024*1024
-export function singleOutput(doc,plan,o,codec){
+export function singleOutput(doc,plan,o,codec,k){
  if(o.scope!=='bundle')return doc.write(plan.jobs)
  const files=Object.create(null)
  let total=0
- for(const [name,bytes] of outputFiles(doc,plan,o)){
+ for(const [name,bytes] of outputFiles(doc,plan,o,k)){
   if((total+=bytes.length)>limit)throw Error('묶음 파일이 너무 큽니다. 한 반씩 저장해 주세요.')
   files[name]=bytes
  }
@@ -57,7 +59,7 @@ export async function batchOutput(s,entries,read,codec,progress,approved=new Map
    const output=withLabels(doc,plan,approved.get(entry))
    const parts=[]
    let size=0
-   for(const [name,bytes] of outputFiles(output.doc,output.plan,o)){
+   for(const [name,bytes] of outputFiles(output.doc,output.plan,o,s.k)){
     size+=bytes.length
     if(total+size>limit)throw Error('묶음 용량을 넘었습니다. 이 파일은 따로 받아 주세요.')
     parts.push([name,bytes])

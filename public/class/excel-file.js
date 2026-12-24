@@ -8,7 +8,9 @@ export const excelMime='application/vnd.openxmlformats-officedocument.spreadshee
 export function excelName(title){
  const stem=String(title).replace(/[\\/:?*"<>|\x00-\x1f]/g,'_').trim()
   .replace(/(?:\.(?:xlsx?|xlsm|xlsb|zip|json|pdf|hwpx?))+$/i,'').replace(/[. ]+$/,'')
- return (Array.from(stem).slice(0,75).join('')||'학생명단')+'.xlsx'
+ const suffix=stem.match(/ \(\d{1,2}학급 안\)$/)?.[0]||''
+ const name=suffix?stem.slice(0,-suffix.length):stem
+ return (Array.from(name).slice(0,75-suffix.length).join('').trimEnd()||'학생명단')+suffix+'.xlsx'
 }
 
 // Only workbook data goes to the Excel writer. Work backups use a separate

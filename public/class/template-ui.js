@@ -5,7 +5,7 @@ import {batchOutput,completedName,defaultScope,singleOutput} from './template-ba
 import {labelProposal,withLabels} from './template-labels.js'
 import {reviewLabels} from './template-review.js'
 import {column} from './form-xlsx.js'
-import {formGroups,submissionFile} from './school-forms.js'
+import {formFilename,formGroups,submissionFile} from './school-forms.js'
 import {planLabel} from './plan-sets.js'
 
 const input=(id,title,value,max=5000)=>'<label>'+title+'<input type="number" id="'+id+'" min="1" max="'+max+'" value="'+value+'"></label>'
@@ -25,7 +25,7 @@ export function templateDialog({s,year,grade,nextGrade,config,auth,shared,dialog
   '<div id="tplDirection" role="status"></div><details><summary>반별 인원 확인 · 전출 예정 포함</summary>'+
   '<div class="tpl-counts">'+old.map(v=>'<span>출신 '+v.room+'반 <b>'+v.people.length+'명</b></span>').join('')+'</div>'+
   '<div class="tpl-counts">'+next.map((v,i)=>'<span>진급 '+(i+1)+'반 <b>'+v.length+'명</b></span>').join('')+'</div></details>'+
-  '<small>기본 엑셀의 지도 참고사항에는 전출 예정만 표시합니다.</small></section>'+
+  '<small>파일명 끝에 ('+s.k+'학급 안)을 붙입니다. 기본 엑셀의 지도 참고사항에는 전출 예정만 표시합니다.</small></section>'+
   '<label class="template-file" id="tplDrop"><span class="tpl-pick">파일 선택</span>'+
   '<span><b>클릭해서 빈 양식을 선택하거나 여기에 끌어다 놓으세요</b>'+
   '<small>엑셀 XLSX·XLS / 한글 HWPX·HWP 5.0 · 여러 파일 선택 가능 · 파일당 20MB</small></span>'+
@@ -454,11 +454,11 @@ export function templateDialog({s,year,grade,nextGrade,config,auth,shared,dialog
   if(plan.changed&&!$('tplOverwrite').checked)return
   const prefix=showWarning()
   if(prefix===null)return
-  const approved=await reviewLabels([current],esc)
+  const approved=await reviewLabels([current],esc,s.k)
   if(!approved||!loaded())return
   const output=withLabels(doc,plan,approved.get(current))
-  const out=singleOutput(output.doc,output.plan,o,codec)
-  download(out,prefix+completedName(output.doc,o),mime[o.scope==='bundle'?'zip':doc.ext])
+  const out=singleOutput(output.doc,output.plan,o,codec,s.k)
+  download(out,prefix+completedName(output.doc,o,s.k),mime[o.scope==='bundle'?'zip':doc.ext])
   $('templateResult').textContent='작성한 '+plan.count+'명의 파일을 내려받았습니다. 제출 전 반과 번호를 확인하세요.'
  }
  root.updateQueue=drawQueue
@@ -466,7 +466,7 @@ export function templateDialog({s,year,grade,nextGrade,config,auth,shared,dialog
   if(scanning||!loaded())return
   const prefix=showWarning()
   if(prefix===null)return
-  const approved=await reviewLabels(queue.filter(entry=>entry.ready),esc)
+  const approved=await reviewLabels(queue.filter(entry=>entry.ready),esc,s.k)
   if(!approved||!loaded())return
   const X=await openExcel()
   if(!loaded())return
@@ -483,7 +483,7 @@ export function templateDialog({s,year,grade,nextGrade,config,auth,shared,dialog
    entry.ready=false
    entry.status=message
   }
-  if(output.bytes)download(output.bytes,prefix+'학교양식_'+output.completed+'개_작성완료.zip',mime.zip)
+  if(output.bytes)download(output.bytes,prefix+formFilename('학교양식_'+output.completed+'개_작성완료',s.k,'zip'),mime.zip)
   const skipped=queue.length-output.completed
   $('tplProgress').textContent='전체 '+queue.length+'개 중 '+output.completed+'개 작성 완료'+(skipped?' · 제외된 '+skipped+'개는 목록에서 확인해 주세요.':'')
  }

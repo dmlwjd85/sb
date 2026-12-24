@@ -275,7 +275,11 @@ test('10개 출신 반의 217명 중 출신 8반 21명과 진급 8반 24명을 �
    s.plans[1][id]=id===217?6:Math.ceil(id/24)
   }
  })
- const a=collect(make(s,'old')),b=collect(make(s,'next'))
+ const old=make(s,'old'),next=make(s,'next')
+ assert.equal(old.filename,'2027학년도 진급학년 편성 자료_26년 학급기준 5학년 10학급 (9학급 안).xlsx')
+ assert.equal(next.filename,'2027학년도 진급학년 편성 자료_27년 학급기준 6학년 9학급 (9학급 안).xlsx')
+ assert.equal(excelName('가'.repeat(95)+' (10학급 안).xlsx'),'가'.repeat(66)+' (10학급 안).xlsx')
+ const a=collect(old),b=collect(next)
  assert.equal(a.book.SheetNames.length,10)
  assert.equal(b.book.SheetNames.length,9)
  assert.equal(a.pupils.size,217)
