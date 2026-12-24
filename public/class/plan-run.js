@@ -1,7 +1,7 @@
 import {distributedTraits,validTraits} from './traits.js'
 // A small record of the last allocation, independent of later edits. Do not
 // copy names, per-student relationships or the roster into the run history.
-import {axes,markedForHead} from './criteria.js'
+import {distributionAxes,markedForHead} from './criteria.js'
 import {fixedRoom,headCount,requiresHead} from './engine.js'
 import {planContext} from './plan-settings.js'
 
@@ -21,7 +21,7 @@ export function runConditions(s){
   together:pairs(rules,true),apart:pairs(rules,false),
   extraTogether:pairs(planRules,true),extraApart:pairs(planRules,false),
   pins:Object.keys(s.locks?.[s.active]||{}).length,
-  advanced:!!criteria?.advanced,axes:axes(criteria).map(x=>x.name)
+  advanced:!!criteria?.advanced,axes:distributionAxes(criteria,balance).map(x=>x.name)
  }
 }
 

@@ -242,3 +242,23 @@ test('담임 기본 양식과 상세 엑셀, 통계 엑셀은 학년에서 선�
  s.criteria.traits=[]
  assert.ok(!read(excelFile(X,s,'stats')).SheetNames.includes('학생 특성'))
 })
+
+test('학년 추가 항목은 엑셀 기본 양식과 입력, 상세 결과 및 통계에서 같은 이름과 값을 쓴다',async()=>{
+ const {parseRows,tables}=await import('../public/class/engine.js')
+ const s=assigned(72)
+ s.locks=[{}]
+ const id='x00000000000000cd'
+ s.criteria={items:[{id,name:'학급 임원'}]}
+ const header=X.utils.sheet_to_json(read(excelFile(X,s,'template')).Sheets['학생 명단'],{header:1})[0]
+ assert.ok(header.includes('학급 임원'))
+ const data=[header,header.map(label=>({'이름':'가상가','학급 임원':'O'})[label]||'')]
+ const sheet={...tables(data,s.criteria)[0],data,last:2}
+ const {rows}=parseRows(sheet,s.criteria)
+ assert.deepEqual(rows[0].marks,{['c'+id]:1})
+ s.people[0].marks=rows[0].marks
+ const book=read(excelFile(X,s,'result',{details:true}))
+ assert.match(X.utils.sheet_to_csv(book.Sheets['전체 배정표']),/학급 임원/)
+ assert.equal(book.Sheets['추가 분류 항목'].A2.v,'학급 임원')
+ data[1][header.indexOf('학급 임원')]='모름'
+ assert.match(parseRows(sheet,s.criteria).warnings.mark,/학급 임원/)
+})

@@ -1,5 +1,5 @@
 import {planContext} from './plan-settings.js'
-import {dimensions,measurements,markedForHead} from './criteria.js'
+import {axes,dimensions,measurements,markedForHead} from './criteria.js'
 import {distributedTraits,tags} from './traits.js'
 export {tags}
 const basics={name:'이름',sex:'성별',grade:'학년',prev:'기존 반',num:'번호',score:'점수',rank:'학급 순위(석차)',past:'5학년 때 반',note:'메모'}
@@ -52,18 +52,39 @@ export function rankOf(v){
  const rank=Number(match[1].replace(/,/g,''))
  return rank>=1&&rank<=3000?rank:null
 }
-export function infer(rows, header=null, start=0, end=Infinity){
+// A rubric is optional. Resolve school-specific headers only for this grade.
+export function axisHeading(item){
+ return item.name+(item.key[0]==='r'?' 등급':keyOf(item.name)?' (추가)':'')
+}
+export function columnLookup(rubric){
+ const names=new Map()
+ const key=v=>clean(v).normalize('NFC').replace(/\s/g,'').toLowerCase()
+ for(const item of axes(rubric)){
+  if(!keyOf(item.name))names.set(key(item.name),item.key)
+  names.set(key(axisHeading(item)),item.key)
+ }
+ return text=>names.get(key(text))||keyOf(text)
+}
+export function markValue(key,value){
+ const text=clean(value).toLowerCase()
+ if(!text)return 0
+ if(key[0]==='r')return /^[1-5](?:\s*등급)?$/.test(text)?parseInt(text):null
+ if(/^(1|o|○|◯|ㅇ|✓|✔|☑|y|yes|true|해당|예|네|체크|유)$/.test(text))return 1
+ return /^(0|x|×|✗|✕|☐|n|no|false|해당없음|미해당|아니오|아니요|무|없음|-)$/.test(text)?0:null
+}
+export function infer(rows, header=null, start=0, end=Infinity,rubric){
+ const lookupColumn=columnLookup(rubric)
  let best=-1, at=0
  if(header===null){
   rows.slice(0,100).forEach((r,i)=>{
-   const keys=new Set(r.slice(start,end).map(keyOf).filter(Boolean))
+   const keys=new Set(r.slice(start,end).map(lookupColumn).filter(Boolean))
    const points=(keys.has('name')?7:0)+keys.size
    if(points>best && points>=2){best=points;at=i+1}
   })
  }else at=header
  const map={}, labels=at ? (rows[at-1]||[]) : []
  labels.slice(start,end).forEach((label,i)=>{
-   const k=keyOf(label)
+   const k=lookupColumn(label)
    if(k && map[k]===undefined)map[k]=i+start
  })
  const sample=rows.slice(at,at+70)
@@ -83,12 +104,12 @@ export function infer(rows, header=null, start=0, end=Infinity){
  }
  return {header:at,first:at+1,map}
 }
-export function tables(rows){
- const top=infer(rows)
+export function tables(rows,rubric){
+ const top=infer(rows,null,0,Infinity,rubric)
  const heads=(rows[top.header-1]||[]).flatMap((v,i)=>keyOf(v)==='name'?[i]:[])
  if(heads.length<2)return [top]
  const left=heads.map((x,i)=>i===0?0:Math.max(heads[i-1]+1,x-heads[0]))
- return left.map((n,i)=>infer(rows,top.header,n,left[i+1]))
+ return left.map((n,i)=>infer(rows,top.header,n,left[i+1],rubric))
 }
 // Group Korean pupils by given name for balancing only. Roster lookups,
 // teacher-entered references and identity checks still use the full name.
@@ -121,9 +142,10 @@ export function flags(read){
  return [...selected]
 }
 export function headCount(p,settings){return !(settings.ignoreOut&&p.tags?.includes('out'))}
-export function parseRows(sheet){
+export function parseRows(sheet,rubric){
  const rows=[],warnings={noName:0,sex:0,score:0,skip:0,rank:0}
  const {map,first,last,data}=sheet
+ const extra=axes(rubric).filter(item=>map[item.key]!==undefined)
  for(let i=first-1;i<last;i++){
   const r=data[i]||[]
   const read=k=>clean(r[map[k]])
@@ -134,7 +156,13 @@ export function parseRows(sheet){
   if(!sex&&read('sex'))warnings.sex++
   if(score===null&&read('score'))warnings.score++
   if(rank===null&&read('rank'))warnings.rank++
-  rows.push({name,sex,tags:flags(read),apart:read('apart'),together:read('together'),destination:read('fixed'),past:read('past'),grade:read('grade'),prev:read('prev')||sheet.fallback||'',num:read('num'),score,...(rank===null?{}:{rank}),note:read('note'),fixed:0})
+  const marks={}
+  for(const {key,name:label} of extra){
+   const n=markValue(key,read(key))
+   if(n===null)warnings.mark??=(i+1)+'행 · '+label+' 항목은 '+(key[0]==='r'?'1~5등급':'O 또는 X')+'으로 입력하세요.'
+   if(n)marks[key]=n
+  }
+  rows.push({name,sex,...(Object.keys(marks).length?{marks}:{}),tags:flags(read),apart:read('apart'),together:read('together'),destination:read('fixed'),past:read('past'),grade:read('grade'),prev:read('prev')||sheet.fallback||'',num:read('num'),score,...(rank===null?{}:{rank}),note:read('note'),fixed:0})
  }
  return {rows,warnings}
 }

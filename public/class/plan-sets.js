@@ -1,3 +1,4 @@
+import {validOmissions} from './criteria.js'
 import {validTraits} from './traits.js'
 import {recordRun,validRun} from './plan-run.js'
 import {applySettings,captureSettings} from './plan-settings.js'
@@ -185,6 +186,7 @@ export function checkPlans(s,ids,ok){
   function settings({balance,head}){
    ok(Number.isInteger(head)&&head>=0&&head<=k)
    ok(balance.traits===undefined||validTraits(balance.traits))
+   ok(balance.omitAxes===undefined||validOmissions(balance.omitAxes))
    ok(Number.isInteger(balance.cap)&&balance.cap>=0&&balance.cap<=60&&['split','team','even','none'].includes(balance.sport))
    ok(['sex','score','prev'].every(key=>typeof balance[key]==='boolean'))
   }

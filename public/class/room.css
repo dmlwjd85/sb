@@ -339,15 +339,15 @@ table.batch{width:100%;table-layout:fixed;border-spacing:0;font-variant-numeric:
 .batch th:first-child{width:4.4%}
 .batch th:nth-child(2){width:11%}
 .batch th:nth-child(3){width:8%}
-.batch th.trait{width:5.3%}
+.batch th.trait{width:min(6.5%,calc(48% / var(--trait-count,9)));overflow:hidden;text-overflow:ellipsis}
 .batch th.past-col,.batch th.score-col{width:6%}
 .batch .brief,.auto-past .past-col{display:none}
 .with-peers .batch th:nth-child(2){width:9%}
 .with-peers .batch th:nth-child(3){width:6.8%}
 .with-peers .batch th.peer-col{width:11%}
 .with-peers .batch th.destination,.with-peers .batch th.past-col,.with-peers .batch th.score-col{width:4.8%}
-.with-peers .batch th.trait{width:4.1%}
-.with-peers.auto-past:not(.with-scores) .batch th.trait{width:4.55%}
+.with-peers .batch th.trait{width:min(6%,calc(36.9% / var(--trait-count,9)))}
+.with-peers.auto-past:not(.with-scores) .batch th.trait{width:min(6.5%,calc(41% / var(--trait-count,9)))}
 .with-peers.auto-past:not(.with-scores) .batch th.peer-col:not(.destination){width:12.5%}
 @container (max-width:1360px){
  .batch th[data-kind=support] span:not(.brief){display:none}
@@ -1373,4 +1373,26 @@ dialog.comparison{width:min(1220px,97vw);max-height:96dvh;max-width:98vw;backgro
  .trait-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
  .trait-grid .balance-check b{font-size:14px}
  .trait-grid .balance-check em{font-size:11px}
+}
+
+.trait-add{border-top:1px solid var(--line);padding-top:15px;margin:13px 0}
+.trait-add small{color:#586d64;display:inline-block;margin-left:9px}
+.trait-add .criteria-add{margin:8px 0}
+.trait-add #plusCriterion{min-height:38px;font-size:15px}
+.trait-grid .balance-check b,.grade-traits .pill{overflow-wrap:anywhere}
+.grade-traits .pill{max-width:100%;white-space:normal}
+.batch th.grade-mark{background:#e2efeb;color:#195342}
+.batch th.grade-mark div{white-space:normal;overflow-wrap:anywhere;line-height:1.1;font-size:clamp(10px,1cqw,13px);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.batch.many-traits th.trait span:not(.brief){display:none}
+.batch.many-traits th.trait span.brief{display:inline}
+.batch.many-traits th.trait{font-size:clamp(10px,1cqw,13px);letter-spacing:-.05em}
+.batch td.grade-mark select{width:100%;height:calc(var(--line-h) - 1px);min-height:0;padding:0 3px;border:0;border-radius:4px;background:#f1f6f4;color:#57675f;font-size:13px}
+.batch td.grade-mark select:has(option:checked:not([value=""])){background:#d3ece2;color:#12442f;font-weight:700}
+.grid-dialog .trait-pages{width:auto;min-height:31px;padding:0 8px;font-size:13px}
+@container (max-width:660px){
+ .batch tbody tr td.grade-mark{grid-column:span 3}
+ .batch td.grade-mark:has(select):before{content:attr(data-caption);line-height:1.2}
+ .batch td.grade-mark select{height:29px}
+ .batch tr .grade-mark button{height:auto;min-height:43px}
+ .batch tr .grade-mark button:after,.batch td.grade-mark:before{overflow-wrap:anywhere;white-space:normal}
 }

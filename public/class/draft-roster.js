@@ -44,9 +44,10 @@ export function draftRoster({state,editor,fields}){
    const values=Object.fromEntries(Object.entries(r.fields).map(([key,pair])=>[key,pair[0]]))
    const p=read(r.uid,{...values,sex:r.sex},r.tags,r.refs)
    if(!p){
-    if(old.has(r.uid)||r.sex||r.tags.length||Object.entries(values).some(([k,v])=>k!=='num'&&clean(v)))notes.add('이름 없는 줄 제외')
+    if(old.has(r.uid)||r.sex||r.tags.length||Object.keys(r.marks||{}).length||Object.entries(values).some(([k,v])=>k!=='num'&&clean(v)))notes.add('이름 없는 줄 제외')
     continue
    }
+   if(r.marks)p.marks=mergeMarks({},r.marks)
    p.togetherRefs=r.withRefs||[]
    work.people.push(p)
    nextRow=i+1
@@ -67,6 +68,7 @@ export function draftRoster({state,editor,fields}){
     const num=v.num||row?.fields.num[0]||String(++last)
     const p=read(++serial,{...v,num},v.tags)
     if(!p){notes.add('이름 없는 줄 제외');continue}
+    if(v.marks)p.marks=mergeMarks({},v.marks)
     work.people.push(p)
     for(const k of ['apart','together'])if(v[k])pending.push([p.id,k,v[k],true])
    }

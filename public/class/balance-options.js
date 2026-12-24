@@ -1,3 +1,4 @@
+import {optionalAxes,distributionAxes} from './criteria.js'
 import {tags,coreTraits,inputTraits,distributedTraits,sports} from './traits.js'
 // Initial values only. Existing work and copied plans keep their explicit selections.
 export const defaultBalance={sex:true,score:false,prev:true,past:true,tags:true,names:true,sport:'even',ignoreOut:true,cap:24}
@@ -17,11 +18,17 @@ export function balanceChecks(balance,variant=false,items=balanceItems){
   '<span><b>'+title+(defaultBalance[key]?' <em>(추천)</em>':'')+'</b>'+(variant?'':'<small>'+description+'</small>')+'</span></label>').join('')
 }
 
-export function traitChecklist(rubric,balance){
+const esc=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+export function axisChoice(item,selected,variant=false){
+ return '<label class="balance-check"><input type="checkbox" data-'+(variant?'plan':'grade')+'-axis value="'+item.id+'" '+(selected?'checked':'')+'><span><b>'+esc(item.name)+'</b></span></label>'
+}
+export function traitChecklist(rubric,balance,editor=''){
  const variant=!!balance
  const selected=variant?distributedTraits(rubric,balance):inputTraits(rubric)
  const available=variant?inputTraits(rubric).filter(k=>k!=='out'):Object.keys(tags)
- if(!available.length)return '<p class="hint">이 학년에 선택한 분산 항목이 없습니다.</p>'
+ const extraAxes=variant?optionalAxes(rubric):[]
+ const enabled=variant?distributionAxes(rubric,balance):[]
+ if(!available.length&&!extraAxes.length)return '<p class="hint">이 학년에 선택한 분산 항목이 없습니다.</p>'
  const group=(keys,extra=false)=>keys.filter(k=>available.includes(k)).map(k=>
   '<label class="balance-check"><input type="checkbox" data-'+(variant?'plan':'grade')+'-trait value="'+k+'" '+(selected.includes(k)?'checked':'')+'>'+
   '<span><b>'+tags[k]+(extra||variant?'':' <em>(추천)</em>')+'</b></span></label>').join('')
@@ -32,6 +39,7 @@ export function traitChecklist(rubric,balance){
   '<button type="button" class="text" data-choose-traits="none">전체 해제</button></div></div>'+
   '<div class="trait-grid">'+group(coreTraits)+'</div>'+
   (other?'<div class="trait-grid trait-other">'+other+'</div>':'')+
+  (extraAxes.length?'<div class="trait-grid trait-other">'+extraAxes.map(item=>axisChoice(item,enabled.some(x=>x.id===item.id),true)).join('')+'</div>':editor)+
   '<p class="hint">'+(variant?'이 안에서만 적용됩니다. 담임 입력 항목은 바뀌지 않습니다.':
    '체크한 항목만 이 학년의 담임 화면에 표시합니다. 해제한 항목은 분산에서 제외하고 기존 입력값은 보관합니다.')+'</p>'+
   (!variant?'<p class="hint">축구·배구는 선택한 종목에 운동부 조건을 적용합니다. 전출 예정은 입력란만 숨겨지며 기존 전출 처리는 유지됩니다.</p>':'')+'</div>'
@@ -39,18 +47,19 @@ export function traitChecklist(rubric,balance){
 export function bindTraitChecklist(root){
  const box=root.querySelector('.trait-choices')
  if(!box)return ()=>[]
- const inputs=[...box.querySelectorAll('input')]
+ const inputs=()=>[...box.querySelectorAll('input[type=checkbox]')]
  // lockTask disables dialog controls while it reads them.
  const excluded=el=>sports.includes(el.value)&&root.querySelector('#newSport')?.value==='none'
- const checked=()=>inputs.filter(el=>el.checked&&!excluded(el)).map(el=>el.value)
+ const selected=()=>inputs().filter(el=>el.checked&&!excluded(el))
+ const checked=()=>selected().filter(el=>el.matches('[data-plan-trait],[data-grade-trait]')).map(el=>el.value)
  function update(){
-  for(const el of inputs)if(sports.includes(el.value))el.disabled=excluded(el)
-  box.querySelector('[data-choice-count]').textContent=checked().length+'개 선택'
+  for(const el of inputs())if(sports.includes(el.value))el.disabled=excluded(el)
+  box.querySelector('[data-choice-count]').textContent=selected().length+'개 선택'
  }
  box.addEventListener('click',e=>{
   const mode=e.target.dataset.chooseTraits
   if(!mode)return
-  for(const el of inputs)if(!el.disabled)el.checked=mode==='all'
+  for(const el of inputs())if(!el.disabled)el.checked=mode==='all'
   update()
  })
  box.addEventListener('change',update)

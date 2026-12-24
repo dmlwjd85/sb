@@ -107,6 +107,7 @@ export function alignDraft(source,before,after,room){
    const prev=r.fields.name?.[0]?.trim()?old.get(p.id):null
    seen.add(p.id)
    r.uid=p.id
+   r.marks=p.marks
    r.tags=p.tags;r.sex=p.sex;r.refs=p.apartRefs||[];r.withRefs=p.togetherRefs||[]
    for(const k of ['name','num','past','note','score','fixed']){
     if(!prev||!r.fields[k]||val(prev,k)!==val(p,k))r.fields[k]=[String(k==='fixed'?p.fixed||'':p[k]??'')]

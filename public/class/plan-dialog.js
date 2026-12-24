@@ -109,6 +109,8 @@ export function planDialog(s,{dialog,btn,opt,esc,fullname,message},preset={}){
   if(get('newNames').value.trim())addRule()
   const settings=structuredClone(cfg)
   settings.balance.traits=readTraits()
+  const axes=[...root.querySelectorAll('[data-plan-axis]')]
+  if(axes.length)settings.balance.omitAxes=axes.filter(el=>!el.checked).map(el=>el.value)
   for(const p of settings.placements)if(p.lead)p.fixed=settings.head
   return {k:num('newCount'),settings}
  }

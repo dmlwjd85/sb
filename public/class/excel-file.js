@@ -1,7 +1,7 @@
 import {inputTraits} from './traits.js'
 import {planNumber} from './plan-sets.js'
 import {axes} from './criteria.js'
-import {departuresLast,fields,rosterNumbers,tags} from './engine.js'
+import {departuresLast,fields,axisHeading,rosterNumbers,tags} from './engine.js'
 import {breakdown,inspectResult} from './reports.js'
 
 export const excelMime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -25,7 +25,8 @@ export function excelFile(X,s,kind,{details=false,progress=null,review=false}={}
  let title
  if(kind==='template'){
   title='학생명단_기본양식'
-  add('학생 명단',[[...keys.slice(0,6),'rank',...keys.slice(6),'apart','together','fixed'].map(k=>fields[k])])
+  const headers=[...keys.slice(0,6),'rank',...keys.slice(6),'apart','together','fixed'].map(k=>fields[k])
+  add('학생 명단',[[...headers,...axes(s.criteria).map(axisHeading)]])
  }else if(kind==='roster'){
   const room=s.room
   title=room?room.grade+'학년_'+room.prev+'반_학생명단':'학년_수합명단'
@@ -47,7 +48,7 @@ export function excelFile(X,s,kind,{details=false,progress=null,review=false}={}
   title=(provisional?'임시_':review?'검토용_':'')+(statsOnly?'반배정통계_':'반배정표_')+s.k+'개반_'+planNumber(s)+'안'
   const cols=details?keys:keys.slice(0,5)
   const extra=details?axes(s.criteria):[]
-  const head=['배정 반','새 번호',...cols.map(k=>k==='prev'?'출신 반':k==='grade'?'출신 학년':fields[k]),...(details?['학급 순위']:[]),...extra.map(c=>c.name+(s.criteria.advanced?' 등급':''))]
+  const head=['배정 반','새 번호',...cols.map(k=>k==='prev'?'출신 반':k==='grade'?'출신 학년':fields[k]),...(details?['학급 순위']:[]),...extra.map(axisHeading)]
   const rows=groups.map((g,i)=>rosterNumbers(s,g).map(({p,no})=>[i+1,no,...cols.map(k=>Object.hasOwn(tags,k)?(p.tags.includes(k)?'O':''):p[k]),...(details?[p.rank??'']:[]),...extra.map(c=>p.marks?.[c.key]?(s.criteria.advanced?p.marks[c.key]:'O'):'')]))
   const {overview,sections,header,averages}=breakdown(s,{groups,summary})
   if(!statsOnly)add('전체 배정표',[head,...rows.flat()])
