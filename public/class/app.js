@@ -190,7 +190,7 @@ const conditionCount=state=>state.rules.length+state.people.reduce((n,p)=>n+(p.a
 const originText=p=>fmtClass(p.prev)
 const teacherTitles=['우리 반 명단','우리 반 조건']
 const teacherActions=new Set(('numberRequests rosterExcel leave tab load draft otherDevice forgetRoom forgetConfirm sendRoom backupRoom roomSave ranks downloadRoom unlockRoom excel add edit paste pasted template order rule unrule fix unfix undo redo submit nextStudent again delete cancel resolve fast namesOnly startGuide openMissing batchTraits setTraits lines fillNames applyGrid headerRow sheet allSheets import').split(' '))
-const schoolActions=new Set(['lookup','searchSchools','chooseSchool','pickSearchRoom','searchHead','unlockSearch','continueGuide','newSchool','registerSchool','joinSchool','goSchool','staffAddress','anotherSchool','retrySchool'])
+const schoolActions=new Set(['lookup','searchSchools','chooseSchool','pickSearchRoom','searchHead','unlockSearch','continueGuide','newSchool','requestSchool','requestStatus','submitApplication','checkApplication','registerSchool','joinSchool','goSchool','staffAddress','anotherSchool','retrySchool'])
 const homeActions=new Set(['firstGuide','forgetCleared','startRoom','newRoom','openCloudRoom','enterHead','checkPin','cancel'])
 const exerciseActions=new Set(('practiceTeacher practiceHead practiceAgain practiceReceive practiceFit practiceSize').split(' '))
 const practiceDenied=new Set(('rosterExcel quickExcel backupWork join combine backupRoom downloadRoom unlockRoom excel load paste pasted import template save sharedAddress copySchool resetClass issueTemporary refresh renew renewAccess acceptRooms enterHead checkPin pinSettings startRoom newRoom storedRoom openCloudRoom changeClassPin rotateClass sendRoom reset export xlsx saveForm customTemplate nextRoster fillTemplate fillBatch saveTemplate loadTemplate refreshTemplates deleteTemplate statsExcel demo example cleanup purgeNext purgeConfirm purgeGrade forgetHead forgetCleared').split(' '))
@@ -291,7 +291,7 @@ async function searchSchools(){
  await lockTask('searchSchools',async()=>{
   $('#results').replaceChildren()
   foundSchools=await directory.findSchools(baseFirebase,$('#schoolQuery').value)
-  $('#results').innerHTML=foundSchools.map((card,i)=>btn('chooseSchool:'+i,'<span><b>'+esc(card.displayName)+'</b><small>'+esc(card.binding?'기존 작업 학교':card.groups.map(groupTitle).join(' · '))+' / '+esc((card.tenant||card.cert.id).slice(0,5).toUpperCase())+'</small></span>'+icon('next'),'','school-option')).join('')||'<p class="hint">일치하는 학교가 없습니다. 학교 이름을 확인하거나 부장 선생님께 검색 연결을 요청하세요.</p>'
+  $('#results').innerHTML=foundSchools.map((card,i)=>btn('chooseSchool:'+i,'<span><b>'+esc(card.displayName)+'</b><small>'+esc(card.binding?'기존 작업 학교':card.groups.map(groupTitle).join(' · '))+' / '+esc((card.tenant||card.cert.id).slice(0,5).toUpperCase())+'</small></span>'+icon('next'),'','school-option')).join('')||'<p class="hint">일치하는 학교가 없습니다. 학교 이름을 확인하거나 부장 선생님께 검색 연결을 요청하세요.</p>'+btn('requestSchool','학교 개설 신청','plus','soft')
  })
 }
 function chooseSchool(i){
@@ -365,7 +365,9 @@ async function unlockSearch(){
 }
 function schoolBar(){
  if(schoolLabel||registration)return '<div class="campus-bar"><strong>'+esc(schoolLabel||'학교 공통 주소')+'</strong>'+btn('staffAddress','공통 주소','copy','text')+btn('anotherSchool','학교 변경','','text')+'</div>'
- return '<div class="school-start"><h2>우리 학교 찾기</h2><p>학교를 검색하고 학년과 반을 선택하세요.</p>'+btn('lookup','학교 검색'+icon('right'),'search','primary school-search')+'<div class="campus-bar">'+btn('joinSchool','학교 주소로 입장','open','text')+btn('newSchool','개설 코드로 등록','plus','text')+'</div></div>'
+ return '<div class="school-start"><h2>우리 학교 찾기</h2><p>학교를 검색하고 학년과 반을 선택하세요.</p>'+btn('lookup','학교 검색'+icon('right'),'search','primary school-search')
+  +'<div class="opening-paths">'+btn('requestSchool','학교 개설 신청','plus','soft')+btn('newSchool','공통 번호로 개설','','soft')+'</div>'
+  +'<div class="campus-bar">'+btn('joinSchool','학교 주소로 입장','open','text')+btn('requestStatus','신청 결과 확인','','text')+'</div></div>'
 }
 const groupTitle=key=>key.replace('-','학년도 ')+'학년'
 function profileInputs(name,groups){
@@ -402,19 +404,57 @@ async function saveProfile(){
   toast(updated.name+' · '+groupTitle(choice)+' 저장 완료')
  })
 }
-function newSchool(){
- dialog('새 학교 등록','<div class="pin-fields"><p class="hint">마스터가 승인한 학교만 개설할 수 있습니다. 기존 학교는 부장 화면에서 검색을 연결하세요.</p>'+
-  inviteField()+profileInputs('',[])+
+function applicationForm(submit){
+ const name=$('#schoolQuery')?.value||$('#requestName')?.value||''
+ const hint=submit?'누구나 신청할 수 있습니다. 학교명과 직접 정한 비밀번호로 나중에 승인 결과를 확인하세요.':'신청할 때 쓴 학교명과 확인 비밀번호를 입력하세요. 승인된 학교는 바로 개설할 수 있습니다.'
+ dialog(submit?'학교 개설 신청':'신청 결과 확인','<div class="pin-fields"><p class="hint">'+hint+'</p>'+
+  '<label>학교명<input id="requestName" value="'+esc(name)+'" autocomplete="off" maxlength="40" placeholder="지역을 포함한 학교명" autofocus></label>'+
+  pinField('requestPin','신청 확인 비밀번호'+(submit?' · 직접 설정':''))+
+  (submit?pinField('requestConfirm','비밀번호 다시 입력')+'<small>신청 목록에 학교명이 표시됩니다. 연락처나 학생 이름은 적지 마세요.</small>':'')+'</div>',
+  (submit?btn('requestStatus','신청 결과 확인','','text'):btn('requestSchool','학교 개설 신청','','text'))+
+  (submit?btn('submitApplication','신청하기','','primary'):btn('checkApplication','결과 확인','','primary')),'campus-form')
+ for(const el of $$('.campus-form input[type=password]'))el.placeholder='숫자 6~12자리'
+ $('#requestName').focus()
+}
+async function checkApplication(submit){
+ await lockTask(submit?'submitApplication':'checkApplication',async()=>{
+  const name=$('#requestName').value,pin=$('#requestPin').value
+  if(submit&&pin!==$('#requestConfirm').value)throw Error('비밀번호가 일치하지 않습니다.')
+  const {application}=await import('./school-requests.js')
+  const result=await application(baseFirebase,name,pin,submit)
+  if(result.state==='approved')return newSchool(result)
+  const [title,tip]={
+   pending:['승인 대기 중','마스터가 승인하면 첫 화면의 ‘신청 결과 확인’에서 학교명과 신청 확인 비밀번호를 입력해 개설하세요. 다른 기기에서도 확인할 수 있습니다.'],
+   rejected:['개설 미승인','신청이 반려되었거나 승인이 취소되었습니다. 재신청할 때는 새 확인 비밀번호를 정하세요.'],
+   complete:['이미 개설한 학교입니다','첫 화면에서 학교를 검색해 입장하세요.']
+  }[result.state]
+  dialog(title,'<p><b>'+esc(result.name)+'</b> · 신청번호 '+esc(result.id.slice(0,8).toUpperCase())+'</p><p class="hint">'+tip+'</p>',btn('cancel','확인','','primary'),'campus-form')
+ })
+}
+function newSchool(approval=null){
+ const intro=approval?'<p class="hint">개설이 승인되었습니다. 학년과 비밀번호를 정해 주세요.</p>':
+  '<label>공통 개설 번호<input id="invitation" autocomplete="off" maxlength="48" placeholder="숫자 12자리 또는 기존 1회용 코드" autofocus></label>'+
+  '<small>마스터가 발급한 공통 번호로 바로 개설합니다. 번호가 없으면 '+btn('requestSchool','학교 개설 신청','','text')+'</small>'
+ dialog(approval?'승인된 학교 개설':'공통 번호로 개설','<div class="pin-fields">'+intro+profileInputs(approval?.name||'',[])+
   pinField('campusPin','부장 배정용 비밀번호')+pinField('campusConfirm','배정용 비밀번호 확인')+
   gateField('학교 첫 입장 비밀번호 · 담임 공유')+'<small>두 번호는 다르게 정하세요. 부장 비밀번호는 다른 사람과 공유하지 마세요.</small></div>',
   finish('registerSchool','학교 등록'),'campus-form')
  for(const el of $$('.campus-form input[type=password]'))el.placeholder='숫자 6~12자리'
+ modal.querySelector('.dbody').approval=approval
+ $('#campusName').readOnly=!!approval
+ $(approval?'#campusYear':'#invitation').focus()
 }
 async function registerSchool(){
  await lockTask('registerSchool',async()=>{
-  const pin=$('#campusPin').value
+  const pin=$('#campusPin').value,approval=modal.querySelector('.dbody').approval
   if(pin!==$('#campusConfirm').value)throw Error('비밀번호가 일치하지 않습니다.')
-  const campus=await createCampus(baseFirebase,$('#campusName').value,pin,[selectedGroup()],{invitation:$('#invitation').value.trim(),entrance:$('#entrance').value})
+  const name=approval?.name||$('#campusName').value
+  const invitation=approval?.invitation||$('#invitation').value.trim()
+  const code=invitation.replace(/[\s-]/g,'')
+  const openingNumber=/^\d{12}$/.test(code)?code:null
+  if(!approval&&!openingNumber&&code.length!==24)throw Error('공통 개설 번호는 숫자 12자리입니다. 번호가 없으면 학교 개설을 신청하세요.')
+  if(approval)await directory.checkNewName(baseFirebase,name)
+  const campus=await createCampus(baseFirebase,name,pin,[selectedGroup()],{invitation,openingNumber,entrance:$('#entrance').value})
   showAddress(campus.code,true,campus.name,true)
   if(campus.pending)message('학교는 개설됐습니다. 공통 주소로 입장한 뒤 부장 화면에서 학교 설정을 다시 저장해 검색을 연결하세요.')
   modal.addEventListener('close',()=>location.assign(staffURL(campus.code,true)),{once:true})
@@ -454,7 +494,7 @@ function firstGuide(){
    '명단·조건 입력 → 중간 저장 <small>(제출은 선택)</small>'
   ])+
   section('부장 선생님','users',[
-   ...(connected?[]:['새 학교는 마스터가 발급한 개설 코드로 등록']),
+   ...(connected?[]:['학교 개설 신청 → 마스터 승인 → 신청 결과 확인','공통 개설 번호가 있으면 승인 없이 바로 개설']),
    '<strong>첫 입장 비밀번호</strong> <small>(숫자 6~12자리)</small> 설정 → 담임에게 공유',
    connected?'부장 선생님 → 배정 비밀번호 입력 → 명단 수합':'학교 검색 → 부장 입장 → 명단 수합',
    '자동 반배정 → 조정 → 엑셀 받기 (인쇄 선택)'
@@ -3168,7 +3208,9 @@ const acts={
   showGuide('grid',$('#batchNames'))
  },openMissing:manual.openMissing,lines:manual.lines,fillNames:manual.fillNames,applyGrid:manual.applyGrid,resolve:manual.resolve,
  lookup,searchSchools,chooseSchool,pickSearchRoom,searchHead:()=>searchForm(null,'head'),unlockSearch,
- firstGuide,continueGuide,schoolSettings,saveProfile,newSchool,registerSchool,joinSchool,goSchool,anotherSchool:()=>location.assign(location.pathname),retrySchool:()=>location.reload(),
+ firstGuide,continueGuide,schoolSettings,saveProfile,newSchool:()=>newSchool(),registerSchool,joinSchool,
+ requestSchool:()=>applicationForm(true),requestStatus:()=>applicationForm(false),
+ submitApplication:()=>checkApplication(true),checkApplication:()=>checkApplication(false),goSchool,anotherSchool:()=>location.assign(location.pathname),retrySchool:()=>location.reload(),
  staffAddress:()=>showAddress(registration,!!firebase.tenant,firebase.profile?.name||''),
  checkPin,pinSettings:()=>gate(true),enterHead:()=>gate(),leave,
  startRoom,newRoom,openCloudRoom,otherDevice,forgetRoom,forgetConfirm,forgetCleared,draft:saveDraft,interim,sendRoom,roomSave:saveRoom,backupRoom:chooseRoom,unlockRoom,downloadRoom,

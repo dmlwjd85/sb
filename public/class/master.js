@@ -1,3 +1,4 @@
+import {sharedOpening} from './shared-opening.js'
 import base from './firebase-config.js'
 import issuer from './school-issuer.js'
 import {masterLogin} from './authority.js'
@@ -8,6 +9,7 @@ import {schoolYear} from './cloud.js'
 
 const $=id=>document.getElementById(id)
 const el=(tag,text,cls='')=>{const node=document.createElement(tag);node.textContent=text;node.className=cls;return node}
+let shared,current
 let master,timeout,book,rows=[],action,busy=false
 const states={active:'개설 완료',waiting:'코드 발급',removed:'휴지통',unlinked:'연결 전'}
 function logout(){master=book=null;rows=[];location.replace(location.pathname)}
@@ -20,6 +22,9 @@ document.addEventListener('keydown',touch)
 window.addEventListener('pagehide',()=>{
  master=book=null;rows=[]
  for(const input of document.querySelectorAll('input'))input.value=''
+ shared=current=null
+ $('commonValue').textContent=''
+ $('applicationList').replaceChildren()
  $('schools').replaceChildren()
 })
 window.addEventListener('pageshow',e=>{if(e.persisted)logout()})
@@ -32,7 +37,11 @@ async function run(fn){
  message.textContent='처리 중입니다…'
  root.inert=true
  try{await fn();message.textContent=''}
- catch(e){($('panel').open?$('warning'):$('feedback')).textContent=e.message||'연결을 확인하고 다시 시도하세요.'}
+ catch(e){
+  const error=$('panel').open?$('warning'):$('feedback')
+  error.textContent=e.message||'연결을 확인하고 다시 시도하세요.'
+  error.scrollIntoView({block:'nearest'})
+ }
  finally{busy=false;root.inert=false}
 }
 function task(id,fn){$(id).onsubmit=e=>{e.preventDefault();run(fn)}}
@@ -41,6 +50,7 @@ task('login',async()=>{
  $('login').reset()
  master=await masterLogin(base,issuer,pin)
  book=registry(base,master)
+ shared=sharedOpening(base,master)
  touch()
  $('auth').hidden=true
  $('manage').hidden=false
@@ -80,19 +90,73 @@ function render(){
     await book.connectOriginal()
     await refresh()
    }),'primary')
-   add('코드 보기',()=>reveal(row.name,row.code,row.existing))
-   add('발급 취소',()=>edit(row,'revoke'),'danger')
+   if(row.request)label.append(el('span','승인 완료 · 신청자가 개설을 마칠 때까지 대기 중'))
+   else add('코드 보기',()=>reveal(row.name,row.code,row.existing))
+   add(row.request?'승인 취소':'발급 취소',()=>edit(row,'revoke'),'danger')
   }
-  node.append(el('span',card?.binding&&state==='active'?'기존 연결':states[state],'status '+state),label,actions)
+  node.append(el('span',row.request?'개설 대기':card?.binding&&state==='active'?'기존 연결':states[state],'status '+state),label,actions)
   return node
  })
  $('schools').replaceChildren(...cards.length?cards:[el('p',q?'검색 결과가 없습니다.':'표시할 학교가 없습니다.','empty')])
 }
-async function refresh(){
- const result=await book.list()
- rows=result
- render()
+function showCommon(value){
+ current=value
+ $('commonValue').textContent=value?value.pin.match(/.{4}/g).join(' '):'발급된 번호 없음'
+ $('startCommon').hidden=!!value
+ $('copyCommon').hidden=$('stopCommon').hidden=!value
+ $('copyCommon').textContent='번호 복사'
 }
+function showRequests(requests){
+ $('requestCount').textContent=requests.length+'건'
+ const list=requests.map(r=>{
+  const node=el('article',''),label=el('div',''),actions=el('div','','actions')
+  const id=r.id.slice(0,8).toUpperCase()
+  label.append(el('b',r.name),el('small','신청번호 '+id+' · '+new Date(r.time).toLocaleString('ko-KR')))
+  for(const accept of [true,false]){
+   const title=accept?'승인':'반려'
+   const button=el('button',title,accept?'primary':'danger')
+   button.onclick=()=>run(async()=>{
+    const tip=accept?'학교 소속을 확인하셨나요? 승인하면 신청자가 부장 비밀번호를 직접 설정할 수 있습니다.':'반려하면 이 신청으로 학교를 개설할 수 없습니다.'
+    if(!confirm(r.name+' · '+id+'\n'+tip+'\n'+title+'하시겠습니까?'))return
+    await book.decide(r.id,accept)
+    await refresh()
+   })
+   actions.append(button)
+  }
+  node.append(el('span','승인 대기','status waiting'),label,actions)
+  return node
+ })
+ $('applicationList').replaceChildren(...list.length?list:[el('p','승인을 기다리는 신청이 없습니다.','empty')])
+}
+async function refresh(){
+ const [schools,requests,common]=await Promise.allSettled([book.list(),book.requests(),shared.current()])
+ if(schools.status==='fulfilled'){rows=schools.value;render()}
+ if(requests.status==='fulfilled')showRequests(requests.value)
+ else{$('requestCount').textContent='';$('applicationList').textContent='신청 목록을 새로고침하세요.'}
+ if(common.status==='fulfilled')showCommon(common.value)
+ else{
+  current=null
+  $('commonValue').textContent='번호 상태를 새로고침하세요.'
+  $('startCommon').hidden=$('copyCommon').hidden=$('stopCommon').hidden=true
+ }
+ const failed=[schools,requests,common].find(item=>item.status==='rejected')
+ if(failed)throw failed.reason
+}
+$('reloadRequests').onclick=()=>run(refresh)
+$('startCommon').onclick=()=>run(async()=>{
+ if(!confirm('이 번호를 가진 사람은 누구나 학교를 개설할 수 있습니다. 공통 개설 번호를 발급할까요?'))return
+ showCommon(await shared.start())
+})
+$('copyCommon').onclick=()=>run(async()=>{
+ try{await navigator.clipboard.writeText(current.pin);$('copyCommon').textContent='복사 완료'}
+ catch{throw Error('위의 공통 개설 번호를 직접 선택해 복사하세요.')}
+})
+$('stopCommon').onclick=()=>run(async()=>{
+ if(!confirm('공통 개설 번호 사용을 중지할까요? 이미 개설한 학교는 계속 이용할 수 있습니다.'))return
+ await shared.stop(current.permit.id)
+ showCommon(null)
+ await refresh()
+})
 $('reload').onclick=()=>run(refresh)
 $('query').oninput=$('filter').onchange=render
 function panel(title,area){
@@ -129,7 +193,7 @@ function reveal(name,code,existing,direct=false){
  $('result').value=code
  $('recipient').textContent=name+(direct?' · 교직원 전용 주소':' · 1회용 개설 코드')
  $('copy').textContent=direct?'주소 복사':'코드 복사'
- $('guide').textContent=direct?'학교 전용 주소는 교직원에게만 전달하세요. 부장은 입장 후 배정 비밀번호를 변경하세요.':(existing?'기존 부장 화면의 ‘학교 설정 · 학년 개설’에서 입력하세요.':'첫 화면의 ‘개설 코드로 등록’에서 사용하세요.')+' 해당 부장에게만 전달하세요.'
+ $('guide').textContent=direct?'학교 전용 주소는 교직원에게만 전달하세요. 부장은 입장 후 배정 비밀번호를 변경하세요.':(existing?'기존 부장 화면의 ‘학교 설정 · 학년 개설’에서 입력하세요.':'첫 화면의 ‘공통 번호로 개설’에서 기존 1회용 코드도 사용할 수 있습니다.')+' 해당 부장에게만 전달하세요.'
 }
 task('issue',async()=>{
  const name=$('name').value.trim().normalize('NFC'),kind=$('kind').value
@@ -177,7 +241,7 @@ function edit(row,type){
   rename:['학교 정보 수정','검색 결과에 표시할 학교명입니다. 기존 승인명, 학교 주소, 명단은 유지됩니다.','변경 저장'],
   remove:['학교 삭제','검색 목록에서 제외하고 휴지통으로 옮깁니다. 학생 명단은 지워지지 않습니다(복원 가능). 학생 자료의 영구 삭제는 해당 학교 부장이 부장 화면 ‘자료 정리’에서 직접 합니다.','휴지통으로 이동'],
   restore:['학교 복원','다시 학교 검색에 표시합니다.','복원하기'],
-  revoke:['코드 발급 취소','이 코드는 다시 사용할 수 없습니다. 필요하면 새 코드를 발급하세요.','발급 취소 확정']
+  revoke:row.request?['개설 승인 취소','이 신청으로 학교를 개설할 수 없게 됩니다.','승인 취소 확정']:['코드 발급 취소','이 코드는 다시 사용할 수 없습니다. 필요하면 새 코드를 발급하세요.','발급 취소 확정']
  }[type]
  panel(title,'change')
  $('context').textContent=row.name+' · '+row.id

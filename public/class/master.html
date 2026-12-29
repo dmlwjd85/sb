@@ -24,7 +24,17 @@
 <div class="top"><p class="eyebrow">마스터 · 10분간 활동이 없으면 자동 로그아웃</p><button id="logout">로그아웃</button></div>
 <div class="top"><h1>개설 학교 현황</h1><div class="actions"><button id="templates">공통 분류 항목</button><button id="newSchool" class="primary">＋ 학교 추가</button></div></div>
 <div id="counts"></div>
-<div id="toolbar"><input id="query" type="search" placeholder="학교명 또는 식별번호 검색" aria-label="학교 검색"><select id="filter" aria-label="상태 필터"><option value="">전체 상태</option><option value="active">개설 완료</option><option value="waiting">코드 발급</option><option value="unlinked">연결 전</option><option value="removed">휴지통</option></select><button id="reload">새로고침</button></div>
+<div id="openingTools">
+<section class="common">
+<div><h2>공통 개설 번호</h2><p>여러 학교가 승인 없이 개설할 수 있습니다. 중지해도 이미 개설한 학교는 유지됩니다.</p></div>
+<div><strong id="commonValue" aria-live="polite"></strong>
+<div class="actions"><button class="primary" id="startCommon" hidden>공통 번호 발급</button><button id="copyCommon" hidden>번호 복사</button><button class="danger" id="stopCommon" hidden>사용 중지</button></div></div>
+</section>
+<div class="top"><h2>학교 개설 신청 <span id="requestCount"></span></h2><button id="reloadRequests">새로고침</button></div>
+<p>신청번호와 학교 소속을 확인한 뒤 승인하세요. 신청자는 ‘신청 결과 확인’에서 개설을 마무리합니다.</p>
+<div id="applicationList" aria-live="polite"></div>
+</div>
+<div id="toolbar"><input id="query" type="search" placeholder="학교명 또는 식별번호 검색" aria-label="학교 검색"><select id="filter" aria-label="상태 필터"><option value="">전체 상태</option><option value="active">개설 완료</option><option value="waiting">개설 대기</option><option value="unlinked">연결 전</option><option value="removed">휴지통</option></select><button id="reload">새로고침</button></div>
 <div id="schools"></div>
 <p>검색에 연결된 학교와 이 버전에서 발급한 코드를 표시합니다. 학생 명단과 학교별 비밀번호는 열람할 수 없습니다. 이전에 개설하고 연결하지 않은 학교는 식별번호로 연결하세요.</p>
 </section>

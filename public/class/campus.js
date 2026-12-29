@@ -1,10 +1,11 @@
+import {certifyNew} from './shared-opening.js'
 // The private staff address is never included in a search result.
 // Bind the school's name, unique namespace and encryption key to that address
 // so a writer to the staff account cannot substitute a different recipient.
 import {authRequest,passwordFor} from './firebase-auth.js'
 import {encode,generateKeys,protect,recover,seal} from './locked.js'
 import {firestore} from './store.js'
-import {claim,checkEntrance,createGate,publish} from './directory.js'
+import {claim,checkEntrance,checkNewName,createGate,publish} from './directory.js'
 
 const utf8=new TextEncoder()
 const digest=async text=>encode(await crypto.subtle.digest('SHA-256',utf8.encode(text)))
@@ -57,13 +58,14 @@ export async function legacyProfile(base,code,send=fetch){
  return readProfile(base,login,code,send)
 }
 
-export async function createCampus(base,label,pin,groups,{invitation,entrance}={},send=fetch){
+export async function createCampus(base,label,pin,groups,{invitation,entrance,openingNumber}={},send=fetch){
  const profile=profileFor(label,groups),{name}=profile
  if(!/^\d{6,12}$/.test(pin))throw Error('새 학교의 배정용 비밀번호는 숫자 6~12자리입니다.')
- if(!invitation)throw Error('마스터가 발급한 학교 개설 코드가 필요합니다.')
+ if(!invitation&&!openingNumber)throw Error('학교 개설 코드나 공통 개설 번호를 입력하거나 먼저 승인을 받으세요.')
  checkEntrance(entrance)
  if(entrance===pin)throw Error('학교 첫 입장 비밀번호와 배정용 비밀번호는 다르게 정하세요.')
- const {tenant,grant}=await claim(base,invitation,name,'',send)
+ if(openingNumber)await checkNewName(base,name,send)
+ const {tenant,grant}=openingNumber?await certifyNew(base,name,openingNumber,send):await claim(base,invitation,name,'',send)
  const email=emailFor(tenant)
  const {publicKey,secret}=await generateKeys()
  const active=await protect(secret,pin)
@@ -85,7 +87,10 @@ export async function createCampus(base,label,pin,groups,{invitation,entrance}={
  await publishProfile(db,{uid:user.localId,token:user.idToken},code,info.uid,profile)
  const campus={...config,profile}
  try{await publish(config,school,send)}
- catch{campus.pending=true}
+ catch(e){
+  if(e.stopped)throw e
+  campus.pending=true
+ }
  return campus
 }
 
