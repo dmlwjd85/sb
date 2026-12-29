@@ -15,7 +15,7 @@ const response=(id,box)=>['school-reply-v1',id,box]
 const missing=()=>Error('학교명과 신청 확인 비밀번호를 확인하세요.')
 async function checked(r){
  return !!r&&typeof r.name==='string'&&r.name.length<=40&&normalize(r.name).length>=2&&
-  !/[\p{Cc}\p{Cf}]/u.test(r.name)&&Number.isSafeInteger(r.time)&&r.time>0&&
+  !/[\p{Cc}\p{Cf}]/u.test(r.name)&&Number.isSafeInteger(r.time)&&r.time>0&&r.time<8640000000000000&&
   typeof r.key==='string'&&/^[a-zA-Z0-9+/]{500,600}={0,2}$/.test(r.key)&&r.id===await idFor(r)
 }
 async function account(base,name,pin,create,send){
@@ -37,12 +37,18 @@ async function account(base,name,pin,create,send){
  await store.write(user.idToken,record,saved?.revision)
  return record
 }
+// Only the signed-in management view needs a live subscription. Initialize
+// the dedicated inbox before the very first application, without a dummy row.
+export async function applicationTarget(base,send=fetch){
+ const board=await bulletin(base,'school-requests',true,send)
+ return board.target(inbox)
+}
 export async function pendingApplications(base,send=fetch){
  const board=await bulletin(base,'school-requests',false,send)
  if(!board)return []
  const data=await board.field(inbox).read(board.token)
- const list=Object.values(data?.record||{})
- const result=await Promise.all(list.map(async r=>await checked(r)?r:null))
+ const list=Object.entries(data?.record||{})
+ const result=await Promise.all(list.map(async ([id,r])=>id===r?.id&&await checked(r)?r:null))
  return result.filter(Boolean).sort((a,b)=>a.time-b.time)
 }
 async function enqueue(base,r,send){

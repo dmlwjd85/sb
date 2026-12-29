@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://identitytoolkit.googleapis.com https://firestore.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://identitytoolkit.googleapis.com https://firestore.googleapis.com https://securetoken.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>학교 관리 · 쨈's 반배정 노트</title>
 <link rel="icon" href="mark.svg"><link rel="stylesheet" href="master.css">
 <script type="module" src="master.js"></script>
@@ -30,7 +30,8 @@
 <div><strong id="commonValue" aria-live="polite"></strong>
 <div class="actions"><button class="primary" id="startCommon" hidden>공통 번호 발급</button><button id="copyCommon" hidden>번호 복사</button><button class="danger" id="stopCommon" hidden>사용 중지</button></div></div>
 </section>
-<div class="top"><h2>학교 개설 신청 <span id="requestCount"></span></h2><button id="reloadRequests">새로고침</button></div>
+<div class="top requests-head"><h2 id="requestTitle" tabindex="-1">학교 개설 신청 <span id="requestCount"></span></h2>
+<div class="actions"><span id="watchStatus">연결 중</span><button id="soundToggle" aria-pressed="true">알림음 켬</button><button id="reloadRequests">새로고침</button></div></div>
 <p>신청번호와 학교 소속을 확인한 뒤 승인하세요. 신청자는 ‘신청 결과 확인’에서 개설을 마무리합니다.</p>
 <div id="applicationList" aria-live="polite"></div>
 </div>
@@ -39,6 +40,7 @@
 <p>검색에 연결된 학교와 이 버전에서 발급한 코드를 표시합니다. 학생 명단과 학교별 비밀번호는 열람할 수 없습니다. 이전에 개설하고 연결하지 않은 학교는 식별번호로 연결하세요.</p>
 </section>
 <p id="feedback" role="alert"></p>
+<div id="alertToast" role="status" hidden><span id="alertText"></span><button id="viewNew">신청 보기</button></div>
 </main>
 <dialog id="panel">
 <div class="top"><h2 id="title">학교 추가</h2><button id="close" aria-label="닫기">닫기</button></div>

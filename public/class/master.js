@@ -1,3 +1,5 @@
+import {requestWatch,alertBell} from './application-alerts.js'
+import {applicationTarget} from './school-requests.js'
 import {sharedOpening} from './shared-opening.js'
 import base from './firebase-config.js'
 import issuer from './school-issuer.js'
@@ -9,10 +11,64 @@ import {schoolYear} from './cloud.js'
 
 const $=id=>document.getElementById(id)
 const el=(tag,text,cls='')=>{const node=document.createElement(tag);node.textContent=text;node.className=cls;return node}
-let shared,current
+let shared,current,watch,toastTimer
+const bell=alertBell()
+const originalTitle=document.title
+const fresh=new Set()
+let sound=true
+function hideAlert(){
+ clearTimeout(toastTimer)
+ $('alertToast').hidden=true
+ $('alertText').textContent=''
+}
+function newApplications(added,total){
+ $('alertText').textContent=(added.length===1?added[0].name+' 개설 신청':'새 개설 신청 '+added.length+'건')+' · 승인 대기 '+total+'건'
+ $('alertToast').hidden=false
+ clearTimeout(toastTimer)
+ toastTimer=setTimeout(hideAlert,12000)
+ if(sound)bell.ring()
+}
+$('viewNew').onclick=()=>{
+ hideAlert()
+ $('requestTitle').focus()
+ $('requestTitle').scrollIntoView({block:'center'})
+}
+$('soundToggle').onclick=async()=>{
+ sound=!sound
+ $('soundToggle').setAttribute('aria-pressed',String(sound))
+ $('soundToggle').textContent=sound?'알림음 켬':'알림음 끔'
+ if(sound){await bell.unlock();bell.ring()}
+}
+function monitor(book){
+ return requestWatch({
+  read:book.requests,
+  async subscribe(onData,onError){
+   const [target,{watchDocument}]=await Promise.all([applicationTarget(base),import('./listener.js')])
+   return watchDocument(base,target,onData,onError)
+  },
+  status:mode=>{
+   $('watchStatus').textContent=({live:'실시간',poll:'15초마다 확인',retry:'연결 재시도 중'})[mode]
+   $('watchStatus').dataset.live=String(mode==='live')
+  },
+  render:showRequests,notify:newApplications
+ })
+}
+function resumeWatch(){
+ if(master&&!document.hidden)void watch?.refresh()
+}
+document.addEventListener('visibilitychange',resumeWatch)
+window.addEventListener('online',resumeWatch)
+function stopAlerts(){
+ watch?.stop()
+ watch=null
+ fresh.clear()
+ hideAlert()
+ document.title=originalTitle
+ bell.close()
+}
 let master,timeout,book,rows=[],action,busy=false
 const states={active:'개설 완료',waiting:'코드 발급',removed:'휴지통',unlinked:'연결 전'}
-function logout(){master=book=null;rows=[];location.replace(location.pathname)}
+function logout(){stopAlerts();master=book=null;rows=[];location.replace(location.pathname)}
 function touch(){
  clearTimeout(timeout)
  if(master)timeout=setTimeout(logout,10*60*1000)
@@ -20,6 +76,7 @@ function touch(){
 document.addEventListener('pointerdown',touch)
 document.addEventListener('keydown',touch)
 window.addEventListener('pagehide',()=>{
+ stopAlerts()
  master=book=null;rows=[]
  for(const input of document.querySelectorAll('input'))input.value=''
  shared=current=null
@@ -46,6 +103,7 @@ async function run(fn){
 }
 function task(id,fn){$(id).onsubmit=e=>{e.preventDefault();run(fn)}}
 task('login',async()=>{
+ void bell.unlock()
  const pin=$('password').value
  $('login').reset()
  master=await masterLogin(base,issuer,pin)
@@ -54,7 +112,8 @@ task('login',async()=>{
  touch()
  $('auth').hidden=true
  $('manage').hidden=false
- await refresh()
+ watch=monitor(book)
+ try{await refresh()}finally{watch?.start()}
 })
 function render(){
  const status=$('filter').value,q=$('query').value.trim().toLowerCase()
@@ -106,7 +165,12 @@ function showCommon(value){
  $('copyCommon').hidden=$('stopCommon').hidden=!value
  $('copyCommon').textContent='번호 복사'
 }
-function showRequests(requests){
+function showRequests(requests,added){
+ const active=new Set(requests.map(r=>r.id))
+ for(const id of fresh)if(!active.has(id))fresh.delete(id)
+ for(const r of added)fresh.add(r.id)
+ if(!fresh.size)hideAlert()
+ document.title=(requests.length?'('+requests.length+') ':'')+originalTitle
  $('requestCount').textContent=requests.length+'건'
  const list=requests.map(r=>{
   const node=el('article',''),label=el('div',''),actions=el('div','','actions')
@@ -123,23 +187,22 @@ function showRequests(requests){
    })
    actions.append(button)
   }
-  node.append(el('span','승인 대기','status waiting'),label,actions)
+  node.classList.toggle('fresh',fresh.has(r.id))
+  node.append(el('span',fresh.has(r.id)?'신규 신청':'승인 대기','status waiting'),label,actions)
   return node
  })
  $('applicationList').replaceChildren(...list.length?list:[el('p','승인을 기다리는 신청이 없습니다.','empty')])
 }
 async function refresh(){
- const [schools,requests,common]=await Promise.allSettled([book.list(),book.requests(),shared.current()])
+ const [schools,common]=await Promise.allSettled([book.list(),shared.current(),watch.refresh(true)])
  if(schools.status==='fulfilled'){rows=schools.value;render()}
- if(requests.status==='fulfilled')showRequests(requests.value)
- else{$('requestCount').textContent='';$('applicationList').textContent='신청 목록을 새로고침하세요.'}
  if(common.status==='fulfilled')showCommon(common.value)
  else{
   current=null
   $('commonValue').textContent='번호 상태를 새로고침하세요.'
   $('startCommon').hidden=$('copyCommon').hidden=$('stopCommon').hidden=true
  }
- const failed=[schools,requests,common].find(item=>item.status==='rejected')
+ const failed=[schools,common].find(item=>item.status==='rejected')
  if(failed)throw failed.reason
 }
 $('reloadRequests').onclick=()=>run(refresh)
