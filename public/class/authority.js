@@ -1,5 +1,5 @@
-// A school can sign only its own directory card. Only the separate master
-// account can certify a school name, namespace and signing key.
+// A school signs its own directory card. The master certifies individual
+// schools and can authorize a revocable issuer for new schools.
 import {encode,protect,recover} from './locked.js'
 import {authRequest,passwordFor} from './firebase-auth.js'
 import {firestore} from './store.js'

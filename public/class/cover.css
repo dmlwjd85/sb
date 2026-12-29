@@ -240,3 +240,15 @@
  .first-guide .dbody p{padding-top:8px}
  .first-guide ul{line-height:1.5}
 }
+.master-login{display:none}
+.notebook[data-role=home] .master-login{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 12px;color:#204e3d;font-size:14px;font-weight:690;text-decoration:none;background:#fffff9c9;border:1px solid #adbcae;border-radius:10px;white-space:nowrap}
+.master-login:hover{box-shadow:0 2px 6px #234c3c22}
+.opening-paths{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.paper .opening-paths button{font-size:15px;padding:8px 2px;min-height:42px;color:#275844;border:1px solid #b3cab7;background:#edf4ea}
+.paper .opening-paths button:hover{background:#dceadd}
+@media(max-width:540px){
+ .notebook[data-role=home] .master-login{padding:0 7px;font-size:12px}
+ .paper .opening-paths button{font-size:13px}
+ .paper .opening-paths .ic{display:none}
+}
+@media(max-width:380px){.notebook[data-role=home] .bichum img,.notebook[data-role=home] .bichum svg{display:none}}

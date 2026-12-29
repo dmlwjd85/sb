@@ -1,3 +1,5 @@
+import {authorizedOpening} from './shared-opening.js'
+import {bulletin,updateIndex} from './bulletin.js'
 import issuer from './school-issuer.js'
 import {assignmentPublicKey} from './assignment-public.js'
 import {seal,unseal} from './locked.js'
@@ -49,9 +51,9 @@ export async function claim(base,code,name,existing='',send=fetch){
  await consume()
  return {tenant,grant}
 }
-export async function approved(config,name,grant){
+export async function approved(config,name,grant,send=fetch){
  const cert=grant?.cert
- return !!cert&&cert.name===name&&cert.id===await schoolId(config)&&await verifyCert(cert)
+ return !!cert&&cert.name===name&&cert.id===await schoolId(config)&&(cert.permit?!!config.tenant&&await authorizedOpening(config,cert,send):await verifyCert(cert))
 }
 
 const entrance=id=>'sb-entry-'+id+'@school.invalid'
@@ -84,37 +86,6 @@ export async function openGate(base,card,pin,send=fetch){
  return data.code
 }
 
-// SiSort permits owner documents only. Public lookup partitions have no
-// private privileges. Treat their entire contents as attacker-controlled:
-// accept only issuer-certified, school-signed cards and sealed room links.
-// Losing an index never changes a school's private account or roster.
-const partitions=new Map()
-async function bulletin(base,id,create,send){
- const slot=await hashId('class-note-public-v1/'+issuer.verify+'/'+id)
- const key=base.projectId+'/'+slot
- const cached=partitions.get(key)
- if(cached?.until>Date.now())return cached
- const email='sb-info-'+slot+'@school.invalid'
- const password='Sb1!'+await hashId('public-index/'+slot)
- const user=await login(base,email,password,false,send)||
-  (create&&(await login(base,email,password,true,send)||await login(base,email,password,false,send)))
- if(!user){
-  if(!create)return null
-  throw Error('학교 검색 연결을 확인해 주세요.')
- }
- const db=firestore(base,send)
- const result={field:name=>db.owner(user.localId,name),token:user.idToken,until:Date.now()+3000000}
- partitions.set(key,result)
- return result
-}
-async function updateIndex(user,field,merge){
- const store=user.field(field)
- for(let i=0;i<6;i++){
-  const saved=await store.read(user.token)
-  try{return await store.write(user.token,merge(saved?.record),saved?.revision)}
-  catch(e){if(!e.conflict||i===5)throw e}
- }
-}
 // The original account predates the school directory. The master can link
 // that one fixed ID, without access to its private address, classes or PINs.
 // Only its authenticated head can accept the sealed, school-bound invitation.
@@ -141,13 +112,19 @@ export async function originalInvitation(base,head,card,send=fetch){
 }
 export async function publish(config,info,send){
  const {grant,profile,gate}=info
- if(!await approved(config,profile.name,grant))throw error()
+ if(!await approved(config,profile.name,grant,send)){
+  if(grant?.cert?.permit)throw Object.assign(Error('공통 개설 번호가 중지되었습니다. 새 번호로 다시 시도하거나 개설을 신청하세요.'),{stopped:true})
+  throw error()
+ }
  const card={cert:grant.cert,groups:profile.groups,gate:gate?.id||'',tenant:config.tenant||'',uid:config.uid}
  card.sig=await sign(grant.signer,cardData(card))
  const user=await bulletin(config,'schools',true,send)
- await updateIndex(user,'classNoteIndex',prior=>({...prior,[card.cert.id]:card}))
+ await updateIndex(user,'classNoteIndex',prior=>{
+  if(config.tenant&&!prior?.[card.cert.id]&&Object.values(prior||{}).some(v=>typeof v?.cert?.name==='string'&&clean(v.cert.name)===clean(card.cert.name)))throw Error('이미 등록한 학교입니다. 학교 검색에서 확인하세요.')
+  return {...prior,[card.cert.id]:card}
+ })
 }
-export async function verifiedCard(base,card,id){
+export async function verifiedCard(base,card,id,send=fetch,cache=new Map()){
  try{
   if(card.cert.id!==id||await schoolId(card)!==id)return false
   if(card.binding){
@@ -160,7 +137,8 @@ export async function verifiedCard(base,card,id){
   if(!/^[a-f0-9]{32}$/.test(card.gate)&&!(card.tenant===''&&card.gate===''))return false
   if(card.tenant?!/^[a-f0-9]{24}$/.test(card.tenant):card.uid!==base.uid)return false
   if(!Array.isArray(card.groups)||!card.groups.length||!card.groups.every(g=>/^20\d\d-[1-6]$/.test(g)))return false
-  return await verifyCert(card.cert)&&await valid(card.cert.verify,cardData(card),card.sig)
+  if(!await valid(card.cert.verify,cardData(card),card.sig))return false
+  return card.cert.permit?!!card.tenant&&await authorizedOpening(base,card.cert,send,cache):await verifyCert(card.cert)
  }catch{return false}
 }
 // Master changes are signed overlays. No school profile, certificate,
@@ -170,8 +148,9 @@ export async function directoryCards(base,send=fetch){
  const user=await bulletin(base,'schools',false,send)
  if(!user)return []
  const [list,settings]=await Promise.all(['classNoteIndex','classNoteDisplay'].map(k=>user.field(k).read(user.token)))
+ const cache=new Map()
  const result=await Promise.all(Object.entries(list?.record||{}).map(async ([id,card])=>{
-  if(!await verifiedCard(base,card,id))return null
+  if(!await verifiedCard(base,card,id,send,cache))return null
   const policy=settings?.record?.[id]
   if(policy&&typeof policy.name==='string'&&typeof policy.removed==='boolean'&&
    await valid(issuer.verify,policyData(id,policy),policy.sig)){
@@ -183,7 +162,7 @@ export async function directoryCards(base,send=fetch){
 }
 export async function changeListing(base,master,card,name,removed,send=fetch){
  const id=card.cert.id
- if(!await verifiedCard(base,card,id))throw Error('승인 정보를 확인할 수 없습니다.')
+ if(!await verifiedCard(base,card,id,send))throw Error('승인 정보를 확인할 수 없습니다.')
  if(clean(name).length<2||name.length>40||/[\p{Cc}\p{Cf}]/u.test(name))throw Error('학교 표시명을 2~40자로 입력하세요.')
  const policy={name,removed,updated:Date.now()}
  policy.sig=await sign(master.signer,policyData(id,policy))
@@ -193,6 +172,12 @@ export async function changeListing(base,master,card,name,removed,send=fetch){
   if((prior?.[id]?.updated||0)!==card.updated)throw Error('다른 기기에서 먼저 수정했습니다. 새로고침하세요.')
   return {...prior,[id]:policy}
  })
+}
+export async function checkNewName(base,label,send=fetch){
+ const name=label.trim().normalize('NFC')
+ if(clean(name).length<2||name.length>40||/[\p{Cc}\p{Cf}]/u.test(name))throw Error('학교명을 2~40자로 입력하세요.')
+ if((await directoryCards(base,send)).some(card=>[card.cert.name,card.displayName].some(n=>clean(n)===clean(name))))throw Error('이미 등록된 학교입니다. 학교 검색에서 기존 학교를 찾아 주세요.')
+ return name
 }
 export async function findSchools(base,query,send=fetch){
  const key=clean(query)
