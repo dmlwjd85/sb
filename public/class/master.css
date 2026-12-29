@@ -83,3 +83,11 @@ header span{margin-left:14px}
 .common .actions{justify-content:center}
 .common .actions button{margin:0}
 @media(max-width:640px){.common{display:block;padding:14px}.common>div:last-child{text-align:left}.common .actions{justify-content:flex-start}}
+.requests-head{flex-wrap:wrap}
+#watchStatus{font-size:13px;color:#51635a;margin-right:3px}
+#watchStatus[data-live=true]:before{content:'';display:inline-block;border-radius:50%;background:#25815e;width:7px;height:7px;margin-right:5px}
+#soundToggle[aria-pressed=true]{background:#e9f3ef;border-color:#c2dbca;color:#175745}
+#applicationList article.fresh{background:#fffaeb;box-shadow:inset 3px 0 #c78330;padding-left:12px;padding-right:8px}
+#alertToast{position:fixed;z-index:5;bottom:24px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:20px;width:max-content;max-width:92vw;background:#153f36;color:#fffefa;border-radius:14px;box-shadow:0 8px 24px #1529232e;padding:13px 16px;font-size:15px;font-weight:650;overflow-wrap:anywhere}
+#viewNew{margin:0;color:#16493b;font-size:14px;flex-shrink:0;width:auto;min-height:34px;padding:7px 12px}
+@media(max-width:550px){.requests-head .actions{width:100%}#watchStatus{margin-right:auto}.requests-head .actions button{font-size:13px}#alertToast{font-size:14px;gap:10px}}

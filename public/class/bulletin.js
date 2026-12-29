@@ -21,7 +21,10 @@ export async function bulletin(base,id,create,send){
   throw Error('학교 검색 연결을 확인해 주세요.')
  }
  const db=firestore(base,send)
- const result={field:name=>db.owner(user.localId,name),token:user.idToken,until:Date.now()+3000000}
+ const result={
+  field:name=>db.owner(user.localId,name),token:user.idToken,until:Date.now()+3000000,
+  target:field=>({field,uid:user.localId,credentials:async()=>({email,password})})
+ }
  partitions.set(key,result)
  return result
 }
